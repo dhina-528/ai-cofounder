@@ -17,7 +17,6 @@
 # misc
 .DS_Store
 *.pem
-/reference_repo/
 
 # debug
 npm-debug.log*
@@ -25,7 +24,9 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
 
 # vercel
 .vercel
