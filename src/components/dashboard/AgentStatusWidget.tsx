@@ -1,35 +1,45 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
 import {
-  Sparkles,
   Bot,
   Play,
   RotateCw,
   CheckCircle2,
   ArrowRight,
-  Zap,
+  AlertCircle,
 } from "lucide-react";
 
 export const AgentStatusWidget: React.FC = () => {
   const { agents, runStandingRoutine, project } = useStartup();
   const [runningRoutineId, setRunningRoutineId] = useState<string | null>(null);
   const [lastNotification, setLastNotification] = useState<string | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const handleRun = async (routineId: string, routineName: string, agentName: string) => {
     try {
+      setRunError(null);
       setRunningRoutineId(routineId);
-      const res = await runStandingRoutine(routineId);
+      await runStandingRoutine(routineId);
       setLastNotification(
         `${agentName} completed "${routineName}" — new deliverables & sprint tasks added!`
       );
-      setTimeout(() => setLastNotification(null), 6000);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setLastNotification(null), 6000);
     } catch (err) {
       console.error(err);
+      setRunError(err instanceof Error ? err.message : "Failed to run routine.");
     } finally {
       setRunningRoutineId(null);
     }
@@ -77,6 +87,16 @@ export const AgentStatusWidget: React.FC = () => {
         </div>
       )}
 
+      {runError && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          <span>{runError}</span>
+        </div>
+      )}
+
       {/* Agents Quick Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {agents.map((agent) => {
@@ -87,7 +107,9 @@ export const AgentStatusWidget: React.FC = () => {
             <GlassCard
               key={agent.id}
               variant="hoverable"
-              className="p-4 bg-navy-900/60 border-slate-800/80 flex flex-col justify-between"
+              className={`p-4 bg-navy-900/60 border-slate-800/80 flex flex-col justify-between ${
+                !agent.enabled ? "opacity-70" : ""
+              }`}
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -104,7 +126,16 @@ export const AgentStatusWidget: React.FC = () => {
                       </span>
                     </div>
                   </div>
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span
+                    title={agent.enabled ? "Active" : "Paused"}
+                    className={`w-2 h-2 rounded-full ${
+                      !agent.enabled
+                        ? "bg-slate-500"
+                        : isRunning
+                        ? "bg-amber-400 animate-pulse"
+                        : "bg-emerald-400 animate-pulse"
+                    }`}
+                  />
                 </div>
 
                 {primaryRoutine && (
@@ -127,7 +158,7 @@ export const AgentStatusWidget: React.FC = () => {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={isRunning}
+                    disabled={!agent.enabled || isRunning}
                     onClick={() =>
                       handleRun(primaryRoutine.id, primaryRoutine.name, agent.displayName)
                     }
@@ -140,7 +171,7 @@ export const AgentStatusWidget: React.FC = () => {
                     }
                     className="text-[11px] py-1 px-2.5 h-7"
                   >
-                    {isRunning ? "Running..." : "Run"}
+                    {!agent.enabled ? "Paused" : isRunning ? "Running..." : "Run"}
                   </Button>
                 </div>
               )}

@@ -95,12 +95,16 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-bold text-white">{project.progressPercent}%</span>
-            <span className="text-xs font-medium text-emerald-400">+12% this sprint</span>
+            <span className="text-xs font-medium text-emerald-400">
+              {project.metrics.tasksRemainingThisWeek === 0
+                ? "Sprint complete"
+                : `${project.metrics.tasksRemainingThisWeek} tasks left`}
+            </span>
           </div>
           <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-gradient-to-r from-brand-violet to-brand-cyan h-1.5 rounded-full"
-              style={{ width: `${project.progressPercent}%` }}
+              style={{ width: `${Math.min(100, Math.max(0, project.progressPercent))}%` }}
             />
           </div>
         </GlassCard>
@@ -115,12 +119,18 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-bold text-white">{project.readinessScore}/100</span>
-            <span className="text-xs font-medium text-cyan-400">High Confidence</span>
+            <span className="text-xs font-medium text-cyan-400">
+              {project.readinessScore >= 75
+                ? "High Confidence"
+                : project.readinessScore >= 55
+                ? "Building Signal"
+                : "Early Validation"}
+            </span>
           </div>
           <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-brand-cyan h-1.5 rounded-full"
-              style={{ width: `${project.readinessScore}%` }}
+              style={{ width: `${Math.min(100, Math.max(0, project.readinessScore))}%` }}
             />
           </div>
         </GlassCard>
@@ -140,7 +150,9 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
           <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-emerald-400 h-1.5 rounded-full"
-              style={{ width: `${(project.metrics.interviewsCompleted / 15) * 100}%` }}
+              style={{
+                width: `${Math.min(100, Math.max(0, Math.round((project.metrics.interviewsCompleted / 15) * 100)))}%`,
+              }}
             />
           </div>
         </GlassCard>
@@ -155,12 +167,14 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-bold text-white">{project.metrics.waitlistCount}</span>
-            <span className="text-xs font-medium text-indigo-300">users joined</span>
+            <span className="text-xs font-medium text-indigo-300">/ 500 target signups</span>
           </div>
           <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-indigo-500 h-1.5 rounded-full"
-              style={{ width: "68%" }}
+              style={{
+                width: `${Math.min(100, Math.max(0, Math.round((project.metrics.waitlistCount / 500) * 100)))}%`,
+              }}
             />
           </div>
         </GlassCard>

@@ -6,15 +6,9 @@ import { Button } from "@/components/ui/Button";
 import { Milestone } from "@/types/milestone";
 import { useStartup } from "@/context/StartupContext";
 import {
-  CalendarRange,
   CheckCircle2,
-  Clock,
-  ArrowRight,
-  Sparkles,
   Download,
   Plus,
-  ShieldCheck,
-  ChevronRight,
   TrendingUp,
   CheckSquare,
   Square,
@@ -166,6 +160,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({ milestones }) => {
           <div className="flex flex-col sm:flex-row items-center gap-3">
             <input
               type="text"
+              aria-label="New deliverable description"
               placeholder="New deliverable (e.g. Conduct pricing experiment with 10 leads)"
               value={addedItemText}
               onChange={(e) => setAddedItemText(e.target.value)}
@@ -174,6 +169,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({ milestones }) => {
             />
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <select
+                aria-label="Target milestone for deliverable"
                 value={targetMilestoneId}
                 onChange={(e) => setTargetMilestoneId(e.target.value)}
                 className="px-3 py-2 text-xs rounded-lg bg-navy-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-brand-cyan"
@@ -202,7 +198,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({ milestones }) => {
 
       {/* Detailed Timeline Cards */}
       <div className="space-y-6">
-        {displayedMilestones.map((m, idx) => (
+        {displayedMilestones.map((m) => (
           <GlassCard
             key={m.id}
             variant="elevated"
@@ -308,10 +304,12 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({ milestones }) => {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {milestoneTasks.map((task) => (
-                      <div
+                      <button
+                        type="button"
                         key={task.id}
+                        aria-pressed={task.status === "completed"}
                         onClick={() => toggleTaskStatus(task.id)}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 select-none ${
+                        className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 select-none ${
                           task.status === "completed"
                             ? "bg-navy-950/40 border-slate-800/80 opacity-70"
                             : "bg-navy-950/80 border-slate-700 hover:border-brand-cyan/50 shadow-sm"
@@ -334,7 +332,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({ milestones }) => {
                           </span>
                           <div className="flex items-center gap-2 mt-1">
                             <span className="text-[10px] text-slate-400">{task.dueDate}</span>
-                            <span className="text-[10px] uppercase font-bold text-brand-violet bg-brand-violet/10 px-1.5 py-0.2 rounded border border-brand-violet/20">
+                            <span className="text-[10px] uppercase font-bold text-brand-violet bg-brand-violet/10 px-1.5 py-0.5 rounded border border-brand-violet/20">
                               {task.priority}
                             </span>
                             <span className="text-[10px] text-slate-400 uppercase">
@@ -342,7 +340,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({ milestones }) => {
                             </span>
                           </div>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </div>
