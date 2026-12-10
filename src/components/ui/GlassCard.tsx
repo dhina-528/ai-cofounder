@@ -29,7 +29,7 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
       elevated:
         "shadow-glass bg-navy-850/80 border-slate-700/60",
       "accent-border":
-        "border-transparent bg-gradient-to-b from-brand-violet/20 via-brand-cyan/10 to-transparent p-[1px] rounded-2xl shadow-glass",
+        "shadow-glass bg-navy-900/75 border-brand-cyan/35 border-t-cyan-400/60 ring-1 ring-inset ring-brand-violet/25",
     };
 
     const glowStyles = {
@@ -52,11 +52,17 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
         {...props}
       >
         {/* Subtle top light sheen / mirror reflection line */}
-        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-400/30 to-transparent pointer-events-none" />
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-400/30 to-transparent pointer-events-none"
+        />
 
         {/* Diagonal glass glare reflection */}
         {hasReflection && (
-          <div className="absolute -top-24 -right-24 w-60 h-60 bg-gradient-to-br from-cyan-400/10 via-violet-400/5 to-transparent rounded-full blur-2xl pointer-events-none transform -rotate-12" />
+          <div
+            aria-hidden="true"
+            className="absolute -top-24 -right-24 w-60 h-60 bg-gradient-to-br from-cyan-400/10 via-violet-400/5 to-transparent rounded-full blur-2xl pointer-events-none transform -rotate-12"
+          />
         )}
 
         {children}

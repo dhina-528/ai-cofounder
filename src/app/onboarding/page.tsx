@@ -2,14 +2,11 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { Button } from "@/components/ui/Button";
-import { OnboardingFormValues, StartupStage } from "@/types/startup";
-import { generateRoadmapFromOnboarding } from "@/lib/planner";
-import { Milestone } from "@/types/milestone";
+import { Button, buttonVariants } from "@/components/ui/Button";
+import { OnboardingFormValues } from "@/types/startup";
 import { useStartup } from "@/context/StartupContext";
 import {
   Sparkles,
@@ -20,14 +17,18 @@ import {
   Compass,
   Users2,
   DollarSign,
-  Layers,
 } from "lucide-react";
 
+const STEP_LABELS = [
+  "Core Hypothesis",
+  "Target Audience & Stage",
+  "Commercial Model & Target",
+  "90-Day Roadmap Preview",
+];
+
 export default function OnboardingPage() {
-  const router = useRouter();
-  const { createProjectFromOnboarding } = useStartup();
+  const { createProjectFromOnboarding, milestones } = useStartup();
   const [currentStep, setCurrentStep] = useState<number>(1);
-  const [generatedRoadmap, setGeneratedRoadmap] = useState<Milestone[] | null>(null);
 
   const [formData, setFormData] = useState<OnboardingFormValues>({
     name: "",
@@ -52,10 +53,8 @@ export default function OnboardingPage() {
     if (currentStep < 3) {
       setCurrentStep(currentStep + 1);
     } else {
-      // Step 3 submission -> generate and save project to central StartupContext
+      // Step 3 submission -> generate and save project + milestones to central StartupContext
       createProjectFromOnboarding(formData);
-      const roadmap = generateRoadmapFromOnboarding(formData);
-      setGeneratedRoadmap(roadmap);
       setCurrentStep(4);
     }
   };
@@ -79,30 +78,51 @@ export default function OnboardingPage() {
           </p>
 
           {/* Step Progress Dots */}
-          <div className="flex items-center justify-center gap-3 pt-4">
-            {[1, 2, 3, 4].map((step) => (
-              <div key={step} className="flex items-center gap-2">
-                <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-                    currentStep === step
-                      ? "bg-gradient-to-r from-brand-violet to-brand-cyan text-white shadow-glass-glow"
-                      : currentStep > step
-                      ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                      : "bg-navy-900 text-slate-500 border border-slate-800"
-                  }`}
-                >
-                  {currentStep > step ? <CheckCircle2 className="w-4 h-4" /> : step}
-                </div>
-                {step < 4 && (
-                  <div
-                    className={`w-8 h-0.5 ${
-                      currentStep > step ? "bg-emerald-500/50" : "bg-slate-800"
-                    }`}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
+          <nav aria-label="Onboarding steps" className="pt-4">
+            <ol className="flex items-center justify-center gap-3">
+              {[1, 2, 3, 4].map((step) => {
+                const isCurrent = currentStep === step;
+                const isComplete = currentStep > step;
+                return (
+                  <li
+                    key={step}
+                    aria-current={isCurrent ? "step" : undefined}
+                    className="flex items-center gap-2"
+                  >
+                    <div
+                      aria-label={`Step ${step} of 4: ${STEP_LABELS[step - 1]}${
+                        isComplete ? " (completed)" : isCurrent ? " (current)" : ""
+                      }`}
+                      className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
+                        isCurrent
+                          ? "bg-gradient-to-r from-brand-violet to-brand-cyan text-white shadow-glass-glow"
+                          : isComplete
+                          ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                          : "bg-navy-900 text-slate-500 border border-slate-800"
+                      }`}
+                    >
+                      {isComplete ? (
+                        <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <span aria-hidden="true">{step}</span>
+                      )}
+                      <span className="sr-only">
+                        Step {step}: {STEP_LABELS[step - 1]}
+                      </span>
+                    </div>
+                    {step < 4 && (
+                      <div
+                        aria-hidden="true"
+                        className={`w-8 h-0.5 ${
+                          isComplete ? "bg-emerald-500/50" : "bg-slate-800"
+                        }`}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
         </div>
 
         {/* Form Container */}
@@ -121,10 +141,11 @@ export default function OnboardingPage() {
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="startup-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Startup or Project Name *
                   </label>
                   <input
+                    id="startup-name"
                     type="text"
                     name="name"
                     required
@@ -136,10 +157,11 @@ export default function OnboardingPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="startup-tagline" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     One-Line Value Proposition *
                   </label>
                   <input
+                    id="startup-tagline"
                     type="text"
                     name="tagline"
                     required
@@ -151,10 +173,11 @@ export default function OnboardingPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="startup-description" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     The Painful Problem You Are Solving
                   </label>
                   <textarea
+                    id="startup-description"
                     name="description"
                     rows={3}
                     value={formData.description}
@@ -192,10 +215,11 @@ export default function OnboardingPage() {
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="target-audience" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Ideal Customer Profile (ICP) *
                   </label>
                   <input
+                    id="target-audience"
                     type="text"
                     name="targetAudience"
                     required
@@ -207,10 +231,11 @@ export default function OnboardingPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="current-stage" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Current Execution Stage
                   </label>
                   <select
+                    id="current-stage"
                     name="currentStage"
                     value={formData.currentStage}
                     onChange={handleChange}
@@ -258,10 +283,11 @@ export default function OnboardingPage() {
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="monetization-model" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Monetization Model
                   </label>
                   <input
+                    id="monetization-model"
                     type="text"
                     name="monetization"
                     value={formData.monetization}
@@ -272,10 +298,11 @@ export default function OnboardingPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="primary-goal-90-days" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     90-Day North Star Metric *
                   </label>
                   <input
+                    id="primary-goal-90-days"
                     type="text"
                     name="primaryGoal90Days"
                     required
@@ -287,10 +314,11 @@ export default function OnboardingPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="biggest-challenge" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Biggest Known Bottleneck
                   </label>
                   <input
+                    id="biggest-challenge"
                     type="text"
                     name="biggestChallenge"
                     value={formData.biggestChallenge}
@@ -322,11 +350,11 @@ export default function OnboardingPage() {
             </form>
           )}
 
-          {currentStep === 4 && generatedRoadmap && (
+          {currentStep === 4 && milestones.length > 0 && (
             <div className="space-y-6">
               <div className="text-center space-y-2 pb-4 border-b border-slate-800">
                 <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 mx-auto flex items-center justify-center">
-                  <CheckCircle2 className="w-6 h-6" />
+                  <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
                 </div>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-white">
                   90-Day Execution Matrix Synthesized!
@@ -341,7 +369,7 @@ export default function OnboardingPage() {
 
               {/* Generated Milestones Preview */}
               <div className="space-y-4">
-                {generatedRoadmap.map((m) => (
+                {milestones.map((m) => (
                   <div
                     key={m.id}
                     className="p-4 rounded-xl bg-navy-950/80 border border-slate-800 space-y-2"
@@ -359,12 +387,12 @@ export default function OnboardingPage() {
                         Deliverables:
                       </span>
                       <ul className="space-y-1">
-                        {m.keyDeliverables.map((item, idx) => (
+                        {m.keyDeliverables.map((item) => (
                           <li
-                            key={idx}
+                            key={item}
                             className="text-xs text-slate-300 flex items-center gap-1.5"
                           >
-                            <span className="w-1.5 h-1.5 rounded-full bg-brand-cyan" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-brand-cyan shrink-0" />
                             <span>{item}</span>
                           </li>
                         ))}
@@ -375,15 +403,25 @@ export default function OnboardingPage() {
               </div>
 
               <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <Link href="/dashboard" className="w-full sm:w-auto">
-                  <Button size="lg" variant="primary" className="w-full sm:w-auto">
-                    Go to Founder Dashboard
-                  </Button>
+                <Link
+                  href="/dashboard"
+                  className={buttonVariants({
+                    variant: "primary",
+                    size: "lg",
+                    className: "w-full sm:w-auto",
+                  })}
+                >
+                  Go to Founder Dashboard
                 </Link>
-                <Link href="/chat" className="w-full sm:w-auto">
-                  <Button size="lg" variant="secondary" className="w-full sm:w-auto">
-                    Debate Strategy with AI Co-Founder
-                  </Button>
+                <Link
+                  href="/chat"
+                  className={buttonVariants({
+                    variant: "secondary",
+                    size: "lg",
+                    className: "w-full sm:w-auto",
+                  })}
+                >
+                  Debate Strategy with AI Co-Founder
                 </Link>
               </div>
             </div>

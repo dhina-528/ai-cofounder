@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Button } from "@/components/ui/Button";
+import { buttonVariants } from "@/components/ui/Button";
 import { Menu, X, Sparkles, LayoutDashboard, CalendarRange, MessageSquareCode, ArrowRight, Bot, FileText, BrainCircuit } from "lucide-react";
 
 export const Navbar: React.FC = () => {
@@ -50,20 +50,21 @@ export const Navbar: React.FC = () => {
         </Link>
 
         {/* Desktop Nav Items */}
-        <nav className="hidden md:flex items-center gap-1 bg-navy-900/60 p-1 rounded-full border border-slate-800/80">
+        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1 bg-navy-900/60 p-1 rounded-full border border-slate-800/80">
           {navLinks.map((item) => {
             const isActive = pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={isActive ? "page" : undefined}
                 className={`text-xs font-medium px-3.5 py-1.5 rounded-full transition-colors flex items-center gap-1.5 ${
                   isActive
                     ? "bg-slate-800 text-white shadow-sm"
                     : "text-slate-300 hover:text-white hover:bg-slate-800/40"
                 }`}
               >
-                {item.icon && <item.icon className="w-3.5 h-3.5 opacity-70" />}
+                <item.icon className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
                 {item.label}
               </Link>
             );
@@ -72,57 +73,77 @@ export const Navbar: React.FC = () => {
 
         {/* Action CTAs */}
         <div className="hidden sm:flex items-center gap-3">
-          <Link href="/dashboard">
-            <Button variant="ghost" size="sm">
-              Live Demo
-            </Button>
+          <Link
+            href="/dashboard"
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            Live Demo
           </Link>
-          <Link href="/onboarding">
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<Sparkles className="w-3.5 h-3.5 text-cyan-200" />}
-              rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-            >
-              Start My Startup
-            </Button>
+          <Link
+            href="/onboarding"
+            className={buttonVariants({ variant: "primary", size: "sm" })}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-cyan-200" aria-hidden="true" />
+            <span>Start My Startup</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
 
         {/* Mobile menu toggle */}
         <button
+          type="button"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="md:hidden p-2 text-slate-400 hover:text-white focus:outline-none"
+          className="md:hidden p-2 text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-brand-cyan/50 rounded-lg"
           aria-label="Toggle navigation menu"
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-nav-drawer"
         >
-          {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          {mobileMenuOpen ? <X className="w-6 h-6" aria-hidden="true" /> : <Menu className="w-6 h-6" aria-hidden="true" />}
         </button>
       </div>
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-b border-slate-800 bg-navy-950/95 backdrop-blur-2xl px-4 py-4 space-y-3">
+        <nav
+          id="mobile-nav-drawer"
+          aria-label="Mobile navigation"
+          className="md:hidden border-b border-slate-800 bg-navy-950/95 backdrop-blur-2xl px-4 py-4 space-y-3"
+        >
           <div className="space-y-1">
-            {navLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800/60 hover:text-white"
-              >
-                {item.icon && <item.icon className="w-4 h-4 text-brand-cyan" />}
-                {item.label}
-              </Link>
-            ))}
+            {navLinks.map((item) => {
+              const isActive = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    isActive
+                      ? "bg-slate-800 text-white"
+                      : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+                  }`}
+                >
+                  <item.icon className="w-4 h-4 text-brand-cyan" aria-hidden="true" />
+                  {item.label}
+                </Link>
+              );
+            })}
           </div>
           <div className="pt-2 border-t border-slate-800/80 flex flex-col gap-2">
-            <Link href="/onboarding" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="primary" size="md" className="w-full">
-                Launch My Startup
-              </Button>
+            <Link
+              href="/onboarding"
+              onClick={() => setMobileMenuOpen(false)}
+              className={buttonVariants({
+                variant: "primary",
+                size: "md",
+                className: "w-full",
+              })}
+            >
+              Launch My Startup
             </Link>
           </div>
-        </div>
+        </nav>
       )}
     </header>
   );

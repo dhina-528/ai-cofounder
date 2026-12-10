@@ -1,7 +1,14 @@
+import type { Metadata } from "next";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { DashboardSidebar } from "@/components/layout/DashboardSidebar";
 import { RoadmapView } from "@/components/planner/RoadmapView";
+
+export const metadata: Metadata = {
+  title: "90-Day Execution Roadmap – AI Co-Founder",
+  description:
+    "Track 90-day validation, MVP, and launch milestones with interactive deliverables, tasks, and investor-ready exports.",
+};
 
 export default function PlannerPage() {
   return (
