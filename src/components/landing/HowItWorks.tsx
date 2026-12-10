@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/Button";
+import { buttonVariants } from "@/components/ui/Button";
 import { Sparkles, MessageSquare, Compass, Rocket, ArrowRight } from "lucide-react";
 
 export const HowItWorks: React.FC = () => {
@@ -54,7 +54,7 @@ export const HowItWorks: React.FC = () => {
             const Icon = step.icon;
             return (
               <div
-                key={idx}
+                key={step.number}
                 className="relative rounded-2xl bg-navy-950/70 border border-slate-800 p-8 flex flex-col justify-between hover:border-slate-700 transition-all duration-300 group"
               >
                 {/* Step Number Top Badge */}
@@ -103,21 +103,27 @@ export const HowItWorks: React.FC = () => {
               Get an instant 90-day execution roadmap and step-by-step interview guide for your exact startup idea.
             </p>
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Link href="/onboarding" className="w-full sm:w-auto">
-                <Button
-                  size="lg"
-                  variant="primary"
-                  className="w-full sm:w-auto"
-                  leftIcon={<Sparkles className="w-4 h-4 text-cyan-200" />}
-                  rightIcon={<ArrowRight className="w-4 h-4" />}
-                >
-                  Generate My Custom Roadmap
-                </Button>
+              <Link
+                href="/onboarding"
+                className={buttonVariants({
+                  variant: "primary",
+                  size: "lg",
+                  className: "w-full sm:w-auto",
+                })}
+              >
+                <Sparkles className="w-4 h-4 text-cyan-200" aria-hidden="true" />
+                <span>Generate My Custom Roadmap</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
-              <Link href="/chat" className="w-full sm:w-auto">
-                <Button size="lg" variant="secondary" className="w-full sm:w-auto">
-                  Chat with AI Co-Founder First
-                </Button>
+              <Link
+                href="/chat"
+                className={buttonVariants({
+                  variant: "secondary",
+                  size: "lg",
+                  className: "w-full sm:w-auto",
+                })}
+              >
+                Chat with AI Co-Founder First
               </Link>
             </div>
           </div>

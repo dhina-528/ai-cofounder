@@ -1,9 +1,7 @@
-"use client";
-
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Button } from "@/components/ui/Button";
+import { buttonVariants } from "@/components/ui/Button";
 import {
   Sparkles,
   ArrowRight,
@@ -51,25 +49,27 @@ export const HeroSection: React.FC = () => {
 
         {/* CTAs */}
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-          <Link href="/onboarding" className="w-full sm:w-auto">
-            <Button
-              size="lg"
-              variant="primary"
-              className="w-full sm:w-auto font-semibold shadow-xl shadow-brand-violet/20"
-              leftIcon={<Sparkles className="w-4 h-4 text-cyan-200" />}
-              rightIcon={<ArrowRight className="w-4 h-4" />}
-            >
-              Build My 90-Day Plan
-            </Button>
+          <Link
+            href="/onboarding"
+            className={buttonVariants({
+              variant: "primary",
+              size: "lg",
+              className: "w-full sm:w-auto font-semibold shadow-xl shadow-brand-violet/20",
+            })}
+          >
+            <Sparkles className="w-4 h-4 text-cyan-200" aria-hidden="true" />
+            <span>Build My 90-Day Plan</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
-          <Link href="/dashboard" className="w-full sm:w-auto">
-            <Button
-              size="lg"
-              variant="secondary"
-              className="w-full sm:w-auto"
-            >
-              View Live Dashboard Demo
-            </Button>
+          <Link
+            href="/dashboard"
+            className={buttonVariants({
+              variant: "secondary",
+              size: "lg",
+              className: "w-full sm:w-auto",
+            })}
+          >
+            View Live Dashboard Demo
           </Link>
         </div>
 
@@ -122,11 +122,14 @@ export const HeroSection: React.FC = () => {
           </div>
 
           {/* Elegant Mirror / Floor Reflection Effect */}
-          <div className="relative w-full h-24 overflow-hidden pointer-events-none select-none mt-1">
-            <div className="relative w-full aspect-[16/9] transform scale-y-[-1] opacity-20 filter blur-[2px] mask-gradient">
+          <div
+            aria-hidden="true"
+            className="relative w-full h-24 overflow-hidden pointer-events-none select-none mt-1"
+          >
+            <div className="relative w-full aspect-[16/9] transform scale-y-[-1] opacity-20 filter blur-[2px] [mask-image:linear-gradient(to_bottom,rgba(0,0,0,0.85),transparent)] [-webkit-mask-image:linear-gradient(to_bottom,rgba(0,0,0,0.85),transparent)]">
               <Image
                 src="/images/hero-dashboard.webp"
-                alt="Dashboard Reflection"
+                alt=""
                 fill
                 className="object-cover object-top"
               />
