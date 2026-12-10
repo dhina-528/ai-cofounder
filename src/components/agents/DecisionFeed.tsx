@@ -1,18 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useStartup } from "@/context/StartupContext";
-import {
-  Activity,
-  Terminal,
-  Cpu,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  Sparkles,
-  Zap,
-} from "lucide-react";
+import { Activity } from "lucide-react";
 
 interface DecisionEvent {
   id: string;
@@ -25,55 +16,76 @@ interface DecisionEvent {
 }
 
 export const DecisionFeed: React.FC = () => {
-  const { project, agents, executionLogs } = useStartup();
+  const { project, agents, executionLogs, isHydrated } = useStartup();
 
-  const [events, setEvents] = useState<DecisionEvent[]>([
-    {
-      id: "ev-1",
-      type: "routine.start",
-      agentName: "Alex Vanguard",
-      agentAvatar: "⚡",
-      text: `Standing routine initialized for ${project.name}: Morning Milestone Triage.`,
-      timestamp: "08:30:02",
-      status: "completed",
-    },
-    {
-      id: "ev-2",
-      type: "tool.exec",
-      agentName: "Scout",
-      agentAvatar: "🔍",
-      text: `Tool: research-serp mapping ICP pain points for ${project.targetMarket}.`,
-      timestamp: "08:30:15",
-      status: "completed",
-    },
-    {
-      id: "ev-3",
-      type: "subagent.think",
-      agentName: "Nexus",
-      agentAvatar: "🛠️",
-      text: `Subagent thinking: Evaluating feature complexity against 14-day prototype constraint.`,
-      timestamp: "08:30:24",
-      status: "completed",
-    },
-    {
-      id: "ev-4",
-      type: "decision.action",
-      agentName: "Pulse",
-      agentAvatar: "🚀",
-      text: `Decision: Dispatched 3 cold discovery angles for ${project.targetMarket} to sprint board.`,
-      timestamp: "08:31:05",
-      status: "completed",
-    },
-  ]);
-
+  const [liveEvents, setLiveEvents] = useState<DecisionEvent[]>([]);
   const [isLive, setIsLive] = useState(true);
 
-  // Stream new live agent thoughts periodically
+  const seedEvents: DecisionEvent[] = useMemo(
+    () => [
+      {
+        id: "ev-seed-1",
+        type: "routine.start",
+        agentName: "Alex Vanguard",
+        agentAvatar: "⚡",
+        text: `Standing routine initialized for ${project.name}: Morning Milestone Triage.`,
+        timestamp: "08:30:02",
+        status: "completed",
+      },
+      {
+        id: "ev-seed-2",
+        type: "tool.exec",
+        agentName: "Scout",
+        agentAvatar: "🔍",
+        text: `Tool: research-serp mapping ICP pain points for ${project.targetMarket}.`,
+        timestamp: "08:30:15",
+        status: "completed",
+      },
+      {
+        id: "ev-seed-3",
+        type: "subagent.think",
+        agentName: "Nexus",
+        agentAvatar: "🛠️",
+        text: `Subagent thinking: Evaluating feature complexity against 14-day prototype constraint.`,
+        timestamp: "08:30:24",
+        status: "completed",
+      },
+      {
+        id: "ev-seed-4",
+        type: "decision.action",
+        agentName: "Pulse",
+        agentAvatar: "🚀",
+        text: `Decision: Dispatched 3 cold discovery angles for ${project.targetMarket} to sprint board.`,
+        timestamp: "08:31:05",
+        status: "completed",
+      },
+    ],
+    [project.name, project.targetMarket]
+  );
+
+  const logEvents: DecisionEvent[] = useMemo(
+    () =>
+      executionLogs.map((log) => ({
+        id: `log-${log.id}`,
+        type: "decision.action",
+        agentName: log.agentName,
+        agentAvatar: log.agentAvatar,
+        text: `${log.headline} — ${log.summary}`,
+        timestamp: log.executedAt,
+        status: "completed",
+      })),
+    [executionLogs]
+  );
+
+  // Stream new live agent thoughts periodically when hydrated and live
   useEffect(() => {
-    if (!isLive) return;
+    if (!isLive || !isHydrated) return;
+
+    const enabledAgents = agents.filter((a) => a.enabled);
+    if (enabledAgents.length === 0) return;
 
     const interval = setInterval(() => {
-      const randomAgent = agents[Math.floor(Math.random() * agents.length)];
+      const randomAgent = enabledAgents[Math.floor(Math.random() * enabledAgents.length)];
       if (!randomAgent) return;
 
       const thoughtPool = [
@@ -93,7 +105,7 @@ export const DecisionFeed: React.FC = () => {
       });
 
       const newEv: DecisionEvent = {
-        id: `ev-${Date.now()}`,
+        id: `ev-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         type: Math.random() > 0.5 ? "tool.exec" : "subagent.think",
         agentName: randomAgent.displayName,
         agentAvatar: randomAgent.avatar,
@@ -102,11 +114,16 @@ export const DecisionFeed: React.FC = () => {
         status: "info",
       };
 
-      setEvents((prev) => [newEv, ...prev.slice(0, 14)]);
+      setLiveEvents((prev) => [newEv, ...prev.slice(0, 9)]);
     }, 9000);
 
     return () => clearInterval(interval);
-  }, [isLive, agents, project]);
+  }, [isLive, isHydrated, agents, project.name, project.targetMarket, project.tagline]);
+
+  const events = useMemo(
+    () => [...logEvents, ...liveEvents, ...seedEvents].slice(0, 20),
+    [logEvents, liveEvents, seedEvents]
+  );
 
   return (
     <GlassCard className="p-5 bg-navy-900/70 border-slate-800 space-y-4">
@@ -114,12 +131,16 @@ export const DecisionFeed: React.FC = () => {
       <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
         <div className="flex items-center gap-2.5">
           <div className="p-1.5 rounded-lg bg-brand-cyan/15 text-brand-cyan">
-            <Activity className="w-4 h-4 animate-pulse" />
+            <Activity className={`w-4 h-4 ${isLive ? "animate-pulse" : ""}`} />
           </div>
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <span>Decision Feed & Agent Event Stream</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isLive ? "bg-emerald-400 animate-ping" : "bg-slate-500"
+                }`}
+              />
             </h3>
             <p className="text-[11px] text-slate-400">
               Live asynchronous stream of autonomous co-founder operations
@@ -128,6 +149,7 @@ export const DecisionFeed: React.FC = () => {
         </div>
 
         <button
+          type="button"
           onClick={() => setIsLive(!isLive)}
           className={`px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase border transition-all ${
             isLive
