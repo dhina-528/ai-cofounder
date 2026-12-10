@@ -3,6 +3,9 @@ import "./globals.css";
 import { StartupProvider } from "@/context/StartupContext";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  ),
   title: "AI Co-Founder – From Startup Idea to Execution",
   description:
     "Turn unstructured startup ideas into validated businesses with AI-driven 90-day roadmaps, weekly milestones, and conversational strategic co-founder guidance.",

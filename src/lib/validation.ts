@@ -109,6 +109,19 @@ export const taskCreateSchema = z.object({
 
 export const taskUpdateSchema = taskCreateSchema.partial();
 
+export const blockerCreateSchema = z.object({
+  title: z.string().trim().min(1, "Blocker title is required").max(200),
+  severity: z.enum(["low", "medium", "high"]).default("medium"),
+  suggestedAction: z.string().trim().max(500).default(""),
+});
+
+export const blockerUpdateSchema = z.object({
+  title: z.string().trim().min(1, "Blocker title is required").max(200).optional(),
+  severity: z.enum(["low", "medium", "high"]).optional(),
+  suggestedAction: z.string().trim().max(500).optional(),
+  resolved: z.boolean().optional(),
+});
+
 export const deliverableSchema = z.object({
   milestoneId: z.string().trim().min(1).max(100).optional(),
   deliverable: z.string().trim().min(1, "Deliverable text is required").max(300),
