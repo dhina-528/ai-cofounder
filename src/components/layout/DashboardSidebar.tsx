@@ -17,14 +17,33 @@ import {
   BrainCircuit,
   PanelLeftOpen,
   X,
+  Plus,
+  Upload,
+  LogIn,
+  Layers,
 } from "lucide-react";
 import { useStartup } from "@/context/StartupContext";
 
 export const DashboardSidebar: React.FC = () => {
   const pathname = usePathname();
-  const { project, milestones, tasks, resetToDemo, artifacts } = useStartup();
+  const {
+    project,
+    milestones,
+    tasks,
+    resetToDemo,
+    artifacts,
+    isAuthenticated,
+    workspaces,
+    activeWorkspaceId,
+    switchWorkspace,
+    hasLegacyLocalData,
+    isImportingLocalData,
+    importLegacyLocalData,
+    dismissLegacyLocalData,
+  } = useStartup();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -90,7 +109,110 @@ export const DashboardSidebar: React.FC = () => {
 
   const renderSidebarBody = (onNavigate?: () => void) => (
     <>
-      <div className="space-y-6">
+      <div className="space-y-5">
+        {/* Auth / Workspace Switcher Card */}
+        {!isAuthenticated ? (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-amber-200">
+              Live Demo Mode
+            </span>
+            <Link
+              href="/login"
+              onClick={onNavigate}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-cyan hover:text-cyan-300 transition-colors"
+            >
+              <LogIn className="w-3 h-3" aria-hidden="true" />
+              <span>Sign in to save</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-navy-900/80 border border-slate-800/80 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="workspace-switcher"
+                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5"
+              >
+                <Layers className="w-3 h-3 text-brand-cyan" aria-hidden="true" />
+                <span>Workspace</span>
+              </label>
+              <Link
+                href="/onboarding"
+                onClick={onNavigate}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-cyan hover:text-cyan-300 transition-colors"
+              >
+                <Plus className="w-3 h-3" aria-hidden="true" />
+                <span>+ New Startup</span>
+              </Link>
+            </div>
+            <select
+              id="workspace-switcher"
+              value={activeWorkspaceId || ""}
+              onChange={(e) => {
+                if (e.target.value) {
+                  void switchWorkspace(e.target.value);
+                  onNavigate?.();
+                }
+              }}
+              aria-label="Switch startup workspace"
+              className="w-full px-2.5 py-1.5 rounded-lg bg-navy-950 border border-slate-700/80 text-xs text-slate-100 focus:outline-none focus:border-brand-cyan"
+            >
+              {workspaces.length === 0 ? (
+                <option value="">{project.name}</option>
+              ) : (
+                workspaces.map((ws) => (
+                  <option key={ws.id} value={ws.id}>
+                    {ws.name} ({ws.stage})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+        )}
+
+        {/* Legacy Browser Data Import Card */}
+        {isAuthenticated && hasLegacyLocalData && (
+          <div className="p-3 rounded-xl bg-brand-cyan/10 border border-brand-cyan/30 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-cyan">
+              <Upload className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Import browser data</span>
+            </div>
+            <p className="text-[11px] text-slate-300 leading-snug">
+              Saved demo workspace found in this browser. Import it to your account?
+            </p>
+            {importError && (
+              <p className="text-[11px] text-rose-300">{importError}</p>
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isImportingLocalData}
+                onClick={() => {
+                  setImportError(null);
+                  void importLegacyLocalData().catch((err) => {
+                    setImportError(
+                      err instanceof Error ? err.message : "Import failed"
+                    );
+                  });
+                }}
+                className="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-brand-cyan/20 hover:bg-brand-cyan/30 text-brand-cyan border border-brand-cyan/40 transition-colors disabled:opacity-50"
+              >
+                {isImportingLocalData ? "Importing..." : "Import"}
+              </button>
+              <button
+                type="button"
+                disabled={isImportingLocalData}
+                onClick={() => {
+                  setImportError(null);
+                  dismissLegacyLocalData();
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white bg-navy-900/70 border border-slate-700/60 transition-colors disabled:opacity-50"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Startup Card Mini */}
         <div className="p-3.5 rounded-xl bg-navy-900/80 border border-slate-800/80 shadow-sm">
           <div className="flex items-center justify-between mb-1.5">
@@ -189,43 +311,44 @@ export const DashboardSidebar: React.FC = () => {
           </div>
         </div>
 
-        {/* Reset to Demo Data inline confirmation */}
-        {confirmReset ? (
-          <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/30 space-y-2">
-            <p className="text-[11px] text-slate-200 leading-snug">
-              Restore the default Synthetix AI demo project?
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  resetToDemo();
-                  setConfirmReset(false);
-                  onNavigate?.();
-                }}
-                className="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition-colors"
-              >
-                Confirm Reset
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white bg-navy-900/70 border border-slate-700/60 transition-colors"
-              >
-                Cancel
-              </button>
+        {/* Reset to Demo Data inline confirmation (Demo mode only) */}
+        {!isAuthenticated &&
+          (confirmReset ? (
+            <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/30 space-y-2">
+              <p className="text-[11px] text-slate-200 leading-snug">
+                Restore the default Synthetix AI demo project?
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetToDemo();
+                    setConfirmReset(false);
+                    onNavigate?.();
+                  }}
+                  className="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition-colors"
+                >
+                  Confirm Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white bg-navy-900/70 border border-slate-700/60 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmReset(true)}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs text-slate-400 hover:text-slate-200 bg-navy-900/40 hover:bg-navy-900 border border-slate-800/60 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-            <span>Reset to Demo Data</span>
-          </button>
-        )}
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs text-slate-400 hover:text-slate-200 bg-navy-900/40 hover:bg-navy-900 border border-slate-800/60 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+              <span>Reset to Demo Data</span>
+            </button>
+          ))}
       </div>
 
       {/* Founder Mini Badge */}
