@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
-import { Milestone } from "@/types/milestone";
+import { getStatusBadgeColor } from "@/lib/utils";
 import { useStartup } from "@/context/StartupContext";
 import {
   CheckCircle2,
@@ -14,13 +14,9 @@ import {
   Square,
 } from "lucide-react";
 
-interface RoadmapViewProps {
-  milestones?: Milestone[];
-}
-
-export const RoadmapView: React.FC<RoadmapViewProps> = ({ milestones }) => {
+export const RoadmapView: React.FC = () => {
   const {
-    milestones: contextMilestones,
+    milestones: activeRoadmap,
     addMilestoneDeliverable,
     exportBlueprintJSON,
     exportInvestorUpdateMarkdown,
@@ -28,11 +24,6 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({ milestones }) => {
     tasks,
     toggleTaskStatus,
   } = useStartup();
-
-  const activeRoadmap =
-    contextMilestones && contextMilestones.length > 0
-      ? contextMilestones
-      : milestones || [];
 
   const [selectedMonth, setSelectedMonth] = useState<number | "all">("all");
   const [addedItemText, setAddedItemText] = useState("");
@@ -214,13 +205,9 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({ milestones }) => {
                     MONTH {m.month}
                   </span>
                   <span
-                    className={`text-xs font-semibold px-2 py-0.5 rounded-full border uppercase ${
-                      m.status === "completed"
-                        ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                        : m.status === "in_progress"
-                        ? "bg-brand-cyan/15 text-brand-cyan border-brand-cyan/30"
-                        : "bg-slate-800 text-slate-400 border-slate-700"
-                    }`}
+                    className={`text-xs font-semibold px-2 py-0.5 rounded-full border uppercase ${getStatusBadgeColor(
+                      m.status
+                    )}`}
                   >
                     {m.status.replace("_", " ")}
                   </span>

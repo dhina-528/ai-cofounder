@@ -5,6 +5,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
 import { Artifact, ArtifactCategory } from "@/types/artifact";
+import { downloadBlobFile, sanitizeFilename } from "@/lib/download";
 import {
   FileText,
   Search,
@@ -83,16 +84,8 @@ export const ArtifactsHub: React.FC = () => {
   };
 
   const handleDownload = (artifact: Artifact) => {
-    const dataStr = "data:text/markdown;charset=utf-8," + encodeURIComponent(artifact.content);
-    const downloadAnchor = document.createElement("a");
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute(
-      "download",
-      `${artifact.title.toLowerCase().replace(/[^a-z0-9]/g, "-")}.md`
-    );
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+    const stem = sanitizeFilename(artifact.title, "artifact");
+    downloadBlobFile(artifact.content, `${stem}.md`, "text/markdown;charset=utf-8");
   };
 
   return (

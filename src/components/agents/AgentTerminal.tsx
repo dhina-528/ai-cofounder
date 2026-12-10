@@ -98,6 +98,22 @@ export const AgentTerminal: React.FC = () => {
     } else if (lower === "triage" || lower === "scout") {
       const routineId =
         lower === "triage" ? "routine-triage" : "routine-interview-guide";
+      const foundAgent = agents.find((a) =>
+        a.routines.some((r) => r.id === routineId)
+      );
+
+      if (foundAgent?.enabled === false) {
+        setHistory((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            type: "error",
+            text: `Agent paused: ${foundAgent.displayName} is currently paused. Re-enable ${foundAgent.displayName} in the Autonomous Agents roster before running "${lower}".`,
+          },
+        ]);
+        return;
+      }
+
       const dispatchMsg =
         lower === "triage"
           ? "Dispatching routine-triage to Alex Vanguard..."
