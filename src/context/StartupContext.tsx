@@ -10,7 +10,7 @@ import React, {
   ReactNode,
 } from "react";
 import { SessionProvider, useSession } from "next-auth/react";
-import { StartupProject, OnboardingFormValues } from "@/types/startup";
+import { Blocker, StartupProject, OnboardingFormValues } from "@/types/startup";
 import { Milestone } from "@/types/milestone";
 import { Task } from "@/types/task";
 import {
@@ -39,6 +39,7 @@ import {
 } from "@/lib/mock-knowledge";
 import { generateRoadmapFromOnboarding } from "@/lib/planner";
 import { buildTasksCsv } from "@/lib/csv";
+import { downloadBlobFile, sanitizeFilename } from "@/lib/download";
 import { localImportSchema, onboardingSchema } from "@/lib/validation";
 
 const STORAGE_KEY = "ai_cofounder_data_v2";
@@ -83,22 +84,6 @@ function createUniqueId(prefix: string): string {
   }
   idCounter += 1;
   return `${prefix}-${Date.now()}-${idCounter}`;
-}
-
-function downloadBlobFile(
-  content: string,
-  filename: string,
-  mimeType: string
-): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const downloadAnchor = document.createElement("a");
-  downloadAnchor.href = url;
-  downloadAnchor.download = filename;
-  document.body.appendChild(downloadAnchor);
-  downloadAnchor.click();
-  downloadAnchor.remove();
-  URL.revokeObjectURL(url);
 }
 
 async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
@@ -348,6 +333,13 @@ export interface StartupContextType {
   deleteTask: (taskId: string) => void;
   addMilestoneDeliverable: (milestoneId: string, deliverable: string) => void;
   updateProject: (updates: Partial<StartupProject>) => void;
+  addBlocker: (
+    title: string,
+    severity: "low" | "medium" | "high",
+    suggestedAction: string
+  ) => void;
+  toggleBlockerResolved: (blockerId: string) => void;
+  deleteBlocker: (blockerId: string) => void;
   runStandingRoutine: (routineId: string) => Promise<RoutineExecutionResult>;
   toggleAgentEnabled: (agentId: string) => void;
   addCustomAgent: (newAgent: Omit<Agent, "id" | "status">) => Agent;
@@ -364,7 +356,7 @@ export interface StartupContextType {
 
 const StartupContext = createContext<StartupContextType | undefined>(undefined);
 
-function recalculateMilestones(
+export function recalculateMilestones(
   currentMilestones: Milestone[],
   currentTasks: Task[]
 ): Milestone[] {
@@ -399,7 +391,7 @@ function recalculateMilestones(
   return changed ? next : currentMilestones;
 }
 
-function recalculateProjectMetrics(
+export function recalculateProjectMetrics(
   currentProject: StartupProject,
   currentTasks: Task[],
   readinessBonus: number
@@ -446,6 +438,21 @@ function recalculateProjectMetrics(
   };
 }
 
+export function applyScopeReductionBonus(
+  currentBonus: number,
+  appliedRoutineIds: Set<string>,
+  routineId: string
+): { nextBonus: number; applied: boolean } {
+  if (appliedRoutineIds.has(routineId) || currentBonus >= 10) {
+    return { nextBonus: Math.min(10, currentBonus), applied: false };
+  }
+  appliedRoutineIds.add(routineId);
+  return {
+    nextBonus: Math.min(10, currentBonus + 5),
+    applied: true,
+  };
+}
+
 const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { data: session, status: sessionStatus } = useSession();
   const isAuthenticated = sessionStatus === "authenticated";
@@ -481,6 +488,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   const [isImportingLocalData, setIsImportingLocalData] = useState<boolean>(false);
 
   const readinessBonusRef = useRef<number>(0);
+  const appliedScopeBonusRoutineIdsRef = useRef<Set<string>>(new Set());
 
   // Refs for reliable optimistic rollback and async persistence
   const projectRef = useRef(project);
@@ -507,6 +515,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   const applyWorkspaceState = useCallback((state: SerializedWorkspaceState) => {
     readinessBonusRef.current =
       typeof state.readinessBonus === "number" ? state.readinessBonus : 0;
+    appliedScopeBonusRoutineIdsRef.current.clear();
     setProject(state.project);
     setMilestones(Array.isArray(state.milestones) ? state.milestones : []);
     setTasks(Array.isArray(state.tasks) ? state.tasks : []);
@@ -573,6 +582,13 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             setOnboardingData(parsed.onboardingData ?? null);
             readinessBonusRef.current =
               typeof parsed.readinessBonus === "number" ? parsed.readinessBonus : 0;
+            appliedScopeBonusRoutineIdsRef.current = new Set(
+              Array.isArray(parsed.appliedScopeBonusRoutineIds)
+                ? parsed.appliedScopeBonusRoutineIds.filter(
+                    (id: unknown): id is string => typeof id === "string"
+                  )
+                : []
+            );
           }
         }
       } catch (err) {
@@ -669,6 +685,9 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         integrations: sanitizeIntegrationsForState(integrations),
         onboardingData,
         readinessBonus: readinessBonusRef.current,
+        appliedScopeBonusRoutineIds: Array.from(
+          appliedScopeBonusRoutineIdsRef.current
+        ),
         savedAt: new Date().toISOString(),
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -881,11 +900,24 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   const updateProject = useCallback((updates: Partial<StartupProject>) => {
     const prevProject = projectRef.current;
 
-    setProject((prev) => ({
-      ...prev,
-      ...updates,
-      updatedAt: new Date().toISOString().split("T")[0],
-    }));
+    setProject((prev) => {
+      const merged: StartupProject = {
+        ...prev,
+        ...updates,
+        founder: updates.founder
+          ? { ...prev.founder, ...updates.founder }
+          : prev.founder,
+        metrics: updates.metrics
+          ? { ...prev.metrics, ...updates.metrics }
+          : prev.metrics,
+        updatedAt: new Date().toISOString().split("T")[0],
+      };
+      return recalculateProjectMetrics(
+        merged,
+        tasksRef.current,
+        readinessBonusRef.current
+      );
+    });
 
     const workspaceId = activeWorkspaceIdRef.current;
     if (isAuthenticatedRef.current && workspaceId) {
@@ -908,14 +940,143 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         patchBody.waitlistCount = updates.metrics.waitlistCount;
 
       if (Object.keys(patchBody).length > 0) {
-        void apiRequest(`/api/workspaces/${workspaceId}`, {
+        void apiRequest<{ state?: SerializedWorkspaceState }>(
+          `/api/workspaces/${workspaceId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(patchBody),
+          }
+        )
+          .then((res) => {
+            if (res.state?.project) {
+              setProject(res.state.project);
+            }
+          })
+          .catch((err) => {
+            console.error("Failed to update workspace project:", err);
+            setProject(prevProject);
+          });
+      }
+    }
+  }, []);
+
+  // Blocker management
+  const addBlocker = useCallback(
+    (
+      title: string,
+      severity: "low" | "medium" | "high",
+      suggestedAction: string
+    ) => {
+      const trimmedTitle = title.trim();
+      if (!trimmedTitle) return;
+      const trimmedAction = suggestedAction.trim();
+
+      const prevProject = projectRef.current;
+      const tempId = createUniqueId("blocker");
+      const newBlocker: Blocker = {
+        id: tempId,
+        title: trimmedTitle,
+        severity,
+        suggestedAction: trimmedAction,
+        resolved: false,
+      };
+
+      setProject((prev) => ({
+        ...prev,
+        blockers: [...prev.blockers, newBlocker],
+        updatedAt: new Date().toISOString().split("T")[0],
+      }));
+
+      const workspaceId = activeWorkspaceIdRef.current;
+      if (isAuthenticatedRef.current && workspaceId) {
+        void apiRequest<{ blocker?: Blocker }>(
+          `/api/workspaces/${workspaceId}/blockers`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              title: trimmedTitle,
+              severity,
+              suggestedAction: trimmedAction,
+            }),
+          }
+        )
+          .then((res) => {
+            if (res.blocker?.id) {
+              setProject((prev) => ({
+                ...prev,
+                blockers: prev.blockers.map((b) =>
+                  b.id === tempId ? { ...b, ...res.blocker } : b
+                ),
+              }));
+            }
+          })
+          .catch((err) => {
+            console.error("Failed to persist new blocker:", err);
+            setProject(prevProject);
+          });
+      }
+    },
+    []
+  );
+
+  const toggleBlockerResolved = useCallback((blockerId: string) => {
+    const prevProject = projectRef.current;
+    const target = prevProject.blockers.find((b) => b.id === blockerId);
+    if (!target) return;
+
+    const nextResolved = !Boolean(target.resolved);
+
+    setProject((prev) => ({
+      ...prev,
+      blockers: prev.blockers.map((b) =>
+        b.id === blockerId ? { ...b, resolved: nextResolved } : b
+      ),
+      updatedAt: new Date().toISOString().split("T")[0],
+    }));
+
+    const workspaceId = activeWorkspaceIdRef.current;
+    if (isAuthenticatedRef.current && workspaceId) {
+      void apiRequest<{ blocker?: Blocker }>(
+        `/api/workspaces/${workspaceId}/blockers/${blockerId}`,
+        {
           method: "PATCH",
-          body: JSON.stringify(patchBody),
-        }).catch((err) => {
-          console.error("Failed to update workspace project:", err);
+          body: JSON.stringify({ resolved: nextResolved }),
+        }
+      )
+        .then((res) => {
+          if (res.blocker?.id) {
+            setProject((prev) => ({
+              ...prev,
+              blockers: prev.blockers.map((b) =>
+                b.id === blockerId ? { ...b, ...res.blocker } : b
+              ),
+            }));
+          }
+        })
+        .catch((err) => {
+          console.error("Failed to toggle blocker status on server:", err);
           setProject(prevProject);
         });
-      }
+    }
+  }, []);
+
+  const deleteBlocker = useCallback((blockerId: string) => {
+    const prevProject = projectRef.current;
+
+    setProject((prev) => ({
+      ...prev,
+      blockers: prev.blockers.filter((b) => b.id !== blockerId),
+      updatedAt: new Date().toISOString().split("T")[0],
+    }));
+
+    const workspaceId = activeWorkspaceIdRef.current;
+    if (isAuthenticatedRef.current && workspaceId) {
+      void apiRequest(`/api/workspaces/${workspaceId}/blockers/${blockerId}`, {
+        method: "DELETE",
+      }).catch((err) => {
+        console.error("Failed to delete blocker on server:", err);
+        setProject(prevProject);
+      });
     }
   }, []);
 
@@ -1140,6 +1301,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       const dateNow = new Date().toISOString().split("T")[0];
 
       readinessBonusRef.current = 0;
+      appliedScopeBonusRoutineIdsRef.current.clear();
 
       const newMilestones: Milestone[] = generateRoadmapFromOnboarding(data);
 
@@ -1635,7 +1797,12 @@ ${competitorRows}
         deliverablesCreated.push(newDeliverable);
         addMilestoneDeliverable(month2Id, newDeliverable);
 
-        readinessBonusRef.current = Math.min(20, readinessBonusRef.current + 5);
+        const bonusResult = applyScopeReductionBonus(
+          readinessBonusRef.current,
+          appliedScopeBonusRoutineIdsRef.current,
+          foundRoutine.id
+        );
+        readinessBonusRef.current = bonusResult.nextBonus;
 
         const newTaskTitle = `Strip secondary settings and defer custom team roles until after 10 paid pilots`;
         tasksAdded.push(newTaskTitle);
@@ -1652,10 +1819,15 @@ ${competitorRows}
             "Every feature you don't build is a feature you don't have to debug.",
         });
 
-        setProject((prev) => ({
-          ...prev,
-          readinessScore: Math.min(99, prev.readinessScore + 5),
-        }));
+        if (bonusResult.applied) {
+          setProject((prev) =>
+            recalculateProjectMetrics(
+              prev,
+              tasksRef.current,
+              readinessBonusRef.current
+            )
+          );
+        }
 
         artifactContent = `# MVP Scope Reduction Specification: ${startupName}
 *Nexus Product Architecture Audit*
@@ -1789,6 +1961,7 @@ Input (${project.tagline}) ➔ Autonomous Processing ➔ Instant Executable Outp
   const resetToDemo = useCallback(() => {
     if (isAuthenticatedRef.current) return;
     readinessBonusRef.current = 0;
+    appliedScopeBonusRoutineIdsRef.current.clear();
     setProject(initialStartupProject);
     setMilestones(initialMilestones);
     setTasks(initialTasks);
@@ -1822,7 +1995,7 @@ Input (${project.tagline}) ➔ Autonomous Processing ➔ Instant Executable Outp
         executionLogs,
       };
 
-      const safeName = project.name.toLowerCase().replace(/[^a-z0-9]/g, "-");
+      const safeName = sanitizeFilename(project.name, "startup");
       downloadBlobFile(
         JSON.stringify(blueprint, null, 2),
         `${safeName}-90day-blueprint.json`,
@@ -1907,7 +2080,7 @@ ${
 *Synthesized autonomously by AI Co-Founder Platform*
 `;
 
-      const safeName = project.name.toLowerCase().replace(/[^a-z0-9]/g, "-");
+      const safeName = sanitizeFilename(project.name, "startup");
       downloadBlobFile(
         content,
         `${safeName}-investor-update.md`,
@@ -1922,7 +2095,7 @@ ${
   const exportGitHubIssuesCSV = useCallback(() => {
     try {
       const csvContent = buildTasksCsv(tasks);
-      const safeName = project.name.toLowerCase().replace(/[^a-z0-9]/g, "-");
+      const safeName = sanitizeFilename(project.name, "startup");
       downloadBlobFile(
         csvContent,
         `${safeName}-github-issues.csv`,
@@ -1962,6 +2135,9 @@ ${
         deleteTask,
         addMilestoneDeliverable,
         updateProject,
+        addBlocker,
+        toggleBlockerResolved,
+        deleteBlocker,
         runStandingRoutine,
         toggleAgentEnabled,
         addCustomAgent,
