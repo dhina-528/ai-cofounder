@@ -7,6 +7,10 @@ export interface MockChatMessage {
   sender: 'ai' | 'user';
   text: string;
   timestamp: string;
+  agentName?: string;
+  agentRole?: string;
+  mode?: string;
+  provider?: string;
   suggestedAction?: {
     label: string;
     route?: string;
@@ -28,7 +32,7 @@ export const initialStartupProject: StartupProject = {
   founder: {
     name: "Alex Vance",
     role: "Founder & Lead Builder",
-    avatarUrl: "/images/founder-avatar.png",
+    avatarUrl: "",
   },
   metrics: {
     interviewsCompleted: 14,

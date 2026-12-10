@@ -1,6 +1,6 @@
 export type AgentDepartment = 'strategy' | 'validation' | 'growth' | 'product';
 
-export type AgentStatus = 'idle' | 'running' | 'scheduled';
+export type AgentStatus = 'idle' | 'running';
 
 export interface StandingRoutine {
   id: string;

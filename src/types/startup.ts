@@ -4,6 +4,7 @@ export interface StartupProject {
   id: string;
   name: string;
   tagline: string;
+  description?: string;
   targetMarket: string;
   stage: StartupStage;
   progressPercent: number;

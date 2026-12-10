@@ -6,6 +6,7 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useRef,
   ReactNode,
 } from "react";
 import { StartupProject, OnboardingFormValues } from "@/types/startup";
@@ -22,8 +23,18 @@ import {
 import { initialAgents, initialExecutionLogs } from "@/lib/agent-data";
 import { initialArtifacts } from "@/lib/mock-artifacts";
 import { initialAiClone, initialOrgKnowledge, initialChannelIntegrations } from "@/lib/mock-knowledge";
+import { generateRoadmapFromOnboarding } from "@/lib/planner";
 
 const STORAGE_KEY = "ai_cofounder_data_v2";
+
+let idCounter = 0;
+function createUniqueId(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  idCounter += 1;
+  return `${prefix}-${Date.now()}-${idCounter}`;
+}
 
 export interface StartupContextType {
   project: StartupProject;
@@ -59,47 +70,70 @@ export interface StartupContextType {
 
 const StartupContext = createContext<StartupContextType | undefined>(undefined);
 
-function calculateDynamicMetrics(
+function recalculateMilestones(
+  currentMilestones: Milestone[],
+  currentTasks: Task[]
+): Milestone[] {
+  let changed = false;
+  const next = currentMilestones.map((m) => {
+    const assignedTasks = currentTasks.filter((t) => t.milestoneId === m.id);
+    if (assignedTasks.length === 0) {
+      return m;
+    }
+    const mCompleted = assignedTasks.filter((t) => t.status === "completed").length;
+    const mPercent = Math.round((mCompleted / assignedTasks.length) * 100);
+    const mStatus: Milestone["status"] =
+      mPercent === 100
+        ? "completed"
+        : mPercent > 0
+        ? "in_progress"
+        : m.status === "completed"
+        ? "in_progress"
+        : m.status;
+
+    if (m.progressPercent === mPercent && m.status === mStatus) {
+      return m;
+    }
+    changed = true;
+    return {
+      ...m,
+      progressPercent: mPercent,
+      status: mStatus,
+    };
+  });
+
+  return changed ? next : currentMilestones;
+}
+
+function recalculateProjectMetrics(
   currentProject: StartupProject,
   currentTasks: Task[],
-  currentMilestones: Milestone[]
-): {
-  project: StartupProject;
-  milestones: Milestone[];
-} {
+  readinessBonus: number
+): StartupProject {
   const totalTasks = currentTasks.length;
   const completedTasks = currentTasks.filter((t) => t.status === "completed").length;
   const tasksRemaining = currentTasks.filter((t) => t.status !== "completed").length;
 
   const taskCompletionRatio = totalTasks > 0 ? completedTasks / totalTasks : 0;
   const progressPercent = Math.round(taskCompletionRatio * 100);
-
-  const updatedMilestones = currentMilestones.map((m) => {
-    const assignedTasks = currentTasks.filter((t) => t.milestoneId === m.id);
-    if (assignedTasks.length > 0) {
-      const mCompleted = assignedTasks.filter((t) => t.status === "completed").length;
-      const mPercent = Math.round((mCompleted / assignedTasks.length) * 100);
-      const mStatus =
-        mPercent === 100
-          ? "completed"
-          : mPercent > 0
-          ? "in_progress"
-          : m.status === "completed"
-          ? "in_progress"
-          : m.status;
-      return {
-        ...m,
-        progressPercent: mPercent,
-        status: mStatus as Milestone["status"],
-      };
-    }
-    return m;
-  });
-
   const interviewBonus = Math.min(20, (currentProject.metrics.interviewsCompleted || 0) * 2);
-  const readinessScore = Math.min(98, Math.max(35, Math.round(35 + taskCompletionRatio * 45 + interviewBonus)));
+  const readinessScore = Math.min(
+    99,
+    Math.max(35, Math.round(35 + taskCompletionRatio * 45 + interviewBonus + readinessBonus))
+  );
+  const mvpProgress =
+    totalTasks > 0 ? Math.min(100, Math.round(progressPercent * 0.9 + 10)) : 0;
 
-  const updatedProject: StartupProject = {
+  if (
+    currentProject.progressPercent === progressPercent &&
+    currentProject.readinessScore === readinessScore &&
+    currentProject.metrics.tasksRemainingThisWeek === tasksRemaining &&
+    currentProject.metrics.mvpProgress === mvpProgress
+  ) {
+    return currentProject;
+  }
+
+  return {
     ...currentProject,
     progressPercent,
     readinessScore,
@@ -107,11 +141,9 @@ function calculateDynamicMetrics(
     metrics: {
       ...currentProject.metrics,
       tasksRemainingThisWeek: tasksRemaining,
-      mvpProgress: Math.min(100, Math.max(currentProject.metrics.mvpProgress, Math.round(progressPercent * 0.9 + 10))),
+      mvpProgress,
     },
   };
-
-  return { project: updatedProject, milestones: updatedMilestones };
 }
 
 export const StartupProvider: React.FC<{ children: ReactNode }> = ({
@@ -128,6 +160,7 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
   const [integrations, setIntegrations] = useState<ChannelIntegrations>(initialChannelIntegrations);
   const [onboardingData, setOnboardingData] = useState<OnboardingFormValues | null>(null);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
+  const readinessBonusRef = useRef<number>(0);
 
   // 1. Initial hydration from localStorage
   useEffect(() => {
@@ -142,10 +175,10 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
           if (Array.isArray(parsed.agents) && parsed.agents.length > 0) {
             setAgents(parsed.agents);
           }
-          if (Array.isArray(parsed.executionLogs) && parsed.executionLogs.length > 0) {
+          if (Array.isArray(parsed.executionLogs)) {
             setExecutionLogs(parsed.executionLogs);
           }
-          if (Array.isArray(parsed.artifacts) && parsed.artifacts.length > 0) {
+          if (Array.isArray(parsed.artifacts)) {
             setArtifacts(parsed.artifacts);
           }
           if (parsed.aiClone) {
@@ -155,10 +188,18 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
             setOrgKnowledge(parsed.orgKnowledge);
           }
           if (parsed.integrations) {
-            setIntegrations(parsed.integrations);
+            setIntegrations({
+              ...initialChannelIntegrations,
+              ...parsed.integrations,
+              telegramBotToken: "",
+              discordWebhookUrl: "",
+            });
           }
           if (parsed.onboardingData) {
             setOnboardingData(parsed.onboardingData);
+          }
+          if (typeof parsed.readinessBonus === "number") {
+            readinessBonusRef.current = parsed.readinessBonus;
           }
         }
       }
@@ -169,10 +210,15 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
     }
   }, []);
 
-  // 2. Persist state changes to localStorage after hydration
+  // 2. Persist state changes to localStorage after hydration (strip sensitive webhook/bot secrets)
   useEffect(() => {
     if (!isHydrated) return;
     try {
+      const sanitizedIntegrations: ChannelIntegrations = {
+        ...integrations,
+        telegramBotToken: "",
+        discordWebhookUrl: "",
+      };
       const payload = {
         project,
         milestones,
@@ -182,8 +228,9 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
         artifacts,
         aiClone,
         orgKnowledge,
-        integrations,
+        integrations: sanitizedIntegrations,
         onboardingData,
+        readinessBonus: readinessBonusRef.current,
         savedAt: new Date().toISOString(),
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -204,27 +251,15 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
     isHydrated,
   ]);
 
-  // Keep derived progress and metrics in sync whenever the task collection changes.
+  // Keep derived progress and metrics in sync whenever tasks or interview count change.
   useEffect(() => {
     if (!isHydrated) return;
 
-    setProject((currentProject) => {
-      const { project: updatedProject } = calculateDynamicMetrics(
-        currentProject,
-        tasks,
-        milestones
-      );
-      return updatedProject;
-    });
-    setMilestones((currentMilestones) => {
-      const { milestones: updatedMilestones } = calculateDynamicMetrics(
-        project,
-        tasks,
-        currentMilestones
-      );
-      return updatedMilestones;
-    });
-  }, [tasks, isHydrated]);
+    setMilestones((currentMilestones) => recalculateMilestones(currentMilestones, tasks));
+    setProject((currentProject) =>
+      recalculateProjectMetrics(currentProject, tasks, readinessBonusRef.current)
+    );
+  }, [tasks, project.metrics.interviewsCompleted, isHydrated]);
 
   // Toggle task status
   const toggleTaskStatus = useCallback((taskId: string) => {
@@ -241,7 +276,7 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
   const addTask = useCallback((newTaskData: Omit<Task, "id">) => {
     const newTask: Task = {
       ...newTaskData,
-      id: `task-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: createUniqueId("task"),
     };
 
     setTasks((prev) => [newTask, ...prev]);
@@ -281,7 +316,7 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
     (newArtifact: Omit<Artifact, "id" | "createdAt">): Artifact => {
       const created: Artifact = {
         ...newArtifact,
-        id: `art-${Date.now()}`,
+        id: createUniqueId("art"),
         createdAt: new Date().toISOString().split("T")[0],
       };
       setArtifacts((prev) => [created, ...prev]);
@@ -309,7 +344,8 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
 
   // Custom agent creator
   const addCustomAgent = useCallback((newAgent: Omit<Agent, "id" | "status">): Agent => {
-    const agentId = `agent-${newAgent.displayName.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${Date.now().toString().slice(-4)}`;
+    const slug = newAgent.displayName.toLowerCase().replace(/[^a-z0-9]/g, "-");
+    const agentId = `${createUniqueId(`agent-${slug}`).slice(0, 48)}`;
     const fullAgent: Agent = {
       ...newAgent,
       id: agentId,
@@ -317,7 +353,7 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
       routines: newAgent.routines.map((r) => ({
         ...r,
         agentId,
-        id: r.id || `rt-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        id: r.id || createUniqueId("rt"),
         status: "ready",
       })),
     };
@@ -328,97 +364,22 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
   // Create project from Onboarding form
   const createProjectFromOnboarding = useCallback((data: OnboardingFormValues): StartupProject => {
     const startupName = data.name.trim() || "My New Startup";
+    const tagline = data.tagline.trim() || "Transforming vision into traction";
+    const description = data.description.trim();
+    const targetMarket = data.targetAudience.trim() || "Early market adopters & decision makers";
+    const challenge = data.biggestChallenge.trim() || "Securing target customer discovery interviews";
     const dateNow = new Date().toISOString().split("T")[0];
 
-    const newProject: StartupProject = {
-      id: `sp-${Date.now()}`,
-      name: startupName,
-      tagline: data.tagline.trim() || "Transforming vision into traction",
-      targetMarket: data.targetAudience.trim() || "Early market adopters & decision makers",
-      stage: data.currentStage || "ideation",
-      progressPercent: 12,
-      readinessScore: 48,
-      currentWeeklyGoal: `Complete 5 customer discovery calls to validate: "${data.tagline || 'value proposition'}"`,
-      createdAt: dateNow,
-      updatedAt: dateNow,
-      founder: {
-        name: "Founder",
-        role: "Founder & Lead Builder",
-        avatarUrl: "/images/founder-avatar.png",
-      },
-      metrics: {
-        interviewsCompleted: 0,
-        waitlistCount: 0,
-        mvpProgress: 10,
-        tasksRemainingThisWeek: 4,
-      },
-      blockers: [
-        {
-          id: `b-${Date.now()}-1`,
-          title: data.biggestChallenge || "Securing target customer discovery interviews",
-          severity: "high",
-          suggestedAction: "Run personalized cold outreach on LinkedIn with zero-pitch question framework.",
-        },
-      ],
-    };
+    readinessBonusRef.current = 0;
 
-    const newMilestones: Milestone[] = [
-      {
-        id: `m-1`,
-        month: 1,
-        monthName: "Month 1: Problem & Customer Validation",
-        title: `Validate Problem Space for ${startupName}`,
-        description: `Conduct 15 customer discovery interviews with ${data.targetAudience || "target users"} and confirm willingness-to-pay.`,
-        targetDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-        status: "in_progress",
-        progressPercent: 20,
-        metricTarget: "15 customer interviews completed, 100+ qualified waitlist signups",
-        keyDeliverables: [
-          `Buyer persona & pain point teardown for ${data.targetAudience || "core buyers"}`,
-          `Landing page with waitlist funnel testing: "${data.tagline || 'core hook'}"`,
-          `Customer interview synthesis ledger addressing: ${data.biggestChallenge || "core friction"}`,
-        ],
-      },
-      {
-        id: `m-2`,
-        month: 2,
-        monthName: "Month 2: Interactive MVP & Closed Beta",
-        title: `Deploy Functional MVP to 5 Pilot Users`,
-        description: `Deliver core solution addressing: ${data.biggestChallenge || "primary operational bottleneck"}.`,
-        targetDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-        status: "planned",
-        progressPercent: 0,
-        metricTarget: "5 active beta pilot teams providing weekly usage data",
-        keyDeliverables: [
-          "Interactive core workflow prototype solving primary user task",
-          "Usage telemetry & automated feedback capture",
-          "Weekly founder-led user walkthrough sessions",
-        ],
-      },
-      {
-        id: `m-3`,
-        month: 3,
-        monthName: "Month 3: Commercial Validation & Public Launch",
-        title: `Commercial Rollout & Target: ${data.primaryGoal90Days || "Paid Customers"}`,
-        description: `Implement monetization through ${data.monetization || "subscription model"} and drive public launch.`,
-        targetDate: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-        status: "planned",
-        progressPercent: 0,
-        metricTarget: data.primaryGoal90Days || "Convert initial paid design partners",
-        keyDeliverables: [
-          "Billing infrastructure & self-serve checkout flow",
-          "Public launch distribution (Product Hunt, LinkedIn, Communities)",
-          "Customer retention & referral tracking system",
-        ],
-      },
-    ];
+    const newMilestones: Milestone[] = generateRoadmapFromOnboarding(data);
 
     const newTasks: Task[] = [
       {
-        id: `t-${Date.now()}-1`,
+        id: createUniqueId("t"),
         milestoneId: "m-1",
-        title: `Conduct 5 discovery calls with ${data.targetAudience || "target users"}`,
-        description: `Test whether "${data.tagline || 'the core problem'}" is an urgent hair-on-fire priority.`,
+        title: `Conduct 5 discovery calls with ${targetMarket}`,
+        description: `Test whether "${tagline}" is an urgent hair-on-fire priority.`,
         status: "in_progress",
         priority: "urgent",
         category: "validation",
@@ -427,10 +388,10 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
         aiCoFounderTip: "Never pitch your solution first. Ask what they currently pay in time and money to deal with it.",
       },
       {
-        id: `t-${Date.now()}-2`,
+        id: createUniqueId("t"),
         milestoneId: "m-1",
         title: `Launch waitlist landing page for ${startupName}`,
-        description: `Deploy clean landing page highlighting: "${data.tagline || 'the promise'}" and measure click-through rate.`,
+        description: `Deploy clean landing page highlighting: "${tagline}" and measure click-through rate.`,
         status: "todo",
         priority: "high",
         category: "marketing",
@@ -439,10 +400,10 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
         aiCoFounderTip: "Keep form friction minimal: require only email and one qualifying question.",
       },
       {
-        id: `t-${Date.now()}-3`,
+        id: createUniqueId("t"),
         milestoneId: "m-1",
         title: `Map competitive alternatives and current workarounds`,
-        description: `Analyze how prospective users currently solve ${data.biggestChallenge || 'this challenge'}.`,
+        description: `Analyze how prospective users currently solve ${challenge}.`,
         status: "todo",
         priority: "medium",
         category: "validation",
@@ -451,7 +412,7 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
         aiCoFounderTip: "Your biggest competitor is almost always Excel or doing nothing.",
       },
       {
-        id: `t-${Date.now()}-4`,
+        id: createUniqueId("t"),
         milestoneId: "m-2",
         title: `Wireframe the core single-feature prototype loop`,
         description: `Deconstruct the workflow so users reach the 'aha' moment in under 60 seconds.`,
@@ -463,9 +424,9 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
         aiCoFounderTip: "Kill every tertiary feature that doesn't directly solve the primary pain point.",
       },
       {
-        id: `t-${Date.now()}-5`,
+        id: createUniqueId("t"),
         milestoneId: "m-3",
-        title: `Configure checkout & terms for ${data.monetization || "subscription tier"}`,
+        title: `Configure checkout & terms for ${data.monetization.trim() || "subscription tier"}`,
         description: `Set up initial payment collection and draft pilot agreement terms.`,
         status: "todo",
         priority: "medium",
@@ -476,12 +437,79 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
       },
     ];
 
-    setProject(newProject);
-    setMilestones(newMilestones);
+    const baseProject: StartupProject = {
+      id: createUniqueId("sp"),
+      name: startupName,
+      tagline,
+      ...(description ? { description } : {}),
+      targetMarket,
+      stage: data.currentStage || "ideation",
+      progressPercent: 0,
+      readinessScore: 35,
+      currentWeeklyGoal: `Complete 5 customer discovery calls to validate: "${tagline}"`,
+      createdAt: dateNow,
+      updatedAt: dateNow,
+      founder: {
+        name: "Founder",
+        role: "Founder & Lead Builder",
+        avatarUrl: "",
+      },
+      metrics: {
+        interviewsCompleted: 0,
+        waitlistCount: 0,
+        mvpProgress: 10,
+        tasksRemainingThisWeek: newTasks.length,
+      },
+      blockers: [
+        {
+          id: createUniqueId("b"),
+          title: challenge,
+          severity: "high",
+          suggestedAction: "Run personalized cold outreach on LinkedIn with zero-pitch question framework.",
+        },
+      ],
+    };
+
+    const syncedProject = recalculateProjectMetrics(baseProject, newTasks, 0);
+    const syncedMilestones = recalculateMilestones(newMilestones, newTasks);
+
+    setProject(syncedProject);
+    setMilestones(syncedMilestones);
     setTasks(newTasks);
     setOnboardingData(data);
+    setArtifacts([]);
+    setExecutionLogs([]);
+    setAgents((prev) =>
+      prev.map((a) => ({
+        ...a,
+        status: "idle",
+        routines: a.routines.map((r) => ({ ...r, status: "ready", lastRun: undefined })),
+      }))
+    );
+    setAiClone((prev) => ({
+      ...prev,
+      founderName: "Founder",
+      founderRole: "Founder & Lead Builder",
+    }));
+    setOrgKnowledge({
+      companyIdentity: `${startupName} – ${tagline}`,
+      brandVoice: "Direct, customer-obsessed, execution-focused",
+      valueProposition: description || tagline,
+      targetICP: targetMarket,
+      elevatorPitch: `${startupName} helps ${targetMarket} solve ${challenge} via ${tagline}.`,
+      competitors: [],
+      pricingTiers: data.monetization.trim()
+        ? [
+            {
+              name: "Core Plan",
+              price: data.monetization.trim(),
+              features: tagline,
+            },
+          ]
+        : [],
+    });
 
-    return newProject;
+    return syncedProject;
   }, []);
 
   // Toggle agent active status
@@ -633,6 +661,106 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
           { step: "Hook Crafting", timestamp: timeStr, detail: `Drafted 3-part sequence anchored on: "${project.tagline}".` },
           { step: "Deliverable Sync", timestamp: timeStr, detail: "Injected sequence template and created outbound sprint task." }
         );
+      } else if (foundRoutine.actionType === "competitive_sweep") {
+        headline = `Competitive Workaround & Pricing Sweep for ${startupName}`;
+        summary = `Mapped incumbent alternatives, manual spreadsheet workarounds, and seat pricing anchors for ${targetAudience}. Isolated a defensible speed-to-value wedge.`;
+        artifactCategory = "discovery";
+        const newDeliverable = `Competitive Pricing & Wedge Matrix for ${startupName}`;
+        deliverablesCreated.push(newDeliverable);
+
+        setMilestones((prev) =>
+          prev.map((m) =>
+            m.month === 1
+              ? { ...m, keyDeliverables: [...m.keyDeliverables, newDeliverable] }
+              : m
+          )
+        );
+
+        const newTaskTitle = `Validate pricing anchor against top 2 incumbent workarounds with ${targetAudience}`;
+        tasksAdded.push(newTaskTitle);
+        addTask({
+          milestoneId: "m-1",
+          title: newTaskTitle,
+          description: `Compare ${startupName} against manual workarounds and incumbent pricing tiers during upcoming discovery calls.`,
+          status: "todo",
+          priority: "high",
+          category: "validation",
+          dueDate: "This Week",
+          estimatedHours: 1.5,
+          aiCoFounderTip: "Price against the cost of the manual workaround (hours x hourly rate), not against software competitors.",
+        });
+
+        const competitorRows =
+          orgKnowledge.competitors.length > 0
+            ? orgKnowledge.competitors
+                .map((c) => `| **${c.name}** | ${c.weakness} | ${c.ourAdvantage} |`)
+                .join("\n")
+            : `| **Spreadsheets / Manual Ops** | High manual effort, zero automation | Automated single-loop workflow |\n| **Legacy Incumbents** | Bloated setup & slow time-to-value | <60s onboarding for ${targetAudience} |`;
+
+        artifactContent = `# Competitive Workaround & Pricing Sweep: ${startupName}
+*Target Market: ${targetAudience} • Synthesized by ${foundAgent.displayName}*
+
+### Alternative Landscape & Defensible Wedge
+| Alternative | Primary Weakness | ${startupName} Advantage |
+|---|---|---|
+${competitorRows}
+
+### Pricing Anchor Guidance
+- **Anchor on time saved**: Quantify weekly hours lost to "${project.tagline}" workarounds before quoting price.
+- **Pilot offer**: Start with a time-boxed paid design-partner tier rather than an open-ended free plan.
+`;
+
+        logSteps.push(
+          { step: "Competitor Footprint Scan", timestamp: timeStr, detail: `Audited existing alternatives for ${targetAudience}.` },
+          { step: "Pricing & Friction Audit", timestamp: timeStr, detail: "Benchmarked manual workaround costs vs software seat tiers." },
+          { step: "Wedge Synthesis", timestamp: timeStr, detail: "Generated competitive matrix & added validation task." }
+        );
+      } else if (foundRoutine.actionType === "launch_playbook") {
+        headline = `Viral Waitlist & Community Launch Playbook for ${startupName}`;
+        summary = `Constructed a multi-channel launch sequence across Product Hunt, founder communities, and LinkedIn tailored to ${targetAudience}.`;
+        artifactCategory = "growth";
+        const newDeliverable = `Multi-Channel Launch Playbook for ${startupName}`;
+        deliverablesCreated.push(newDeliverable);
+
+        setMilestones((prev) =>
+          prev.map((m) =>
+            m.month === 3
+              ? { ...m, keyDeliverables: [...m.keyDeliverables, newDeliverable] }
+              : m
+          )
+        );
+
+        const newTaskTitle = `Prepare launch assets and line up 15 early supporters for ${startupName} launch day`;
+        tasksAdded.push(newTaskTitle);
+        addTask({
+          milestoneId: "m-3",
+          title: newTaskTitle,
+          description: `Finalize 60-second demo video, founder story post, and community outreach list targeting ${targetAudience}.`,
+          status: "todo",
+          priority: "high",
+          category: "marketing",
+          dueDate: "Next Sprint",
+          estimatedHours: 2.5,
+          aiCoFounderTip: "Lead with the concrete before/after workflow transformation rather than feature bullet lists.",
+        });
+
+        artifactContent = `# Community & Product Hunt Launch Playbook: ${startupName}
+*Target Market: ${targetAudience} • Synthesized by ${foundAgent.displayName}*
+
+### 1. Core Launch Hook
+> **"${project.tagline}"** — built specifically for ${targetAudience}.
+
+### 2. Channel Execution Sequence
+- **T-7 Days (Warm Cohort)**: DM 15 discovery contacts and waitlist subscribers with early-access preview.
+- **Launch Day (Product Hunt & X/LinkedIn)**: Publish founder problem-story post + 60-second unedited workflow demo.
+- **T+2 Days (Conversion Follow-Up)**: Send personal onboarding invite to every signup who hit activation step 1.
+`;
+
+        logSteps.push(
+          { step: "Channel Readiness Audit", timestamp: timeStr, detail: `Evaluated distribution channels for ${targetAudience}.` },
+          { step: "Launch Hook Sequencing", timestamp: timeStr, detail: `Anchored launch messaging on "${project.tagline}".` },
+          { step: "Playbook Deployment", timestamp: timeStr, detail: "Injected launch deliverable into Month 3 and scheduled prep task." }
+        );
       } else if (foundRoutine.actionType === "scope_reduction") {
         headline = `MVP Minimal-Loop De-risking Audit`;
         summary = `Audited planned feature backlog. Identified non-essential capabilities that would delay launch by 4 weeks. Recommended building strictly the core loop.`;
@@ -647,6 +775,8 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
               : m
           )
         );
+
+        readinessBonusRef.current = Math.min(20, readinessBonusRef.current + 5);
 
         const newTaskTitle = `Strip secondary settings and defer custom team roles until after 10 paid pilots`;
         tasksAdded.push(newTaskTitle);
@@ -728,7 +858,7 @@ Input (${project.tagline}) ➔ Autonomous Processing ➔ Instant Executable Outp
       });
 
       const result: RoutineExecutionResult = {
-        id: `exec-${Date.now()}`,
+        id: createUniqueId("exec"),
         routineId,
         agentId: foundAgent.id,
         agentName: foundAgent.displayName,
@@ -761,11 +891,12 @@ Input (${project.tagline}) ➔ Autonomous Processing ➔ Instant Executable Outp
 
       return result;
     },
-    [agents, project, addTask, addArtifact]
+    [agents, project, orgKnowledge, addTask, addArtifact]
   );
 
   // Reset to Demo Data
   const resetToDemo = useCallback(() => {
+    readinessBonusRef.current = 0;
     setProject(initialStartupProject);
     setMilestones(initialMilestones);
     setTasks(initialTasks);
@@ -813,7 +944,6 @@ Input (${project.tagline}) ➔ Autonomous Processing ➔ Instant Executable Outp
       downloadAnchor.remove();
     } catch (err) {
       console.error("Failed to export blueprint:", err);
-      alert("Failed to export blueprint. Please try again.");
     }
   }, [project, aiClone, orgKnowledge, milestones, tasks, agents, artifacts, executionLogs]);
 
