@@ -30,7 +30,6 @@ export const workspaceWithRelationsInclude = {
     orderBy: { createdAt: "desc" as const },
   },
   blockers: {
-    where: { resolved: false },
     orderBy: { createdAt: "asc" as const },
   },
   agents: {
@@ -191,6 +190,7 @@ export function serializeWorkspaceState(
       severity:
         b.severity === "low" || b.severity === "high" ? b.severity : "medium",
       suggestedAction: b.suggestedAction,
+      resolved: Boolean(b.resolved),
     })),
   };
 
