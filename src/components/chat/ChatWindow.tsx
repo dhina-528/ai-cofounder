@@ -8,6 +8,15 @@ import { ChatMessage, ExtendedChatMessage } from "./ChatMessage";
 import { useStartup } from "@/context/StartupContext";
 import { Send, Sparkles, AlertCircle, X } from "lucide-react";
 
+class HttpChatError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "HttpChatError";
+    this.status = status;
+  }
+}
+
 function buildGreeting(
   founderName: string,
   projectName: string,
@@ -38,6 +47,8 @@ export const ChatWindow: React.FC = () => {
     orgKnowledge,
     integrations,
     isHydrated,
+    isAuthenticated,
+    activeWorkspaceId,
   } = useStartup();
   const searchParams = useSearchParams();
 
@@ -150,43 +161,76 @@ export const ChatWindow: React.FC = () => {
 
     const currentAgent = activeAgent;
 
+    const requestBody: Record<string, unknown> = {
+      message: userQuery,
+      workspaceId: activeWorkspaceId ?? undefined,
+      agentId: currentAgent?.id || selectedAgentId,
+      agentName: currentAgent?.displayName,
+      agentRole: currentAgent?.role,
+      preferredProvider:
+        integrations.preferredLlmProvider === "local_heuristic"
+          ? "auto"
+          : integrations.preferredLlmProvider,
+      history: historySnapshot,
+      projectName: project.name,
+      targetMarket: project.targetMarket,
+      stage: project.stage,
+    };
+
+    if (!isAuthenticated) {
+      requestBody.systemPrompt = currentAgent?.systemPrompt;
+      requestBody.aiCloneRules = {
+        founderName: aiClone.founderName,
+        founderRole: aiClone.founderRole,
+        communicationTone: aiClone.communicationTone,
+        decisionPrinciples: aiClone.decisionPrinciples,
+        vetoRules: aiClone.vetoRules,
+        pastMistakes: aiClone.pastMistakes,
+      };
+      requestBody.orgKnowledge = {
+        companyIdentity: orgKnowledge.companyIdentity,
+        brandVoice: orgKnowledge.brandVoice,
+        valueProposition: orgKnowledge.valueProposition,
+        targetAudience: orgKnowledge.targetICP,
+        pricingTiers: orgKnowledge.pricingTiers,
+        elevatorPitch: orgKnowledge.elevatorPitch,
+      };
+    }
+
     fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: userQuery,
-        agentId: currentAgent?.id || selectedAgentId,
-        agentName: currentAgent?.displayName,
-        agentRole: currentAgent?.role,
-        systemPrompt: currentAgent?.systemPrompt,
-        aiCloneRules: {
-          founderName: aiClone.founderName,
-          founderRole: aiClone.founderRole,
-          communicationTone: aiClone.communicationTone,
-          decisionPrinciples: aiClone.decisionPrinciples,
-          vetoRules: aiClone.vetoRules,
-          pastMistakes: aiClone.pastMistakes,
-        },
-        orgKnowledge: {
-          companyIdentity: orgKnowledge.companyIdentity,
-          brandVoice: orgKnowledge.brandVoice,
-          valueProposition: orgKnowledge.valueProposition,
-          targetAudience: orgKnowledge.targetICP,
-          pricingTiers: orgKnowledge.pricingTiers,
-          elevatorPitch: orgKnowledge.elevatorPitch,
-        },
-        preferredProvider:
-          integrations.preferredLlmProvider === "local_heuristic"
-            ? "auto"
-            : integrations.preferredLlmProvider,
-        history: historySnapshot,
-        projectName: project.name,
-        targetMarket: project.targetMarket,
-        stage: project.stage,
-      }),
+      body: JSON.stringify(requestBody),
     })
       .then(async (res) => {
-        if (!res.ok) throw new Error(`API returned HTTP ${res.status}`);
+        if (!res.ok) {
+          let serverError = "";
+          try {
+            const errBody = await res.json();
+            if (typeof errBody?.error === "string" && errBody.error.trim()) {
+              serverError = errBody.error;
+            }
+          } catch {
+            // ignore non-JSON error body
+          }
+
+          if (res.status === 401) {
+            throw new HttpChatError(
+              401,
+              serverError ||
+                "Your session has expired. Please sign in again to continue chatting."
+            );
+          }
+          if (res.status === 429) {
+            throw new HttpChatError(
+              429,
+              serverError ||
+                "Rate limit exceeded. Please wait a moment before sending another message."
+            );
+          }
+
+          throw new Error(serverError || `API returned HTTP ${res.status}`);
+        }
         const data = await res.json();
         const resolvedName =
           typeof data.agent === "object" && data.agent?.name
@@ -208,6 +252,11 @@ export const ChatWindow: React.FC = () => {
         };
       })
       .catch((err) => {
+        if (err instanceof HttpChatError) {
+          setChatError(err.message);
+          return null;
+        }
+
         setChatError(
           err instanceof Error
             ? `Chat endpoint unreachable (${err.message}); showing offline co-founder guidance.`
@@ -234,6 +283,7 @@ export const ChatWindow: React.FC = () => {
         };
       })
       .then((reply) => {
+        if (!reply) return;
         const targetId = currentAgent?.id || selectedAgentId;
         let suggestedAction: ExtendedChatMessage["suggestedAction"] = undefined;
         if (targetId === "scout-validation") {
