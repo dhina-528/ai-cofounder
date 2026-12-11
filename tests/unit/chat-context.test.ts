@@ -174,7 +174,21 @@ describe("chat-context, workspace chat, blockers, and serializer", () => {
       const fetchSpy = vi.fn().mockResolvedValue(
         new Response(
           JSON.stringify({
-            choices: [{ message: { content: "Prioritize the 8 RevOps interviews." } }],
+            id: "chatcmpl-test",
+            object: "chat.completion",
+            created: 1700000000,
+            model: "gpt-4o-mini",
+            choices: [
+              {
+                index: 0,
+                message: {
+                  role: "assistant",
+                  content: "Prioritize the 8 RevOps interviews.",
+                },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         )

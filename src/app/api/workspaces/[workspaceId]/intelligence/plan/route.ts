@@ -1,0 +1,82 @@
+import { NextResponse } from "next/server";
+import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import {
+  AiProviderExecutionError,
+  AiProviderNotConfiguredError,
+} from "@/lib/ai/providers";
+import {
+  intelligencePlanRequestSchema,
+  runStartupIntelligenceAndPlan,
+} from "@/lib/ai/intelligence-planner";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> }
+) {
+  const { workspaceId } = await context.params;
+  const access = await requireWorkspaceAccess(workspaceId, "EDITOR");
+  if (!access.ok) {
+    return access.response;
+  }
+
+  const rate = await checkRateLimit(`intel-plan:${access.user.id}`, 15, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Rate limit exceeded. Please wait before regenerating your adaptive plan." },
+      { status: 429 }
+    );
+  }
+
+  let rawBody: unknown = {};
+  try {
+    const text = await request.text();
+    if (text.trim()) {
+      rawBody = JSON.parse(text);
+    }
+  } catch {
+    return NextResponse.json(
+      { error: "Request body must be valid JSON." },
+      { status: 400 }
+    );
+  }
+
+  const parsed = intelligencePlanRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid intelligence request payload." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const result = await runStartupIntelligenceAndPlan({
+      workspaceId,
+      focusArea: parsed.data.focusArea,
+      persistChanges: parsed.data.persistChanges,
+    });
+    return NextResponse.json(result, { status: 201 });
+  } catch (err) {
+    if (err instanceof AiProviderNotConfiguredError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: 503 }
+      );
+    }
+    if (err instanceof AiProviderExecutionError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: 502 }
+      );
+    }
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Failed to run Startup Intelligence.",
+      },
+      { status: 500 }
+    );
+  }
+}

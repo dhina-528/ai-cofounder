@@ -7,6 +7,7 @@ import { AgentRoster } from "./AgentRoster";
 import { SkillLibrary } from "./SkillLibrary";
 import { AgentTerminal } from "./AgentTerminal";
 import { DecisionFeed } from "./DecisionFeed";
+import { ApprovalQueuePanel } from "./ApprovalQueuePanel";
 import { useStartup } from "@/context/StartupContext";
 import {
   Users,
@@ -16,9 +17,10 @@ import {
   Activity,
   Sparkles,
   Bot,
+  ShieldAlert,
 } from "lucide-react";
 
-type HubTab = "overview" | "roster" | "skills" | "terminal" | "telemetry";
+type HubTab = "overview" | "roster" | "skills" | "terminal" | "telemetry" | "approvals";
 
 export const AgentsHub: React.FC = () => {
   const { agents, executionLogs, project } = useStartup();
@@ -146,6 +148,21 @@ export const AgentsHub: React.FC = () => {
           <Activity className="w-4 h-4 text-cyan-400" />
           Decision Feed
         </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "approvals"}
+          onClick={() => setActiveTab("approvals")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+            activeTab === "approvals"
+              ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-lg shadow-cyan-500/10"
+              : "text-slate-400 hover:text-white hover:bg-navy-900/60 border border-transparent"
+          }`}
+        >
+          <ShieldAlert className="w-4 h-4 text-cyan-400" />
+          HITL Approvals & Channels
+        </button>
       </div>
 
       {/* Tab Panels */}
@@ -219,6 +236,12 @@ export const AgentsHub: React.FC = () => {
       {activeTab === "telemetry" && (
         <div className="space-y-6 animate-fadeIn">
           <DecisionFeed />
+        </div>
+      )}
+
+      {activeTab === "approvals" && (
+        <div className="space-y-6 animate-fadeIn">
+          <ApprovalQueuePanel />
         </div>
       )}
     </div>

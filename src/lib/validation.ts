@@ -182,8 +182,9 @@ export const chatRequestSchema = z.object({
   stage: z.string().trim().max(40).optional(),
   systemPrompt: z.string().trim().max(4000).optional(),
   preferredProvider: z
-    .enum(["gemini", "openai", "anthropic", "local_heuristic", "auto"])
+    .enum(["google", "gemini", "openai", "anthropic", "local_heuristic", "auto"])
     .optional(),
+  stream: z.boolean().optional(),
   history: z
     .array(
       z.object({

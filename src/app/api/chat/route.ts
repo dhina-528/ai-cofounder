@@ -3,9 +3,14 @@ import { getSessionUser, requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { chatRequestSchema } from "@/lib/validation";
+import {
+  generateTextWithRouting,
+  streamTextWithRouting,
+  type RequestedAiProvider,
+} from "@/lib/ai/providers";
 
 type LlmProvider = "gemini" | "openai" | "anthropic";
-type PreferredProvider = LlmProvider | "local_heuristic" | "auto";
+type PreferredProvider = RequestedAiProvider;
 
 interface HistoryTurn {
   sender: string;
@@ -17,7 +22,6 @@ interface NormalizedTurn {
   text: string;
 }
 
-const DEFAULT_PROVIDER_ORDER: LlmProvider[] = ["gemini", "openai", "anthropic"];
 const CHAT_TIMEOUT_MS = 15000;
 
 function getAgentPersona(agentId: string): { name: string; role: string; focus: string } {
@@ -204,106 +208,6 @@ function normalizeHistory(
   }
 
   return turns;
-}
-
-async function callGemini(
-  apiKey: string,
-  turns: NormalizedTurn[],
-  systemInstruction: string
-): Promise<string | null> {
-  try {
-    const res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: systemInstruction }] },
-          contents: turns.map((t) => ({
-            role: t.role === "assistant" ? "model" : "user",
-            parts: [{ text: t.text }],
-          })),
-          generationConfig: { maxOutputTokens: 800, temperature: 0.7 },
-        }),
-        signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
-      }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || null;
-  } catch {
-    return null;
-  }
-}
-
-async function callOpenAI(
-  apiKey: string,
-  turns: NormalizedTurn[],
-  systemInstruction: string
-): Promise<string | null> {
-  try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages: [
-          { role: "system", content: systemInstruction },
-          ...turns.map((t) => ({ role: t.role, content: t.text })),
-        ],
-        max_tokens: 800,
-        temperature: 0.7,
-      }),
-      signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.choices?.[0]?.message?.content || null;
-  } catch {
-    return null;
-  }
-}
-
-async function callAnthropic(
-  apiKey: string,
-  turns: NormalizedTurn[],
-  systemInstruction: string
-): Promise<string | null> {
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: "claude-3-5-haiku-20241022",
-        system: systemInstruction,
-        messages: turns.map((t) => ({ role: t.role, content: t.text })),
-        max_tokens: 800,
-      }),
-      signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.content?.[0]?.text || null;
-  } catch {
-    return null;
-  }
-}
-
-function getProviderOrder(preferred: PreferredProvider): LlmProvider[] {
-  if (preferred === "gemini" || preferred === "openai" || preferred === "anthropic") {
-    return [preferred, ...DEFAULT_PROVIDER_ORDER.filter((p) => p !== preferred)];
-  }
-  return DEFAULT_PROVIDER_ORDER;
 }
 
 function buildHeuristicReply(
@@ -535,33 +439,100 @@ export async function POST(request: Request) {
   let providerUsed: LlmProvider | "local_heuristic" = "local_heuristic";
 
   if (preferredProvider !== "local_heuristic") {
-    const order = getProviderOrder(preferredProvider);
-    for (const candidate of order) {
-      if (candidate === "gemini" && process.env.GEMINI_API_KEY) {
-        llmResponse = await callGemini(
-          process.env.GEMINI_API_KEY,
-          turns,
-          systemInstruction
-        );
-      } else if (candidate === "openai" && process.env.OPENAI_API_KEY) {
-        llmResponse = await callOpenAI(
-          process.env.OPENAI_API_KEY,
-          turns,
-          systemInstruction
-        );
-      } else if (candidate === "anthropic" && process.env.ANTHROPIC_API_KEY) {
-        llmResponse = await callAnthropic(
-          process.env.ANTHROPIC_API_KEY,
-          turns,
-          systemInstruction
-        );
-      }
+    const sdkMessages = turns.map((t) => ({
+      role: t.role as "user" | "assistant",
+      content: t.text,
+    }));
 
-      if (llmResponse) {
-        mode = "live_llm";
-        providerUsed = candidate;
-        break;
+    if (body.stream) {
+      try {
+        const streamed = streamTextWithRouting({
+          preferredProvider,
+          system: systemInstruction,
+          messages: sdkMessages,
+          maxOutputTokens: 800,
+          temperature: 0.7,
+        });
+
+        const textStream = streamed.result.textStream;
+        const encoder = new TextEncoder();
+        let fullText = "";
+
+        const responseStream = new ReadableStream({
+          async start(controller) {
+            try {
+              for await (const chunk of textStream) {
+                fullText += chunk;
+                controller.enqueue(encoder.encode(chunk));
+              }
+              controller.close();
+
+              if (fullText.trim()) {
+                await prisma.$transaction(async (tx) => {
+                  const thread = existingThread
+                    ? await tx.chatThread.update({
+                        where: { id: existingThread.id },
+                        data: { updatedAt: new Date() },
+                      })
+                    : await tx.chatThread.create({
+                        data: {
+                          workspaceId: workspace.id,
+                          agentId: resolvedAgentId,
+                          title: `${agentName} Strategy Session`,
+                        },
+                      });
+
+                  await tx.chatMessageRecord.createMany({
+                    data: [
+                      { threadId: thread.id, sender: "user", text: userQuery },
+                      {
+                        threadId: thread.id,
+                        sender: "ai",
+                        agentId: resolvedAgentId,
+                        agentName,
+                        agentRole,
+                        agentAvatar: matchedAgent?.avatar ?? null,
+                        text: fullText.trim(),
+                        mode: "live_llm",
+                        provider: streamed.legacyProviderName,
+                      },
+                    ],
+                  });
+                });
+              }
+            } catch (err) {
+              controller.error(err);
+            }
+          },
+        });
+
+        return new Response(responseStream, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "X-AI-Provider": streamed.provider,
+            "X-AI-Model": streamed.modelId,
+          },
+        });
+      } catch {
+        // Fall through to non-streaming routing / graceful heuristic fallback
       }
+    }
+
+    try {
+      const generated = await generateTextWithRouting({
+        preferredProvider,
+        system: systemInstruction,
+        messages: sdkMessages,
+        maxOutputTokens: 800,
+        temperature: 0.7,
+        timeoutMs: CHAT_TIMEOUT_MS,
+      });
+      llmResponse = generated.text;
+      mode = "live_llm";
+      providerUsed = generated.legacyProviderName;
+    } catch {
+      llmResponse = null;
     }
   }
 
