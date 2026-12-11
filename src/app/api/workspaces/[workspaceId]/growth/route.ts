@@ -1,0 +1,142 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { AgentKey } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireWorkspaceAccess, WRITE_ROLES } from "@/lib/auth/workspace";
+
+const campaignSchema = z.object({
+  entity: z.literal("campaign"),
+  name: z.string().min(1).max(160),
+  channel: z.string().min(1).max(80),
+  objective: z.string().max(500).optional(),
+  budget: z.number().min(0).optional(),
+});
+
+const launchItemSchema = z.object({
+  entity: z.literal("launch"),
+  phase: z.string().default("pre_launch"),
+  title: z.string().min(1).max(200),
+  description: z.string().max(1000).optional(),
+  ownerAgent: z.nativeEnum(AgentKey).default(AgentKey.PULSE),
+});
+
+const investorSchema = z.object({
+  entity: z.literal("investor"),
+  name: z.string().min(1).max(160),
+  firm: z.string().max(160).optional(),
+  stageFocus: z.string().max(100).optional(),
+  checkSize: z.string().max(80).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ workspaceId: string }> }
+) {
+  const { workspaceId } = await context.params;
+  const access = await requireWorkspaceAccess(workspaceId);
+  if (access.error) return access.error;
+
+  const [campaigns, launchItems, investors] = await Promise.all([
+    prisma.marketingCampaign.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.launchItem.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.investorRecord.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+
+  return NextResponse.json({ campaigns, launchItems, investors });
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> }
+) {
+  const { workspaceId } = await context.params;
+  const access = await requireWorkspaceAccess(workspaceId, WRITE_ROLES);
+  if (access.error) return access.error;
+
+  const body = await request.json().catch(() => null);
+  const entity = body?.entity;
+
+  if (entity === "campaign") {
+    const parsed = campaignSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid campaign." }, { status: 400 });
+    }
+    const campaign = await prisma.marketingCampaign.create({
+      data: {
+        workspaceId,
+        name: parsed.data.name.trim(),
+        channel: parsed.data.channel.trim(),
+        objective: parsed.data.objective ?? null,
+        budget: parsed.data.budget ?? null,
+      },
+    });
+    return NextResponse.json({ campaign }, { status: 201 });
+  }
+
+  if (entity === "launch") {
+    const parsed = launchItemSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid launch item." }, { status: 400 });
+    }
+    const item = await prisma.launchItem.create({
+      data: {
+        workspaceId,
+        phase: parsed.data.phase,
+        title: parsed.data.title.trim(),
+        description: parsed.data.description ?? null,
+        ownerAgent: parsed.data.ownerAgent,
+      },
+    });
+    return NextResponse.json({ launchItem: item }, { status: 201 });
+  }
+
+  if (entity === "investor") {
+    const parsed = investorSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid investor record." }, { status: 400 });
+    }
+    const investor = await prisma.investorRecord.create({
+      data: {
+        workspaceId,
+        name: parsed.data.name.trim(),
+        firm: parsed.data.firm ?? null,
+        stageFocus: parsed.data.stageFocus ?? null,
+        checkSize: parsed.data.checkSize ?? null,
+        notes: parsed.data.notes ?? null,
+      },
+    });
+    return NextResponse.json({ investor }, { status: 201 });
+  }
+
+  return NextResponse.json({ error: "Unknown growth entity." }, { status: 400 });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> }
+) {
+  const { workspaceId } = await context.params;
+  const access = await requireWorkspaceAccess(workspaceId, WRITE_ROLES);
+  if (access.error) return access.error;
+
+  const body = await request.json().catch(() => null);
+  if (body?.entity === "launch" && typeof body.id === "string" && typeof body.status === "string") {
+    await prisma.launchItem.updateMany({
+      where: { id: body.id, workspaceId },
+      data: { status: body.status },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  return NextResponse.json({ error: "Invalid update." }, { status: 400 });
+}

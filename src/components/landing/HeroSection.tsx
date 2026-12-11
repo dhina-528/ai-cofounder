@@ -30,28 +30,28 @@ export const HeroSection: React.FC = () => {
         {/* Eyebrow badge */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-navy-900/90 border border-brand-violet/30 text-xs font-medium text-slate-300 shadow-glass-sm mb-6 hover:border-brand-cyan/40 transition-colors">
           <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-          <span>Next-Generation Startup Copilot</span>
+          <span>Complete Startup Operating System</span>
           <span className="w-1 h-1 rounded-full bg-slate-500" />
-          <span className="text-brand-cyan">Idea to Execution</span>
+          <span className="text-brand-cyan">6 Autonomous AI Co-Founders</span>
         </div>
 
         {/* Main Title */}
         <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white max-w-4xl mx-auto leading-[1.15]">
-          Turn your raw startup idea into{" "}
+          Your AI Co-Founder. From{" "}
           <span className="bg-gradient-to-r from-brand-violet via-brand-cyanGlow to-brand-cyan bg-clip-text text-transparent">
-            executed traction
+            Startup Idea to Execution
           </span>{" "}
-          in 90 days.
+          and Growth.
         </h1>
 
         {/* Subtitle */}
         <p className="mt-6 text-base sm:text-lg lg:text-xl text-slate-300 max-w-2xl mx-auto font-normal leading-relaxed">
-          Stop getting stuck in endless brainstorming loops. AI Co-Founder generates structured customer validation frameworks, milestone roadmaps, and daily tactical execution steps.
+          An intelligent startup operating partner with 6 specialized AI agents (ALEX, SCOUT, PULSE, NEXUS, FINN, LEGALIS), adaptive 90-day roadmaps, financial intelligence, and human-in-the-loop approvals.
         </p>
 
         {/* CTAs */}
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-          <Link href="/onboarding" className="w-full sm:w-auto">
+          <Link href="/register" className="w-full sm:w-auto">
             <Button
               size="lg"
               variant="primary"
@@ -59,7 +59,7 @@ export const HeroSection: React.FC = () => {
               leftIcon={<Sparkles className="w-4 h-4 text-cyan-200" />}
               rightIcon={<ArrowRight className="w-4 h-4" />}
             >
-              Build My 90-Day Plan
+              Launch Your Startup Workspace
             </Button>
           </Link>
           <Link href="/dashboard" className="w-full sm:w-auto">
@@ -68,7 +68,7 @@ export const HeroSection: React.FC = () => {
               variant="secondary"
               className="w-full sm:w-auto"
             >
-              View Live Dashboard Demo
+              Open Command Center
             </Button>
           </Link>
         </div>
@@ -77,15 +77,15 @@ export const HeroSection: React.FC = () => {
         <div className="mt-6 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-400">
           <div className="flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-brand-cyan" />
-            <span>Interactive Roadmaps</span>
+            <span>Multi-Workspace Isolation</span>
           </div>
           <div className="flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-brand-cyan" />
-            <span>Customer Interview Generators</span>
+            <span>Evidence vs. Assumption Separation</span>
           </div>
           <div className="flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-brand-cyan" />
-            <span>Zero fluff, pure execution</span>
+            <span>Human-in-the-Loop Approvals</span>
           </div>
         </div>
 
