@@ -29,6 +29,7 @@ const STEP_LABELS = [
 export default function OnboardingPage() {
   const { createProjectFromOnboarding, milestones } = useStartup();
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const [formData, setFormData] = useState<OnboardingFormValues>({
     name: "",
@@ -45,18 +46,56 @@ export default function OnboardingPage() {
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
     const { name, value } = e.target;
+    setValidationError(null);
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
-    if (currentStep < 3) {
-      setCurrentStep(currentStep + 1);
-    } else {
-      // Step 3 submission -> generate and save project + milestones to central StartupContext
-      createProjectFromOnboarding(formData);
-      setCurrentStep(4);
+    setValidationError(null);
+
+    if (currentStep === 1) {
+      if (!formData.name.trim()) {
+        setValidationError("Please enter a startup or project name.");
+        return;
+      }
+      if (!formData.tagline.trim()) {
+        setValidationError("Please enter a one-line value proposition.");
+        return;
+      }
+      setCurrentStep(2);
+      return;
     }
+
+    if (currentStep === 2) {
+      if (!formData.targetAudience.trim()) {
+        setValidationError("Please enter your ideal customer profile (ICP).");
+        return;
+      }
+      setCurrentStep(3);
+      return;
+    }
+
+    if (!formData.primaryGoal90Days.trim()) {
+      setValidationError("Please enter your 90-day North Star metric.");
+      return;
+    }
+
+    const trimmedData: OnboardingFormValues = {
+      ...formData,
+      name: formData.name.trim(),
+      tagline: formData.tagline.trim(),
+      description: formData.description.trim(),
+      targetAudience: formData.targetAudience.trim(),
+      monetization: formData.monetization.trim(),
+      primaryGoal90Days: formData.primaryGoal90Days.trim(),
+      biggestChallenge: formData.biggestChallenge.trim(),
+    };
+
+    // Step 3 submission -> generate and save project + milestones to central StartupContext
+    setFormData(trimmedData);
+    createProjectFromOnboarding(trimmedData);
+    setCurrentStep(4);
   };
 
   return (
@@ -127,8 +166,17 @@ export default function OnboardingPage() {
 
         {/* Form Container */}
         <GlassCard hasReflection className="p-6 sm:p-8 bg-navy-900/70 border-slate-700/60 shadow-glass">
+          {validationError && (
+            <div
+              role="alert"
+              className="mb-5 px-4 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 font-medium"
+            >
+              {validationError}
+            </div>
+          )}
+
           {currentStep === 1 && (
-            <form onSubmit={handleNext} className="space-y-6">
+            <form onSubmit={handleNext} noValidate className="space-y-6">
               <div className="space-y-1">
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
                   <Compass className="w-4 h-4 text-brand-cyan" />
@@ -202,7 +250,7 @@ export default function OnboardingPage() {
           )}
 
           {currentStep === 2 && (
-            <form onSubmit={handleNext} className="space-y-6">
+            <form onSubmit={handleNext} noValidate className="space-y-6">
               <div className="space-y-1">
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
                   <Users2 className="w-4 h-4 text-brand-violet" />
@@ -253,7 +301,10 @@ export default function OnboardingPage() {
                 <Button
                   type="button"
                   variant="ghost"
-                  onClick={() => setCurrentStep(1)}
+                  onClick={() => {
+                    setValidationError(null);
+                    setCurrentStep(1);
+                  }}
                   leftIcon={<ArrowLeft className="w-4 h-4" />}
                 >
                   Back
@@ -270,7 +321,7 @@ export default function OnboardingPage() {
           )}
 
           {currentStep === 3 && (
-            <form onSubmit={handleNext} className="space-y-6">
+            <form onSubmit={handleNext} noValidate className="space-y-6">
               <div className="space-y-1">
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
                   <DollarSign className="w-4 h-4 text-emerald-400" />
@@ -333,7 +384,10 @@ export default function OnboardingPage() {
                 <Button
                   type="button"
                   variant="ghost"
-                  onClick={() => setCurrentStep(2)}
+                  onClick={() => {
+                    setValidationError(null);
+                    setCurrentStep(2);
+                  }}
                   leftIcon={<ArrowLeft className="w-4 h-4" />}
                 >
                   Back
