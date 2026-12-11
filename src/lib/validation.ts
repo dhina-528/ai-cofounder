@@ -105,6 +105,7 @@ export const taskCreateSchema = z.object({
   estimatedHours: z.number().min(0).max(1000).optional(),
   aiCoFounderTip: z.string().trim().max(1000).optional(),
   assignedTo: z.string().trim().max(100).optional(),
+  dependsOnTaskIds: z.array(z.string().trim().max(100)).max(20).optional(),
 });
 
 export const taskUpdateSchema = taskCreateSchema.partial();
@@ -248,4 +249,59 @@ export const localImportSchema = z.object({
   tasks: z.array(taskCreateSchema).max(500).optional(),
   artifacts: z.array(artifactCreateSchema).max(200).optional(),
   onboardingData: onboardingSchema.optional().nullable(),
+});
+
+export const discordWebhookUrlSchema = z
+  .string()
+  .trim()
+  .url("Valid HTTPS Discord webhook URL is required")
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol !== "https:") return false;
+      if (parsed.username || parsed.password) return false;
+      const host = parsed.hostname.toLowerCase();
+      if (host !== "discord.com" && host !== "discordapp.com") return false;
+      return /^\/api\/webhooks\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(parsed.pathname);
+    } catch {
+      return false;
+    }
+  }, "Must be an HTTPS discord.com or discordapp.com /api/webhooks/... URL");
+
+export const routineRunSchema = z.object({
+  agentId: z.string().trim().min(1, "Agent ID is required").max(100),
+  routineId: z.string().trim().min(1, "Routine ID is required").max(100),
+  preferredProvider: z
+    .enum(["gemini", "openai", "anthropic", "local_heuristic", "auto"])
+    .optional(),
+  autoApprove: z.boolean().optional(),
+});
+
+export const skillRunSchema = z.object({
+  skillId: z.string().trim().min(1, "Skill ID is required").max(100),
+  agentId: z.string().trim().max(100).optional(),
+  instructionsOverride: z.string().trim().max(4000).optional(),
+  preferredProvider: z
+    .enum(["gemini", "openai", "anthropic", "local_heuristic", "auto"])
+    .optional(),
+});
+
+export const intelligenceGenerateSchema = z.object({
+  preferredProvider: z
+    .enum(["gemini", "openai", "anthropic", "local_heuristic", "auto"])
+    .optional(),
+  focusArea: z.string().trim().max(500).optional(),
+});
+
+export const pendingActionResolveSchema = z.object({
+  action: z.enum(["approve", "reject"]),
+  note: z.string().trim().max(1000).optional(),
+});
+
+export const channelTestSchema = z.object({
+  channel: z.enum(["telegram", "discord"]),
+  message: z.string().trim().min(1).max(2000).optional(),
+  telegramBotToken: z.string().trim().max(300).optional(),
+  telegramChatId: z.string().trim().max(100).optional(),
+  discordWebhookUrl: discordWebhookUrlSchema.optional(),
 });

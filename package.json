@@ -14,8 +14,12 @@
     "db:migrate": "prisma migrate deploy"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.119",
+    "@ai-sdk/google": "^4.0.138",
+    "@ai-sdk/openai": "^4.0.133",
     "@auth/prisma-adapter": "^2.11.3",
     "@prisma/client": "^6.19.3",
+    "ai": "^7.1.4",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "lucide-react": "^0.475.0",

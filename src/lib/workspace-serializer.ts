@@ -6,6 +6,7 @@ import type {
   Agent,
   AgentDepartment,
   AgentStatus,
+  PendingActionItem,
   RoutineExecutionResult,
   RoutineExecutionStep,
   StandingRoutine,
@@ -45,6 +46,9 @@ export const workspaceWithRelationsInclude = {
   aiClone: true,
   orgKnowledge: true,
   channelIntegration: true,
+  pendingActions: {
+    orderBy: { requestedAt: "desc" as const },
+  },
 } satisfies Prisma.WorkspaceInclude;
 
 export type WorkspaceWithRelations = Prisma.WorkspaceGetPayload<{
@@ -67,6 +71,7 @@ export interface SerializedWorkspaceState {
   orgKnowledge: OrgKnowledgeBase;
   integrations: SerializedChannelIntegrations;
   onboardingData: OnboardingFormValues | null;
+  pendingActions: PendingActionItem[];
 }
 
 function toDateOnly(value: Date | string): string {
@@ -117,6 +122,9 @@ function parseRoutines(raw: Prisma.JsonValue, agentSlug: string): StandingRoutin
     actionType: (typeof item.actionType === "string"
       ? item.actionType
       : "triage_briefing") as StandingRoutine["actionType"],
+    ...(typeof item.autoApproveInternal === "boolean"
+      ? { autoApproveInternal: item.autoApproveInternal }
+      : {}),
   }));
 }
 
@@ -157,6 +165,7 @@ export function serializeWorkspaceState(
     ...(t.estimatedHours != null ? { estimatedHours: t.estimatedHours } : {}),
     ...(t.aiCoFounderTip ? { aiCoFounderTip: t.aiCoFounderTip } : {}),
     ...(t.assignedTo ? { assignedTo: t.assignedTo } : {}),
+    dependsOnTaskIds: Array.isArray(t.dependsOnTaskIds) ? t.dependsOnTaskIds : [],
   }));
 
   const tasksRemaining = tasks.filter((t) => t.status !== "completed").length;
@@ -295,6 +304,28 @@ export function serializeWorkspaceState(
       ? (workspace.onboardingData as unknown as OnboardingFormValues)
       : null;
 
+  const pendingActions: PendingActionItem[] = (workspace.pendingActions ?? []).map((p) => ({
+    id: p.id,
+    workspaceId: p.workspaceId,
+    agentId: p.agentId,
+    actionType: p.actionType,
+    title: p.title,
+    description: p.description,
+    payload: isJsonObject(p.payload) ? (p.payload as Record<string, unknown>) : {},
+    status:
+      p.status === "approved" || p.status === "rejected" ? p.status : "pending",
+    requestedAt:
+      p.requestedAt instanceof Date ? p.requestedAt.toISOString() : String(p.requestedAt),
+    ...(p.resolvedAt
+      ? {
+          resolvedAt:
+            p.resolvedAt instanceof Date
+              ? p.resolvedAt.toISOString()
+              : String(p.resolvedAt),
+        }
+      : {}),
+  }));
+
   return {
     project,
     milestones,
@@ -306,6 +337,7 @@ export function serializeWorkspaceState(
     orgKnowledge,
     integrations,
     onboardingData,
+    pendingActions,
   };
 }
 

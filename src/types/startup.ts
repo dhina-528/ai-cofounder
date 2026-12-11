@@ -44,3 +44,23 @@ export interface OnboardingFormValues {
   primaryGoal90Days: string;
   biggestChallenge: string;
 }
+
+export interface StartupIntelligenceReport {
+  swot: {
+    strengths: string[];
+    weaknesses: string[];
+    opportunities: string[];
+    threats: string[];
+  };
+  marketPositioning: string;
+  pricingStrategy: string;
+  riskOpportunityMatrix: Array<{
+    item: string;
+    type: "risk" | "opportunity";
+    severity: "low" | "medium" | "high";
+    mitigationOrAction: string;
+  }>;
+  generatedAt: string;
+  mode: "live" | "fallback";
+  provider: string;
+}

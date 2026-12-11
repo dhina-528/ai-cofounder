@@ -14,4 +14,5 @@ export interface Task {
   estimatedHours?: number;
   aiCoFounderTip?: string;
   assignedTo?: string;
+  dependsOnTaskIds?: string[];
 }
