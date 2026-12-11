@@ -5,6 +5,8 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { getStatusBadgeColor } from "@/lib/utils";
 import { useStartup } from "@/context/StartupContext";
+import { getBlockingDependencies } from "@/lib/ai/adaptive-planner";
+import type { Task } from "@/types/task";
 import {
   CheckCircle2,
   Download,
@@ -12,17 +14,23 @@ import {
   TrendingUp,
   CheckSquare,
   Square,
+  CalendarClock,
+  AlertTriangle,
+  Link2,
+  X,
 } from "lucide-react";
 
 export const RoadmapView: React.FC = () => {
   const {
     milestones: activeRoadmap,
     addMilestoneDeliverable,
+    runAdaptiveReschedule,
     exportBlueprintJSON,
     exportInvestorUpdateMarkdown,
     exportGitHubIssuesCSV,
     tasks,
     toggleTaskStatus,
+    updateTaskDependencies,
   } = useStartup();
 
   const [selectedMonth, setSelectedMonth] = useState<number | "all">("all");
@@ -31,6 +39,12 @@ export const RoadmapView: React.FC = () => {
     activeRoadmap[0]?.id || ""
   );
   const [isAddingDeliverable, setIsAddingDeliverable] = useState(false);
+  const [isRescheduling, setIsRescheduling] = useState(false);
+  const [rescheduleResult, setRescheduleResult] = useState<{
+    adjustmentsSummary: string[];
+    delayedCount: number;
+  } | null>(null);
+  const [taskError, setTaskError] = useState<string | null>(null);
 
   const displayedMilestones =
     selectedMonth === "all"
@@ -44,6 +58,56 @@ export const RoadmapView: React.FC = () => {
     addMilestoneDeliverable(targetMilestoneId, addedItemText.trim());
     setAddedItemText("");
     setIsAddingDeliverable(false);
+  };
+
+  const handleAdaptiveReschedule = async () => {
+    if (!runAdaptiveReschedule) return;
+    setIsRescheduling(true);
+    setTaskError(null);
+    try {
+      const result = await runAdaptiveReschedule();
+      setRescheduleResult(result);
+    } catch (err) {
+      setTaskError(
+        err instanceof Error
+          ? err.message
+          : "Failed to run adaptive roadmap reschedule."
+      );
+    } finally {
+      setIsRescheduling(false);
+    }
+  };
+
+  const handleToggleTask = async (task: Task) => {
+    setTaskError(null);
+    const blocking =
+      task.status !== "completed" ? getBlockingDependencies(tasks, task) : [];
+    const res = await Promise.resolve(toggleTaskStatus(task.id));
+    if (res && !res.ok) {
+      setTaskError(
+        res.error || "Cannot complete task while prerequisites are incomplete."
+      );
+      return;
+    }
+    if (blocking.length > 0) {
+      setTaskError(
+        `Blocked by incomplete prerequisite(s): ${blocking
+          .map((b) => `"${b.title}"`)
+          .join(", ")}`
+      );
+    }
+  };
+
+  const handleUpdateDependencies = async (
+    taskId: string,
+    nextDeps: string[]
+  ) => {
+    if (!updateTaskDependencies) return;
+    setTaskError(null);
+    const res = await updateTaskDependencies(taskId, nextDeps);
+    if (res && !res.ok) {
+      setTaskError(res.error || "Unable to update task dependencies.");
+    }
   };
 
   return (
@@ -70,6 +134,15 @@ export const RoadmapView: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={isRescheduling}
+              onClick={handleAdaptiveReschedule}
+              leftIcon={<CalendarClock className="w-3.5 h-3.5" />}
+            >
+              {isRescheduling ? "Rescheduling..." : "Adaptive Reschedule"}
+            </Button>
             <Button
               size="sm"
               variant="secondary"
@@ -187,13 +260,69 @@ export const RoadmapView: React.FC = () => {
         </form>
       )}
 
+      {/* Adaptive Reschedule Banner */}
+      {rescheduleResult && (
+        <div
+          role="status"
+          className="p-4 rounded-xl bg-navy-900/90 border border-brand-cyan/30 flex items-start justify-between gap-4"
+        >
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <CalendarClock className="w-4 h-4 text-brand-cyan" />
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-cyan">
+                Adaptive Reschedule Summary
+              </span>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                {rescheduleResult.delayedCount} Delayed
+              </span>
+            </div>
+            <ul className="space-y-1 text-xs text-slate-200">
+              {rescheduleResult.adjustmentsSummary.map((line, idx) => (
+                <li key={idx}>{line}</li>
+              ))}
+            </ul>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRescheduleResult(null)}
+            aria-label="Dismiss reschedule summary"
+            className="p-1 text-slate-400 hover:text-white rounded"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Dependency / Task Error Alert */}
+      {taskError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{taskError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTaskError(null)}
+            aria-label="Dismiss task error"
+            className="p-1 text-rose-300 hover:text-white rounded"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Detailed Timeline Cards */}
       <div className="space-y-6">
         {displayedMilestones.map((m) => (
           <GlassCard
             key={m.id}
             variant="elevated"
-            className="p-6 bg-navy-900/60 border-slate-800 relative overflow-hidden"
+            className={`p-6 bg-navy-900/60 relative overflow-hidden ${
+              m.status === "delayed" ? "border-rose-500/40" : "border-slate-800"
+            }`}
           >
             {/* Visual background gradient sheen */}
             <div className="absolute top-0 right-0 w-80 h-40 bg-gradient-to-bl from-brand-violet/10 via-transparent to-transparent pointer-events-none" />
@@ -209,7 +338,7 @@ export const RoadmapView: React.FC = () => {
                       m.status
                     )}`}
                   >
-                    {m.status.replace("_", " ")}
+                    {m.status === "delayed" ? "Delayed" : m.status.replace("_", " ")}
                   </span>
                   <span className="text-xs text-slate-400">Target: {m.targetDate}</span>
                 </div>
@@ -290,45 +419,130 @@ export const RoadmapView: React.FC = () => {
                     </span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                    {milestoneTasks.map((task) => (
-                      <button
-                        type="button"
-                        key={task.id}
-                        aria-pressed={task.status === "completed"}
-                        onClick={() => toggleTaskStatus(task.id)}
-                        className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 select-none ${
-                          task.status === "completed"
-                            ? "bg-navy-950/40 border-slate-800/80 opacity-70"
-                            : "bg-navy-950/80 border-slate-700 hover:border-brand-cyan/50 shadow-sm"
-                        }`}
-                      >
-                        {task.status === "completed" ? (
-                          <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                        ) : (
-                          <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <span
-                            className={`text-xs font-medium block truncate ${
-                              task.status === "completed"
-                                ? "line-through text-slate-400"
-                                : "text-white"
-                            }`}
+                    {milestoneTasks.map((task) => {
+                      const isDone = task.status === "completed";
+                      const depIds = task.dependsOnTaskIds ?? [];
+                      const blockingDeps = !isDone
+                        ? getBlockingDependencies(tasks, task)
+                        : [];
+                      const availablePrereqs = tasks.filter(
+                        (other) =>
+                          other.id !== task.id && !depIds.includes(other.id)
+                      );
+
+                      return (
+                        <div
+                          key={task.id}
+                          className={`w-full text-left p-3 rounded-xl border transition-all space-y-2 ${
+                            isDone
+                              ? "bg-navy-950/40 border-slate-800/80 opacity-75"
+                              : blockingDeps.length > 0
+                              ? "bg-navy-950/80 border-amber-500/40 shadow-sm"
+                              : "bg-navy-950/80 border-slate-700 hover:border-brand-cyan/50 shadow-sm"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={isDone}
+                            onClick={() => void handleToggleTask(task)}
+                            className="w-full text-left flex items-start gap-2.5 cursor-pointer select-none focus:outline-none"
                           >
-                            {task.title}
-                          </span>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-[10px] text-slate-400">{task.dueDate}</span>
-                            <span className="text-[10px] uppercase font-bold text-brand-violet bg-brand-violet/10 px-1.5 py-0.5 rounded border border-brand-violet/20">
-                              {task.priority}
-                            </span>
-                            <span className="text-[10px] text-slate-400 uppercase">
-                              {task.category}
-                            </span>
+                            {isDone ? (
+                              <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                            ) : (
+                              <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <span
+                                className={`text-xs font-medium block truncate ${
+                                  isDone
+                                    ? "line-through text-slate-400"
+                                    : "text-white"
+                                }`}
+                              >
+                                {task.title}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2 mt-1">
+                                <span className="text-[10px] text-slate-400">
+                                  {task.dueDate}
+                                </span>
+                                <span className="text-[10px] uppercase font-bold text-brand-violet bg-brand-violet/10 px-1.5 py-0.5 rounded border border-brand-violet/20">
+                                  {task.priority}
+                                </span>
+                                <span className="text-[10px] text-slate-400 uppercase">
+                                  {task.category}
+                                </span>
+                                {blockingDeps.length > 0 && (
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                    Blocked
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+
+                          {/* Dependency tags & prerequisite picker */}
+                          <div className="pt-2 border-t border-slate-800/70 flex flex-wrap items-center gap-1.5">
+                            {depIds.map((depId) => {
+                              const depTask = tasks.find((t) => t.id === depId);
+                              const depLabel = depTask?.title ?? depId;
+                              const depDone = depTask?.status === "completed";
+                              return (
+                                <span
+                                  key={depId}
+                                  className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border ${
+                                    depDone
+                                      ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
+                                      : "bg-amber-500/10 text-amber-200 border-amber-500/30"
+                                  }`}
+                                >
+                                  <Link2 className="w-2.5 h-2.5 shrink-0" />
+                                  <span className="truncate max-w-[160px]">
+                                    Depends on: {depLabel}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove prerequisite ${depLabel} from ${task.title}`}
+                                    onClick={() =>
+                                      void handleUpdateDependencies(
+                                        task.id,
+                                        depIds.filter((id) => id !== depId)
+                                      )
+                                    }
+                                    className="hover:text-white ml-0.5"
+                                  >
+                                    <X className="w-2.5 h-2.5" />
+                                  </button>
+                                </span>
+                              );
+                            })}
+
+                            {availablePrereqs.length > 0 && (
+                              <select
+                                aria-label={`Add prerequisite for ${task.title}`}
+                                value=""
+                                onChange={(e) => {
+                                  const selectedId = e.target.value;
+                                  if (!selectedId) return;
+                                  void handleUpdateDependencies(task.id, [
+                                    ...depIds,
+                                    selectedId,
+                                  ]);
+                                }}
+                                className="px-2 py-0.5 text-[10px] rounded-md bg-navy-900 border border-slate-700 text-slate-300 focus:outline-none focus:border-brand-cyan"
+                              >
+                                <option value="">+ Add prerequisite</option>
+                                {availablePrereqs.map((other) => (
+                                  <option key={other.id} value={other.id}>
+                                    {other.title}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                           </div>
                         </div>
-                      </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );
