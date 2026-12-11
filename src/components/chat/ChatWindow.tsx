@@ -6,7 +6,90 @@ import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { ChatMessage, ExtendedChatMessage } from "./ChatMessage";
 import { useStartup } from "@/context/StartupContext";
-import { Send, Sparkles, AlertCircle, X } from "lucide-react";
+import { Send, Sparkles, AlertCircle, X, Trash2 } from "lucide-react";
+
+const DEMO_CHAT_KEY_PREFIX = "ai_cofounder_demo_chat_v1_";
+const CHAT_FETCH_TIMEOUT_MS = 48_000;
+
+function formatMessageTimestamp(rawTimestamp: unknown, rawCreatedAt: unknown): string {
+  if (typeof rawTimestamp === "string" && rawTimestamp.trim()) {
+    return rawTimestamp;
+  }
+  if (typeof rawCreatedAt === "string" || rawCreatedAt instanceof Date) {
+    const date = new Date(rawCreatedAt);
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+  }
+  return "";
+}
+
+function normalizeMessages(
+  rawMessages: unknown,
+  fallbackAgent?: { displayName?: string; role?: string; avatar?: string }
+): ExtendedChatMessage[] {
+  if (!Array.isArray(rawMessages)) return [];
+  const normalized: ExtendedChatMessage[] = [];
+  for (let i = 0; i < rawMessages.length; i++) {
+    const item = rawMessages[i];
+    if (!item || typeof item !== "object") continue;
+    const msg = item as Record<string, unknown>;
+    if ((msg.sender !== "user" && msg.sender !== "ai") || typeof msg.text !== "string") {
+      continue;
+    }
+    normalized.push({
+      id: typeof msg.id === "string" && msg.id ? msg.id : `loaded-${i}-${Date.now()}`,
+      sender: msg.sender,
+      text: msg.text,
+      timestamp: formatMessageTimestamp(msg.timestamp, msg.createdAt),
+      agentName:
+        typeof msg.agentName === "string"
+          ? msg.agentName
+          : msg.sender === "ai"
+          ? fallbackAgent?.displayName
+          : undefined,
+      agentRole:
+        typeof msg.agentRole === "string"
+          ? msg.agentRole
+          : msg.sender === "ai"
+          ? fallbackAgent?.role
+          : undefined,
+      agentAvatar:
+        typeof msg.agentAvatar === "string"
+          ? msg.agentAvatar
+          : msg.sender === "ai"
+          ? fallbackAgent?.avatar
+          : undefined,
+      mode: typeof msg.mode === "string" ? msg.mode : undefined,
+      provider: typeof msg.provider === "string" ? msg.provider : undefined,
+      suggestedAction:
+        msg.suggestedAction && typeof msg.suggestedAction === "object"
+          ? (msg.suggestedAction as ExtendedChatMessage["suggestedAction"])
+          : undefined,
+    });
+  }
+  return normalized;
+}
+
+function readDemoMessages(agentId: string): ExtendedChatMessage[] | null {
+  try {
+    const raw = localStorage.getItem(`${DEMO_CHAT_KEY_PREFIX}${agentId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const normalized = normalizeMessages(parsed);
+    return normalized.length > 0 ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDemoMessages(agentId: string, messages: ExtendedChatMessage[]): void {
+  try {
+    localStorage.setItem(`${DEMO_CHAT_KEY_PREFIX}${agentId}`, JSON.stringify(messages));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 class HttpChatError extends Error {
   status: number;
@@ -21,14 +104,15 @@ function buildGreeting(
   founderName: string,
   projectName: string,
   progressPercent: number,
-  weeklyGoal: string
+  weeklyGoal: string,
+  agent?: { displayName?: string; role?: string; avatar?: string }
 ): ExtendedChatMessage {
   return {
     id: "msg-welcome",
     sender: "ai",
-    agentName: "Alex Vanguard",
-    agentRole: "Chief of Staff & Milestone Copilot",
-    agentAvatar: "⚡",
+    agentName: agent?.displayName || "Alex Vanguard",
+    agentRole: agent?.role || "Chief of Staff & Milestone Copilot",
+    agentAvatar: agent?.avatar || "⚡",
     text: `Welcome back, ${founderName || "Founder"}. I've synced your workspace context for ${projectName} (${progressPercent}% roadmap progress).\n\nActive weekly target: ${weeklyGoal}\n\nSelect any co-founder above or ask a strategic question to stress-test your next move.`,
     timestamp: "Ready",
     suggestedAction: {
@@ -63,9 +147,19 @@ export const ChatWindow: React.FC = () => {
   const [hasInteracted, setHasInteracted] = useState(false);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
+  const [threadId, setThreadId] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const [selectedAgentId, setSelectedAgentId] = useState<string>("vanguard-strategy");
+  const selectedAgentIdRef = useRef<string>(selectedAgentId);
+  selectedAgentIdRef.current = selectedAgentId;
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const activeAgent = useMemo(
+    () => agents.find((a) => a.id === selectedAgentId) || agents[0],
+    [agents, selectedAgentId]
+  );
 
   // Sync selected agent from ?agent= query param (e.g. from VirtualOffice "Talk at Desk")
   useEffect(() => {
@@ -75,31 +169,111 @@ export const ChatWindow: React.FC = () => {
     }
   }, [searchParams, agents]);
 
+  // Load persisted messages per agentId (API when authenticated, localStorage in Demo Mode)
+  useEffect(() => {
+    if (!isHydrated) return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const greeting = buildGreeting(
+      aiClone.founderName || project.founder.name,
+      project.name,
+      project.progressPercent,
+      project.currentWeeklyGoal,
+      activeAgent
+    );
+
+    if (isAuthenticated && activeWorkspaceId) {
+      setIsLoadingHistory(true);
+      setChatError(null);
+      setThreadId(null);
+
+      fetch(
+        `/api/workspaces/${encodeURIComponent(activeWorkspaceId)}/chat?agentId=${encodeURIComponent(selectedAgentId)}`,
+        { signal: controller.signal }
+      )
+        .then(async (res) => {
+          if (!res.ok) {
+            throw new Error(`Failed to load chat history (HTTP ${res.status})`);
+          }
+          return res.json();
+        })
+        .then((data) => {
+          if (cancelled) return;
+          setThreadId(typeof data?.threadId === "string" ? data.threadId : null);
+          const loaded = normalizeMessages(data?.messages, activeAgent);
+          if (loaded.length > 0) {
+            setMessages(loaded);
+            setHasInteracted(true);
+          } else {
+            setMessages([greeting]);
+            setHasInteracted(false);
+          }
+        })
+        .catch((err) => {
+          if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
+          setMessages([greeting]);
+          setHasInteracted(false);
+          setChatError(
+            err instanceof Error ? err.message : "Unable to load saved chat history."
+          );
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoadingHistory(false);
+        });
+
+      return () => {
+        cancelled = true;
+        controller.abort();
+      };
+    }
+
+    setThreadId(null);
+    setIsLoadingHistory(false);
+    const saved = readDemoMessages(selectedAgentId);
+    if (saved && saved.length > 0) {
+      setMessages(saved);
+      setHasInteracted(true);
+    } else {
+      setMessages([greeting]);
+      setHasInteracted(false);
+    }
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHydrated, isAuthenticated, activeWorkspaceId, selectedAgentId]);
+
   // Resync initial welcome greeting after localStorage hydration / onboarding if user hasn't chatted yet
   useEffect(() => {
-    if (!isHydrated || hasInteracted) return;
-    setMessages([
-      buildGreeting(
-        aiClone.founderName || project.founder.name,
-        project.name,
-        project.progressPercent,
-        project.currentWeeklyGoal
-      ),
-    ]);
+    if (!isHydrated || hasInteracted || isLoadingHistory) return;
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].id === "msg-welcome") {
+        return [
+          buildGreeting(
+            aiClone.founderName || project.founder.name,
+            project.name,
+            project.progressPercent,
+            project.currentWeeklyGoal,
+            activeAgent
+          ),
+        ];
+      }
+      return prev;
+    });
   }, [
     isHydrated,
     hasInteracted,
+    isLoadingHistory,
     aiClone.founderName,
     project.founder.name,
     project.name,
     project.progressPercent,
     project.currentWeeklyGoal,
+    activeAgent,
   ]);
-
-  const activeAgent = useMemo(
-    () => agents.find((a) => a.id === selectedAgentId) || agents[0],
-    [agents, selectedAgentId]
-  );
 
   const presetQuestionsByAgent: Record<string, string[]> = {
     "vanguard-strategy": [
@@ -155,22 +329,24 @@ export const ChatWindow: React.FC = () => {
       text: m.text,
     }));
 
-    setMessages((prev) => [...prev, userMsg]);
+    const currentAgent = activeAgent;
+    const targetAgentId = selectedAgentId;
+    const nextWithUser = [...messages, userMsg];
+    setMessages(nextWithUser);
+    if (!isAuthenticated) {
+      writeDemoMessages(targetAgentId, nextWithUser);
+    }
     if (!textToSend) setInput("");
     setIsTyping(true);
 
-    const currentAgent = activeAgent;
-
     const requestBody: Record<string, unknown> = {
       message: userQuery,
+      threadId: threadId ?? undefined,
       workspaceId: activeWorkspaceId ?? undefined,
-      agentId: currentAgent?.id || selectedAgentId,
+      agentId: currentAgent?.id || targetAgentId,
       agentName: currentAgent?.displayName,
       agentRole: currentAgent?.role,
-      preferredProvider:
-        integrations.preferredLlmProvider === "local_heuristic"
-          ? "auto"
-          : integrations.preferredLlmProvider,
+      preferredProvider: integrations.preferredLlmProvider,
       history: historySnapshot,
       projectName: project.name,
       targetMarket: project.targetMarket,
@@ -197,10 +373,14 @@ export const ChatWindow: React.FC = () => {
       };
     }
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), CHAT_FETCH_TIMEOUT_MS);
+
     fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(requestBody),
+      signal: controller.signal,
     })
       .then(async (res) => {
         if (!res.ok) {
@@ -232,6 +412,9 @@ export const ChatWindow: React.FC = () => {
           throw new Error(serverError || `API returned HTTP ${res.status}`);
         }
         const data = await res.json();
+        if (typeof data?.threadId === "string" && selectedAgentIdRef.current === targetAgentId) {
+          setThreadId(data.threadId);
+        }
         const resolvedName =
           typeof data.agent === "object" && data.agent?.name
             ? (data.agent.name as string)
@@ -257,12 +440,15 @@ export const ChatWindow: React.FC = () => {
           return null;
         }
 
+        const isTimeout = err instanceof Error && err.name === "AbortError";
         setChatError(
-          err instanceof Error
+          isTimeout
+            ? "Chat request timed out after 48 seconds; showing offline co-founder guidance."
+            : err instanceof Error
             ? `Chat endpoint unreachable (${err.message}); showing offline co-founder guidance.`
             : "Chat endpoint unreachable; showing offline co-founder guidance."
         );
-        const fallbackAgentId = currentAgent?.id || selectedAgentId;
+        const fallbackAgentId = currentAgent?.id || targetAgentId;
         let fallbackText = "";
         if (fallbackAgentId === "scout-validation") {
           fallbackText = `[Scout • Customer Discovery]\n\nWhen speaking with ${project.targetMarket} regarding "${project.tagline}":\n\n1. Never pitch the solution upfront. Say: "We're researching how teams handle this today."\n2. Ask: "When was the last time this problem occurred?"\n3. "What have you already tried or purchased to solve it?"\n\nIf they haven't spent real time or money in the last 60 days, it is a low-urgency pain.`;
@@ -284,7 +470,7 @@ export const ChatWindow: React.FC = () => {
       })
       .then((reply) => {
         if (!reply) return;
-        const targetId = currentAgent?.id || selectedAgentId;
+        const targetId = currentAgent?.id || targetAgentId;
         let suggestedAction: ExtendedChatMessage["suggestedAction"] = undefined;
         if (targetId === "scout-validation") {
           suggestedAction = { label: "Run Scout Discovery Routine", route: "/agents" };
@@ -309,11 +495,61 @@ export const ChatWindow: React.FC = () => {
           suggestedAction,
         };
 
-        setMessages((prev) => [...prev, aiMsg]);
+        if (!isAuthenticated) {
+          writeDemoMessages(targetAgentId, [...nextWithUser, aiMsg]);
+        }
+        if (selectedAgentIdRef.current === targetAgentId) {
+          setMessages((prev) => [...prev, aiMsg]);
+        }
       })
       .finally(() => {
+        clearTimeout(timeoutId);
         setIsTyping(false);
       });
+  };
+
+  const handleClearChat = async () => {
+    if (isTyping || isClearing) return;
+    setChatError(null);
+    const greeting = buildGreeting(
+      aiClone.founderName || project.founder.name,
+      project.name,
+      project.progressPercent,
+      project.currentWeeklyGoal,
+      activeAgent
+    );
+
+    if (isAuthenticated && activeWorkspaceId) {
+      setIsClearing(true);
+      try {
+        const res = await fetch(
+          `/api/workspaces/${encodeURIComponent(activeWorkspaceId)}/chat?agentId=${encodeURIComponent(selectedAgentId)}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) {
+          throw new Error(`Failed to clear chat (HTTP ${res.status})`);
+        }
+        setThreadId(null);
+        setHasInteracted(false);
+        setMessages([greeting]);
+      } catch (err) {
+        setChatError(
+          err instanceof Error ? err.message : "Failed to clear chat history."
+        );
+      } finally {
+        setIsClearing(false);
+      }
+      return;
+    }
+
+    try {
+      localStorage.removeItem(`${DEMO_CHAT_KEY_PREFIX}${selectedAgentId}`);
+    } catch {
+      // ignore storage errors
+    }
+    setThreadId(null);
+    setHasInteracted(false);
+    setMessages([greeting]);
   };
 
   return (
@@ -341,14 +577,27 @@ export const ChatWindow: React.FC = () => {
           </div>
         </div>
 
-        {/* Link to Autonomous Roster */}
-        <Link
-          href="/agents"
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-slate-800 text-xs text-brand-cyan border border-slate-700/60 transition-colors self-start sm:self-center"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>All Autonomous Agents</span>
-        </Link>
+        {/* Header Actions */}
+        <div className="flex items-center gap-2 self-start sm:self-center">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void handleClearChat()}
+            disabled={isTyping || isClearing || isLoadingHistory}
+            leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+            aria-label="Clear chat history"
+          >
+            {isClearing ? "Clearing..." : "Clear Chat"}
+          </Button>
+          <Link
+            href="/agents"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-slate-800 text-xs text-brand-cyan border border-slate-700/60 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>All Autonomous Agents</span>
+          </Link>
+        </div>
       </div>
 
       {/* Agent Switcher Bar */}
