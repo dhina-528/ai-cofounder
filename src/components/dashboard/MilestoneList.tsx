@@ -4,7 +4,7 @@ import React from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Milestone } from "@/types/milestone";
 import { getStatusBadgeColor } from "@/lib/utils";
-import { CheckCircle2, Clock, Calendar, CheckSquare, Target } from "lucide-react";
+import { CheckCircle2, Calendar, CheckSquare, Target } from "lucide-react";
 
 interface MilestoneListProps {
   milestones: Milestone[];

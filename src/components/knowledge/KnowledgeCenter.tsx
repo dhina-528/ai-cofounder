@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
+import { validateDiscordWebhookUrl } from "@/lib/channels/dispatcher";
 import { AICloneProfile, OrgKnowledgeBase, ChannelIntegrations } from "@/types/knowledge";
 import {
   BrainCircuit,
@@ -11,23 +12,105 @@ import {
   Send,
   Sparkles,
   ShieldAlert,
-  Sliders,
   Plus,
   Trash2,
   CheckCircle2,
   Bell,
   Key,
   Flame,
-  MessageSquare,
-  Bot,
-  Zap,
+  ShieldCheck,
+  AlertCircle,
 } from "lucide-react";
+
+interface StringListEditorProps {
+  label: React.ReactNode;
+  items: string[];
+  onChange: (nextItems: string[]) => void;
+  placeholder: string;
+  itemPrefix: string;
+  itemClassName: string;
+  removeButtonClassName: string;
+  removeLabelPrefix: string;
+}
+
+const StringListEditor: React.FC<StringListEditorProps> = ({
+  label,
+  items,
+  onChange,
+  placeholder,
+  itemPrefix,
+  itemClassName,
+  removeButtonClassName,
+  removeLabelPrefix,
+}) => {
+  const [draft, setDraft] = useState("");
+
+  const handleAdd = () => {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    onChange([...items, trimmed]);
+    setDraft("");
+  };
+
+  return (
+    <div className="space-y-3">
+      <label className="block text-xs font-semibold text-slate-300">{label}</label>
+      <div className="space-y-2">
+        {items.map((item, idx) => (
+          <div
+            key={`${idx}-${item}`}
+            className={`p-3 rounded-xl flex items-center justify-between gap-3 text-xs ${itemClassName}`}
+          >
+            <span>
+              {itemPrefix} {item}
+            </span>
+            <button
+              type="button"
+              onClick={() => onChange(items.filter((_, i) => i !== idx))}
+              aria-label={`${removeLabelPrefix} ${idx + 1}`}
+              className={`p-1 ${removeButtonClassName}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={placeholder}
+          className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-violet"
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={handleAdd}
+          leftIcon={<Plus className="w-3.5 h-3.5" />}
+        >
+          Add
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+interface ChannelTestFeedback {
+  tone: "info" | "success" | "error";
+  message: string;
+}
 
 export const KnowledgeCenter: React.FC = () => {
   const {
     aiClone,
     orgKnowledge,
     integrations,
+    isHydrated,
+    isAuthenticated,
+    activeWorkspaceId,
     updateAiClone,
     updateOrgKnowledge,
     updateIntegrations,
@@ -36,22 +119,47 @@ export const KnowledgeCenter: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<"ai-clone" | "org" | "integrations">("ai-clone");
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [telegramStatus, setTelegramStatus] = useState<string | null>(null);
+  const [integrationError, setIntegrationError] = useState<string | null>(null);
+  const [testingChannel, setTestingChannel] = useState<"telegram" | "discord" | null>(null);
+  const [channelStatuses, setChannelStatuses] = useState<{
+    telegram?: ChannelTestFeedback;
+    discord?: ChannelTestFeedback;
+  }>({});
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // AI Clone form state
   const [cloneForm, setCloneForm] = useState<AICloneProfile>(aiClone);
-  const [newPrinciple, setNewPrinciple] = useState("");
-  const [newVetoRule, setNewVetoRule] = useState("");
-  const [newMistake, setNewMistake] = useState("");
 
   // Org form state
   const [orgForm, setOrgForm] = useState<OrgKnowledgeBase>(orgKnowledge);
   const [newCompName, setNewCompName] = useState("");
   const [newCompWeakness, setNewCompWeakness] = useState("");
   const [newCompAdvantage, setNewCompAdvantage] = useState("");
+  const [newTierName, setNewTierName] = useState("");
+  const [newTierPrice, setNewTierPrice] = useState("");
+  const [newTierFeatures, setNewTierFeatures] = useState("");
 
   // Integrations state
   const [intForm, setIntForm] = useState<ChannelIntegrations>(integrations);
+
+  // Resync local form drafts when StartupContext hydrates from localStorage or resets
+  useEffect(() => {
+    setCloneForm(aiClone);
+  }, [aiClone, isHydrated]);
+
+  useEffect(() => {
+    setOrgForm(orgKnowledge);
+  }, [orgKnowledge, isHydrated]);
+
+  useEffect(() => {
+    setIntForm(integrations);
+  }, [integrations, isHydrated]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
 
   const handleSaveClone = (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,26 +175,96 @@ export const KnowledgeCenter: React.FC = () => {
 
   const handleSaveIntegrations = (e: React.FormEvent) => {
     e.preventDefault();
-    updateIntegrations(intForm);
+    const trimmedDiscordUrl = intForm.discordWebhookUrl.trim();
+    if (trimmedDiscordUrl && !validateDiscordWebhookUrl(trimmedDiscordUrl)) {
+      setIntegrationError(
+        "Invalid Discord webhook URL. Must be an HTTPS discord.com or discordapp.com /api/webhooks/... URL."
+      );
+      return;
+    }
+    setIntegrationError(null);
+    updateIntegrations({
+      ...intForm,
+      discordWebhookUrl: trimmedDiscordUrl,
+    });
     triggerSuccess();
   };
 
   const triggerSuccess = () => {
     setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 2500);
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => setSaveSuccess(false), 2500);
   };
 
-  const testTelegramPing = () => {
-    if (!intForm.telegramBotToken || !intForm.telegramChatId) {
-      setTelegramStatus("Please enter both Bot Token and Chat ID to simulate connection.");
+  const handleTestChannel = async (channel: "telegram" | "discord") => {
+    if (!isAuthenticated || !activeWorkspaceId) {
+      setChannelStatuses((prev) => ({
+        ...prev,
+        [channel]: {
+          tone: "info",
+          message: "Sign in to dispatch real Telegram/Discord test alerts",
+        },
+      }));
       return;
     }
-    setTelegramStatus("Sending test dispatch to Telegram...");
-    setTimeout(() => {
-      setTelegramStatus(
-        `✓ Success! Test alert dispatched to Telegram Chat ID [${intForm.telegramChatId}]: "⚡ AI Co-Founder Alert: Nexus completed MVP Scope Reduction for ${project.name}."`
+
+    setTestingChannel(channel);
+    setChannelStatuses((prev) => ({
+      ...prev,
+      [channel]: {
+        tone: "info",
+        message: `Dispatching live ${channel === "telegram" ? "Telegram" : "Discord"} test alert...`,
+      },
+    }));
+
+    try {
+      const res = await fetch(
+        `/api/workspaces/${activeWorkspaceId}/integrations/test`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ channel }),
+        }
       );
-    }, 1000);
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        setChannelStatuses((prev) => ({
+          ...prev,
+          [channel]: {
+            tone: "error",
+            message:
+              data.error ||
+              `Failed to dispatch ${channel} test alert (${res.status}).`,
+          },
+        }));
+        return;
+      }
+
+      setChannelStatuses((prev) => ({
+        ...prev,
+        [channel]: {
+          tone: "success",
+          message: `Live ${channel === "telegram" ? "Telegram" : "Discord"} test alert dispatched successfully.`,
+        },
+      }));
+    } catch (err) {
+      setChannelStatuses((prev) => ({
+        ...prev,
+        [channel]: {
+          tone: "error",
+          message:
+            err instanceof Error
+              ? err.message
+              : `Failed to test ${channel} channel.`,
+        },
+      }));
+    } finally {
+      setTestingChannel(null);
+    }
   };
 
   return (
@@ -122,8 +300,11 @@ export const KnowledgeCenter: React.FC = () => {
         </div>
 
         {/* Tab Controls */}
-        <div className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-slate-800">
+        <div role="tablist" aria-label="Knowledge center sections" className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-slate-800">
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "ai-clone"}
             onClick={() => setActiveTab("ai-clone")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === "ai-clone"
@@ -136,6 +317,9 @@ export const KnowledgeCenter: React.FC = () => {
           </button>
 
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "org"}
             onClick={() => setActiveTab("org")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === "org"
@@ -148,6 +332,9 @@ export const KnowledgeCenter: React.FC = () => {
           </button>
 
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "integrations"}
             onClick={() => setActiveTab("integrations")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === "integrations"
@@ -156,7 +343,7 @@ export const KnowledgeCenter: React.FC = () => {
             }`}
           >
             <Bell className="w-3.5 h-3.5" />
-            Channels & Telegram Webhooks
+            Channels & Webhooks
           </button>
         </div>
       </GlassCard>
@@ -175,12 +362,13 @@ export const KnowledgeCenter: React.FC = () => {
           </div>
 
           <form onSubmit={handleSaveClone} className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="clone-founder-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Founder Name
                 </label>
                 <input
+                  id="clone-founder-name"
                   type="text"
                   value={cloneForm.founderName}
                   onChange={(e) => setCloneForm({ ...cloneForm, founderName: e.target.value })}
@@ -189,10 +377,25 @@ export const KnowledgeCenter: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="clone-founder-role" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Founder Role
+                </label>
+                <input
+                  id="clone-founder-role"
+                  type="text"
+                  value={cloneForm.founderRole}
+                  onChange={(e) => setCloneForm({ ...cloneForm, founderRole: e.target.value })}
+                  placeholder="e.g. Technical Solo Founder"
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-violet"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="clone-comm-tone" className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Founder Communication Tone
                 </label>
                 <select
+                  id="clone-comm-tone"
                   value={cloneForm.communicationTone}
                   onChange={(e) =>
                     setCloneForm({
@@ -211,171 +414,54 @@ export const KnowledgeCenter: React.FC = () => {
             </div>
 
             {/* Decision Principles */}
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-300">
-                Core Decision Principles (Heuristics)
-              </label>
-              <div className="space-y-2">
-                {cloneForm.decisionPrinciples.map((principle, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl bg-navy-950 border border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-200"
-                  >
-                    <span>• {principle}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCloneForm({
-                          ...cloneForm,
-                          decisionPrinciples: cloneForm.decisionPrinciples.filter((_, i) => i !== idx),
-                        })
-                      }
-                      className="text-slate-500 hover:text-red-400 p-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newPrinciple}
-                  onChange={(e) => setNewPrinciple(e.target.value)}
-                  placeholder="Add a new decision heuristic (e.g. 'Never code before cash')..."
-                  className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-violet"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (!newPrinciple.trim()) return;
-                    setCloneForm({
-                      ...cloneForm,
-                      decisionPrinciples: [...cloneForm.decisionPrinciples, newPrinciple.trim()],
-                    });
-                    setNewPrinciple("");
-                  }}
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
-                >
-                  Add
-                </Button>
-              </div>
-            </div>
+            <StringListEditor
+              label="Core Decision Principles (Heuristics)"
+              items={cloneForm.decisionPrinciples}
+              onChange={(decisionPrinciples) =>
+                setCloneForm({ ...cloneForm, decisionPrinciples })
+              }
+              placeholder="Add a new decision heuristic (e.g. 'Never code before cash')..."
+              itemPrefix="•"
+              itemClassName="bg-navy-950 border border-slate-800 text-slate-200"
+              removeButtonClassName="text-slate-500 hover:text-red-400"
+              removeLabelPrefix="Remove decision principle"
+            />
 
             {/* Veto Rules */}
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-300 flex items-center gap-1.5 text-rose-300">
-                <ShieldAlert className="w-3.5 h-3.5" />
-                <span>Strict Veto Rules (Anti-Patterns Co-Founders Must Reject)</span>
-              </label>
-              <div className="space-y-2">
-                {cloneForm.vetoRules.map((rule, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-between gap-3 text-xs text-rose-200"
-                  >
-                    <span>🚫 {rule}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCloneForm({
-                          ...cloneForm,
-                          vetoRules: cloneForm.vetoRules.filter((_, i) => i !== idx),
-                        })
-                      }
-                      className="text-rose-400 hover:text-rose-200 p-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newVetoRule}
-                  onChange={(e) => setNewVetoRule(e.target.value)}
-                  placeholder="Add a veto rule (e.g. 'No free trials without credit card')..."
-                  className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-violet"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (!newVetoRule.trim()) return;
-                    setCloneForm({
-                      ...cloneForm,
-                      vetoRules: [...cloneForm.vetoRules, newVetoRule.trim()],
-                    });
-                    setNewVetoRule("");
-                  }}
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
-                >
-                  Add
-                </Button>
-              </div>
-            </div>
+            <StringListEditor
+              label={
+                <span className="flex items-center gap-1.5 text-rose-300">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Strict Veto Rules (Anti-Patterns Co-Founders Must Reject)</span>
+                </span>
+              }
+              items={cloneForm.vetoRules}
+              onChange={(vetoRules) => setCloneForm({ ...cloneForm, vetoRules })}
+              placeholder="Add a veto rule (e.g. 'No free trials without credit card')..."
+              itemPrefix="🚫"
+              itemClassName="bg-rose-500/10 border border-rose-500/20 text-rose-200"
+              removeButtonClassName="text-rose-400 hover:text-rose-200"
+              removeLabelPrefix="Remove veto rule"
+            />
 
             {/* Past Mistakes */}
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-amber-400" />
-                <span>Past Founder Mistakes (Lessons Learned the Hard Way)</span>
-              </label>
-              <div className="space-y-2">
-                {cloneForm.pastMistakes.map((mistake, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between gap-3 text-xs text-amber-200"
-                  >
-                    <span>⚠️ {mistake}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCloneForm({
-                          ...cloneForm,
-                          pastMistakes: cloneForm.pastMistakes.filter((_, i) => i !== idx),
-                        })
-                      }
-                      className="text-amber-400 hover:text-amber-200 p-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newMistake}
-                  onChange={(e) => setNewMistake(e.target.value)}
-                  placeholder="Add a mistake to avoid repeating (e.g. 'Spent $2k on Google Ads before PMF')..."
-                  className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-violet"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (!newMistake.trim()) return;
-                    setCloneForm({
-                      ...cloneForm,
-                      pastMistakes: [...cloneForm.pastMistakes, newMistake.trim()],
-                    });
-                    setNewMistake("");
-                  }}
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
-                >
-                  Add
-                </Button>
-              </div>
-            </div>
+            <StringListEditor
+              label={
+                <span className="flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Past Founder Mistakes (Lessons Learned the Hard Way)</span>
+                </span>
+              }
+              items={cloneForm.pastMistakes}
+              onChange={(pastMistakes) =>
+                setCloneForm({ ...cloneForm, pastMistakes })
+              }
+              placeholder="Add a mistake to avoid repeating (e.g. 'Spent $2k on Google Ads before PMF')..."
+              itemPrefix="⚠️"
+              itemClassName="bg-amber-500/10 border border-amber-500/20 text-amber-200"
+              removeButtonClassName="text-amber-400 hover:text-amber-200"
+              removeLabelPrefix="Remove past mistake"
+            />
 
             <div className="pt-4 border-t border-slate-800 flex justify-end">
               <Button type="submit" variant="primary">
@@ -400,11 +486,42 @@ export const KnowledgeCenter: React.FC = () => {
           </div>
 
           <form onSubmit={handleSaveOrg} className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="org-company-identity" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Company Identity
+                </label>
+                <input
+                  id="org-company-identity"
+                  type="text"
+                  value={orgForm.companyIdentity}
+                  onChange={(e) => setOrgForm({ ...orgForm, companyIdentity: e.target.value })}
+                  placeholder="e.g. AI Co-Founder – Autonomous Execution Platform"
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="org-value-proposition" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Core Value Proposition
+                </label>
+                <input
+                  id="org-value-proposition"
+                  type="text"
+                  value={orgForm.valueProposition}
+                  onChange={(e) => setOrgForm({ ...orgForm, valueProposition: e.target.value })}
+                  placeholder="e.g. Turn startup hypotheses into 90-day validated execution"
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label htmlFor="org-elevator-pitch" className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Elevator Pitch (60-Second Hook)
               </label>
               <textarea
+                id="org-elevator-pitch"
                 rows={3}
                 value={orgForm.elevatorPitch}
                 onChange={(e) => setOrgForm({ ...orgForm, elevatorPitch: e.target.value })}
@@ -414,10 +531,11 @@ export const KnowledgeCenter: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="org-brand-voice" className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Brand Voice & Tone
                 </label>
                 <input
+                  id="org-brand-voice"
                   type="text"
                   value={orgForm.brandVoice}
                   onChange={(e) => setOrgForm({ ...orgForm, brandVoice: e.target.value })}
@@ -426,15 +544,109 @@ export const KnowledgeCenter: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="org-target-icp" className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Target Customer ICP
                 </label>
                 <input
+                  id="org-target-icp"
                   type="text"
                   value={orgForm.targetICP}
                   onChange={(e) => setOrgForm({ ...orgForm, targetICP: e.target.value })}
                   className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
                 />
+              </div>
+            </div>
+
+            {/* Pricing Tiers */}
+            <div className="space-y-3">
+              <label className="block text-xs font-semibold text-slate-300">
+                Pricing Tiers & Monetization Packaging
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {orgForm.pricingTiers.map((tier, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3.5 rounded-xl bg-navy-950 border border-slate-800 space-y-1 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-white">{tier.name}</span>
+                        <span className="text-[11px] font-mono text-brand-cyan bg-brand-cyan/10 px-2 py-0.5 rounded border border-brand-cyan/20">
+                          {tier.price}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOrgForm({
+                            ...orgForm,
+                            pricingTiers: orgForm.pricingTiers.filter((_, i) => i !== idx),
+                          })
+                        }
+                        aria-label={`Remove pricing tier ${tier.name}`}
+                        className="text-slate-500 hover:text-red-400 p-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-slate-400">{tier.features}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-4 rounded-xl bg-navy-950/80 border border-slate-800 space-y-3">
+                <span className="text-xs font-bold text-slate-300 block">Add Pricing Tier</span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={newTierName}
+                    onChange={(e) => setNewTierName(e.target.value)}
+                    aria-label="Pricing tier name"
+                    placeholder="Tier Name (e.g. Pro)"
+                    className="px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                  />
+                  <input
+                    type="text"
+                    value={newTierPrice}
+                    onChange={(e) => setNewTierPrice(e.target.value)}
+                    aria-label="Pricing tier price"
+                    placeholder="Price (e.g. $49/mo)"
+                    className="px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                  />
+                  <input
+                    type="text"
+                    value={newTierFeatures}
+                    onChange={(e) => setNewTierFeatures(e.target.value)}
+                    aria-label="Pricing tier features"
+                    placeholder="Included features..."
+                    className="px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    if (!newTierName.trim()) return;
+                    setOrgForm({
+                      ...orgForm,
+                      pricingTiers: [
+                        ...orgForm.pricingTiers,
+                        {
+                          name: newTierName.trim(),
+                          price: newTierPrice.trim() || "$49/mo",
+                          features: newTierFeatures.trim() || "Core platform access",
+                        },
+                      ],
+                    });
+                    setNewTierName("");
+                    setNewTierPrice("");
+                    setNewTierFeatures("");
+                  }}
+                  leftIcon={<Plus className="w-3.5 h-3.5" />}
+                >
+                  Add Tier
+                </Button>
               </div>
             </div>
 
@@ -459,6 +671,7 @@ export const KnowledgeCenter: React.FC = () => {
                             competitors: orgForm.competitors.filter((_, i) => i !== idx),
                           })
                         }
+                        aria-label={`Remove competitor ${comp.name}`}
                         className="text-slate-500 hover:text-red-400"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -550,6 +763,15 @@ export const KnowledgeCenter: React.FC = () => {
           </div>
 
           <form onSubmit={handleSaveIntegrations} className="space-y-6">
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                Security notice: Bot tokens and webhook URLs are kept in{" "}
+                <strong>session memory only</strong> and are never persisted to{" "}
+                <code className="font-mono text-amber-100">localStorage</code>.
+              </span>
+            </div>
+
             <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -565,6 +787,7 @@ export const KnowledgeCenter: React.FC = () => {
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input
                     type="checkbox"
+                    aria-label="Enable Telegram channel dispatch"
                     checked={intForm.telegramEnabled}
                     onChange={(e) => setIntForm({ ...intForm, telegramEnabled: e.target.checked })}
                     className="sr-only peer"
@@ -575,11 +798,13 @@ export const KnowledgeCenter: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                    Telegram Bot Token
+                  <label htmlFor="telegram-bot-token" className="block text-[11px] font-semibold text-slate-400 mb-1">
+                    Telegram Bot Token (Session Only)
                   </label>
                   <input
+                    id="telegram-bot-token"
                     type="password"
+                    autoComplete="off"
                     value={intForm.telegramBotToken}
                     onChange={(e) => setIntForm({ ...intForm, telegramBotToken: e.target.value })}
                     placeholder="e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
@@ -588,10 +813,11 @@ export const KnowledgeCenter: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label htmlFor="telegram-chat-id" className="block text-[11px] font-semibold text-slate-400 mb-1">
                     Telegram Chat ID
                   </label>
                   <input
+                    id="telegram-chat-id"
                     type="text"
                     value={intForm.telegramChatId}
                     onChange={(e) => setIntForm({ ...intForm, telegramChatId: e.target.value })}
@@ -601,23 +827,114 @@ export const KnowledgeCenter: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-2 flex items-center justify-between">
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={testTelegramPing}
+                  disabled={testingChannel === "telegram"}
+                  onClick={() => handleTestChannel("telegram")}
                   leftIcon={<Send className="w-3.5 h-3.5" />}
                 >
-                  Test Telegram Ping
+                  {testingChannel === "telegram" ? "Testing Telegram..." : "Test Telegram"}
                 </Button>
-                {telegramStatus && (
-                  <span className="text-xs text-brand-cyan font-mono animate-fade-in">
-                    {telegramStatus}
+                {channelStatuses.telegram && (
+                  <span
+                    role={channelStatuses.telegram.tone === "error" ? "alert" : "status"}
+                    className={`text-xs font-mono animate-fade-in ${
+                      channelStatuses.telegram.tone === "error"
+                        ? "text-rose-300"
+                        : channelStatuses.telegram.tone === "success"
+                        ? "text-emerald-300"
+                        : "text-brand-cyan"
+                    }`}
+                  >
+                    {channelStatuses.telegram.message}
                   </span>
                 )}
               </div>
             </div>
+
+            {/* Discord Webhook Integration */}
+            <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
+                    💬
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Discord Webhook Dispatch</h3>
+                    <p className="text-xs text-slate-400">Post standing routine outputs and blocker alerts to a Discord channel</p>
+                  </div>
+                </div>
+
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    aria-label="Enable Discord webhook dispatch"
+                    checked={intForm.discordEnabled}
+                    onChange={(e) => setIntForm({ ...intForm, discordEnabled: e.target.checked })}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500"></div>
+                </label>
+              </div>
+
+              <div>
+                <label htmlFor="discord-webhook-url" className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  Discord Webhook URL (Session Only)
+                </label>
+                <input
+                  id="discord-webhook-url"
+                  type="password"
+                  autoComplete="off"
+                  value={intForm.discordWebhookUrl}
+                  onChange={(e) => {
+                    setIntForm({ ...intForm, discordWebhookUrl: e.target.value });
+                    if (integrationError) setIntegrationError(null);
+                  }}
+                  placeholder="https://discord.com/api/webhooks/..."
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-navy-900 border border-slate-700 text-white font-mono"
+                />
+              </div>
+
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={testingChannel === "discord"}
+                  onClick={() => handleTestChannel("discord")}
+                  leftIcon={<Send className="w-3.5 h-3.5" />}
+                >
+                  {testingChannel === "discord" ? "Testing Discord..." : "Test Discord"}
+                </Button>
+                {channelStatuses.discord && (
+                  <span
+                    role={channelStatuses.discord.tone === "error" ? "alert" : "status"}
+                    className={`text-xs font-mono animate-fade-in ${
+                      channelStatuses.discord.tone === "error"
+                        ? "text-rose-300"
+                        : channelStatuses.discord.tone === "success"
+                        ? "text-emerald-300"
+                        : "text-brand-cyan"
+                    }`}
+                  >
+                    {channelStatuses.discord.message}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {integrationError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{integrationError}</span>
+              </div>
+            )}
 
             {/* Preferred LLM Provider */}
             <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-3">
@@ -634,30 +951,35 @@ export const KnowledgeCenter: React.FC = () => {
                   { id: "gemini", name: "Google Gemini 1.5", badge: "Fast & High Token Limit" },
                   { id: "anthropic", name: "Claude 3.5 Haiku / Sonnet", badge: "Agent SDK Optimized" },
                   { id: "openai", name: "OpenAI GPT-4o Mini", badge: "Direct Reasoning" },
-                ].map((item) => (
-                  <div
-                    key={item.id}
-                    onClick={() =>
-                      setIntForm({
-                        ...intForm,
-                        preferredLlmProvider: item.id as ChannelIntegrations["preferredLlmProvider"],
-                      })
-                    }
-                    className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                      intForm.preferredLlmProvider === item.id
-                        ? "bg-brand-cyan/15 border-brand-cyan/40 text-white"
-                        : "bg-navy-900/60 border-slate-800 text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs">{item.name}</span>
-                      {intForm.preferredLlmProvider === item.id && (
-                        <CheckCircle2 className="w-4 h-4 text-brand-cyan" />
-                      )}
-                    </div>
-                    <span className="text-[10px] text-slate-400 block mt-1">{item.badge}</span>
-                  </div>
-                ))}
+                ].map((item) => {
+                  const isSelected = intForm.preferredLlmProvider === item.id;
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        setIntForm({
+                          ...intForm,
+                          preferredLlmProvider: item.id as ChannelIntegrations["preferredLlmProvider"],
+                        })
+                      }
+                      className={`p-3 rounded-xl border cursor-pointer transition-all text-left ${
+                        isSelected
+                          ? "bg-brand-cyan/15 border-brand-cyan/40 text-white"
+                          : "bg-navy-900/60 border-slate-800 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs">{item.name}</span>
+                        {isSelected && (
+                          <CheckCircle2 className="w-4 h-4 text-brand-cyan" />
+                        )}
+                      </div>
+                      <span className="text-[10px] text-slate-400 block mt-1">{item.badge}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

@@ -1,19 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
-import { Agent, AgentDepartment, StandingRoutine } from "@/types/agent";
+import { AgentDepartment, StandingRoutine } from "@/types/agent";
 import { skillCatalog } from "@/lib/skills";
 import {
   X,
-  Bot,
   Sparkles,
-  Layers,
   Clock,
-  Shield,
-  Plus,
   Wrench,
   CheckCircle2,
 } from "lucide-react";
@@ -22,6 +18,8 @@ interface ScaffoldAgentModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+const COLOR_PRESETS = ["#06B6D4", "#8B5CF6", "#EC4899", "#10B981", "#F59E0B", "#3B82F6"];
 
 export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, onClose }) => {
   const { addCustomAgent, project } = useStartup();
@@ -36,7 +34,36 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
   const [selectedSkills, setSelectedSkills] = useState<string[]>(["article-writing"]);
   const [routineName, setRoutineName] = useState("");
   const [routineSchedule, setRoutineSchedule] = useState("Daily at 09:00 AM");
-  const [routineActionType, setRoutineActionType] = useState<StandingRoutine["actionType"]>("triage_briefing");
+  const [routineActionType, setRoutineActionType] =
+    useState<StandingRoutine["actionType"]>("triage_briefing");
+
+  const resetForm = useCallback(() => {
+    setDisplayName("");
+    setRole("");
+    setDepartment("growth");
+    setAvatar("🤖");
+    setColor("#06B6D4");
+    setModel("claude-3-5-sonnet");
+    setSystemPrompt("");
+    setSelectedSkills(["article-writing"]);
+    setRoutineName("");
+    setRoutineSchedule("Daily at 09:00 AM");
+    setRoutineActionType("triage_briefing");
+  }, []);
+
+  const handleClose = useCallback(() => {
+    resetForm();
+    onClose();
+  }, [resetForm, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") handleClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, handleClose]);
 
   if (!isOpen) return null;
 
@@ -47,9 +74,9 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
     const initialRoutine: StandingRoutine = {
       id: `rt-${Date.now()}`,
       agentId: "",
-      name: routineName.trim() || `${displayName} Standing Sweep`,
-      description: `Autonomous standing routine for ${project.name}: ${role}.`,
-      schedule: routineSchedule,
+      name: routineName.trim() || `${displayName.trim()} Standing Sweep`,
+      description: `Autonomous standing routine for ${project.name}: ${role.trim()}.`,
+      schedule: routineSchedule.trim() || "Daily at 09:00 AM",
       status: "ready",
       actionType: routineActionType,
     };
@@ -58,19 +85,19 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
       displayName: displayName.trim(),
       role: role.trim(),
       department,
-      avatar,
+      avatar: avatar.trim() || "🤖",
       color,
       model,
       enabled: true,
-      schedule: routineSchedule,
+      schedule: routineSchedule.trim() || "Daily at 09:00 AM",
       skills: selectedSkills,
       systemPrompt:
         systemPrompt.trim() ||
-        `You are ${displayName}, responsible for ${role} for ${project.name}. Prioritize high-velocity execution and customer validation.`,
+        `You are ${displayName.trim()}, responsible for ${role.trim()} for ${project.name}. Prioritize high-velocity execution and customer validation.`,
       routines: [initialRoutine],
     });
 
-    onClose();
+    handleClose();
   };
 
   const toggleSkill = (skillName: string) => {
@@ -80,14 +107,25 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="scaffold-agent-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in"
+    >
       <GlassCard
         variant="elevated"
         className="max-w-2xl w-full p-6 sm:p-8 bg-navy-900 border-brand-cyan/40 shadow-2xl relative max-h-[92vh] overflow-y-auto space-y-6"
       >
         <div className="flex items-start justify-between border-b border-slate-800 pb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-violet to-brand-cyan p-[1px]">
+            <div
+              className="w-10 h-10 rounded-xl p-[1px]"
+              style={{ background: `linear-gradient(135deg, ${color}, #8b5cf6)` }}
+            >
               <div className="w-full h-full bg-navy-900 rounded-[11px] flex items-center justify-center text-xl">
                 {avatar}
               </div>
@@ -99,14 +137,16 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                 </span>
                 <span className="text-[10px] text-slate-400">Agent Scaffold v1.0</span>
               </div>
-              <h2 className="text-lg font-bold text-white">
+              <h2 id="scaffold-agent-title" className="text-lg font-bold text-white">
                 Scaffold New Autonomous Co-Founder
               </h2>
             </div>
           </div>
 
           <button
-            onClick={onClose}
+            type="button"
+            onClick={handleClose}
+            aria-label="Close scaffold agent modal"
             className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
           >
             <X className="w-5 h-5" />
@@ -116,10 +156,11 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-display-name" className="block text-xs font-semibold text-slate-300 mb-1">
                 Agent Display Name *
               </label>
               <input
+                id="agent-display-name"
                 type="text"
                 required
                 value={displayName}
@@ -130,10 +171,11 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-role" className="block text-xs font-semibold text-slate-300 mb-1">
                 Specific Role / Specialization *
               </label>
               <input
+                id="agent-role"
                 type="text"
                 required
                 value={role}
@@ -144,12 +186,13 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-department" className="block text-xs font-semibold text-slate-300 mb-1">
                 Department
               </label>
               <select
+                id="agent-department"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value as AgentDepartment)}
                 className="w-full px-3 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
@@ -162,22 +205,24 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-avatar" className="block text-xs font-semibold text-slate-300 mb-1">
                 Avatar Emoji
               </label>
               <input
+                id="agent-avatar"
                 type="text"
                 value={avatar}
                 onChange={(e) => setAvatar(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white text-center text-base"
+                className="w-full px-3 py-1.5 text-base rounded-xl bg-navy-950 border border-slate-700 text-white text-center"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-model" className="block text-xs font-semibold text-slate-300 mb-1">
                 Base Model
               </label>
               <select
+                id="agent-model"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
@@ -188,13 +233,43 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                 <option value="claude-3-5-haiku">Claude 3.5 Haiku</option>
               </select>
             </div>
+
+            <div>
+              <label htmlFor="agent-color" className="block text-xs font-semibold text-slate-300 mb-1">
+                Accent Color
+              </label>
+              <div className="flex items-center gap-1.5 pt-1">
+                {COLOR_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setColor(preset)}
+                    aria-label={`Select color ${preset}`}
+                    aria-pressed={color === preset}
+                    className={`w-5 h-5 rounded-full border transition-transform ${
+                      color === preset ? "scale-110 border-white ring-1 ring-white/50" : "border-slate-700"
+                    }`}
+                    style={{ backgroundColor: preset }}
+                  />
+                ))}
+                <input
+                  id="agent-color"
+                  type="color"
+                  value={color}
+                  onChange={(e) => setColor(e.target.value)}
+                  aria-label="Custom agent accent color"
+                  className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer"
+                />
+              </div>
+            </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label htmlFor="agent-system-prompt" className="block text-xs font-semibold text-slate-300 mb-1">
               Agent System Prompt / Mandate
             </label>
             <textarea
+              id="agent-system-prompt"
               rows={3}
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
@@ -237,32 +312,58 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
               <Clock className="w-3.5 h-3.5 text-brand-cyan" />
               <span>Standing Automated Routine</span>
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Routine Name</label>
+                <label htmlFor="routine-name" className="block text-[11px] text-slate-400 mb-1">
+                  Routine Name
+                </label>
                 <input
+                  id="routine-name"
                   type="text"
                   value={routineName}
                   onChange={(e) => setRoutineName(e.target.value)}
-                  placeholder="e.g. Daily SERP Sweep, Morning IP Audit"
+                  placeholder="e.g. Daily SERP Sweep"
                   className="w-full px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Execution Schedule</label>
+                <label htmlFor="routine-schedule" className="block text-[11px] text-slate-400 mb-1">
+                  Execution Schedule
+                </label>
                 <input
+                  id="routine-schedule"
                   type="text"
                   value={routineSchedule}
                   onChange={(e) => setRoutineSchedule(e.target.value)}
-                  placeholder="e.g. Daily at 08:30 AM, Weekly on Monday"
+                  placeholder="e.g. Daily at 08:30 AM"
                   className="w-full px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
                 />
+              </div>
+              <div>
+                <label htmlFor="routine-action-type" className="block text-[11px] text-slate-400 mb-1">
+                  Action Type
+                </label>
+                <select
+                  id="routine-action-type"
+                  value={routineActionType}
+                  onChange={(e) =>
+                    setRoutineActionType(e.target.value as StandingRoutine["actionType"])
+                  }
+                  className="w-full px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                >
+                  <option value="triage_briefing">Sprint Triage Briefing</option>
+                  <option value="interview_generator">Customer Interview Guide</option>
+                  <option value="competitive_sweep">Competitive Sweep</option>
+                  <option value="outbound_sequence">Outbound Sequence</option>
+                  <option value="scope_reduction">MVP Scope Reduction</option>
+                  <option value="launch_playbook">Launch Playbook</option>
+                </select>
               </div>
             </div>
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-800">
-            <Button type="button" variant="ghost" onClick={onClose}>
+            <Button type="button" variant="ghost" onClick={handleClose}>
               Cancel
             </Button>
             <Button

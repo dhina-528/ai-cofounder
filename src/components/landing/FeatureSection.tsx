@@ -19,6 +19,8 @@ export const FeatureSection: React.FC = () => {
       bgColor: "bg-brand-violet/10",
       borderColor: "border-brand-violet/20",
       title: "Algorithmic 90-Day Execution Engine",
+      href: "/planner",
+      linkLabel: "Explore 90-day roadmap",
       description:
         "Transforms high-level concepts into a structured 3-month roadmap with defined phases: Discovery, Minimal Prototype, and Monetization.",
     },
@@ -28,6 +30,8 @@ export const FeatureSection: React.FC = () => {
       bgColor: "bg-brand-cyan/10",
       borderColor: "border-brand-cyan/20",
       title: "Problem Validation & Interview Scripts",
+      href: "/agents",
+      linkLabel: "Explore discovery agents",
       description:
         "Generates tailored discovery interview scripts to extract true willingness-to-pay without leading the witness or hearing fake validation.",
     },
@@ -37,6 +41,8 @@ export const FeatureSection: React.FC = () => {
       bgColor: "bg-cyan-500/10",
       borderColor: "border-cyan-500/20",
       title: "Daily Tactical Momentum Prioritizer",
+      href: "/dashboard",
+      linkLabel: "Explore founder dashboard",
       description:
         "Eliminates founder fatigue by spotlighting the top 3 high-impact tasks each morning with actionable tactical coaching.",
     },
@@ -46,6 +52,8 @@ export const FeatureSection: React.FC = () => {
       bgColor: "bg-violet-500/10",
       borderColor: "border-violet-500/20",
       title: "24/7 Strategic AI Co-Founder",
+      href: "/chat",
+      linkLabel: "Explore co-founder chat",
       description:
         "Debate pricing models, target ICPs, tech trade-offs, and go-to-market channels with a partner that challenges your blind spots.",
     },
@@ -55,6 +63,8 @@ export const FeatureSection: React.FC = () => {
       bgColor: "bg-amber-500/10",
       borderColor: "border-amber-500/20",
       title: "Early Blocker Detection & Antidotes",
+      href: "/knowledge",
+      linkLabel: "Explore org knowledge",
       description:
         "Flags low interview response rates, scope creep, or drop-off friction before they derail your timeline, prescribing proven fixes.",
     },
@@ -64,6 +74,8 @@ export const FeatureSection: React.FC = () => {
       bgColor: "bg-emerald-500/10",
       borderColor: "border-emerald-500/20",
       title: "Audit-Ready Validation Ledger",
+      href: "/artifacts",
+      linkLabel: "Explore deliverables vault",
       description:
         "Every completed milestone and user interview is logged with verifiable evidence, ready to export for angel investors or accelerators.",
     },
@@ -88,11 +100,11 @@ export const FeatureSection: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {features.map((feature, idx) => {
+          {features.map((feature) => {
             const Icon = feature.icon;
             return (
               <GlassCard
-                key={idx}
+                key={feature.title}
                 variant="hoverable"
                 hasReflection
                 className="p-6 flex flex-col justify-between"
@@ -101,7 +113,7 @@ export const FeatureSection: React.FC = () => {
                   <div
                     className={`w-12 h-12 rounded-xl flex items-center justify-center ${feature.bgColor} ${feature.borderColor} border mb-5`}
                   >
-                    <Icon className={`w-6 h-6 ${feature.iconColor}`} />
+                    <Icon className={`w-6 h-6 ${feature.iconColor}`} aria-hidden="true" />
                   </div>
                   <h3 className="text-lg font-bold text-white mb-2">{feature.title}</h3>
                   <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
@@ -110,9 +122,9 @@ export const FeatureSection: React.FC = () => {
                 </div>
 
                 <div className="mt-6 pt-4 border-t border-slate-800/60 flex items-center justify-between text-xs text-slate-400 hover:text-cyan-400 transition-colors">
-                  <Link href="/dashboard" className="inline-flex items-center gap-1.5 font-medium">
-                    <span>Explore live capability</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                  <Link href={feature.href} className="inline-flex items-center gap-1.5 font-medium">
+                    <span>{feature.linkLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Link>
                 </div>
               </GlassCard>

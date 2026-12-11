@@ -1,27 +1,23 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
-import { Agent, AgentDepartment, RoutineExecutionResult } from "@/types/agent";
+import { AgentDepartment, RoutineExecutionResult } from "@/types/agent";
 import {
   Sparkles,
   Play,
   RotateCw,
   Clock,
   CheckCircle2,
-  Calendar,
-  Layers,
   ChevronRight,
-  Shield,
-  Bot,
   Zap,
-  ArrowRight,
   X,
   FileText,
   CheckSquare,
+  AlertCircle,
 } from "lucide-react";
 
 import { ScaffoldAgentModal } from "./ScaffoldAgentModal";
@@ -39,6 +35,16 @@ export const AgentRoster: React.FC = () => {
   const [runningRoutineId, setRunningRoutineId] = useState<string | null>(null);
   const [activeModalLog, setActiveModalLog] = useState<RoutineExecutionResult | null>(null);
   const [isScaffoldOpen, setIsScaffoldOpen] = useState(false);
+  const [routineError, setRoutineError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeModalLog) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveModalLog(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeModalLog]);
 
   const filteredAgents = agents.filter((a) => {
     if (selectedDept === "all") return true;
@@ -47,12 +53,17 @@ export const AgentRoster: React.FC = () => {
 
   const handleTriggerRoutine = async (routineId: string) => {
     try {
+      setRoutineError(null);
       setRunningRoutineId(routineId);
       const result = await runStandingRoutine(routineId);
       setActiveModalLog(result);
     } catch (err) {
       console.error("Error executing routine:", err);
-      alert("Failed to execute routine. Please check your network and try again.");
+      setRoutineError(
+        err instanceof Error
+          ? err.message
+          : "Failed to execute routine. Please try again."
+      );
     } finally {
       setRunningRoutineId(null);
     }
@@ -74,9 +85,9 @@ export const AgentRoster: React.FC = () => {
               </span>
               <span className="text-xs text-slate-400">Proactive Standing Jobs</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               Specialized Autonomous AI Co-Founders
-            </h1>
+            </h2>
             <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
               Instead of waiting for prompts, your specialized AI agents execute standing routines on a schedule—synthesizing customer discovery guides, auditing MVP scope, and unblocking daily execution for{" "}
               <strong className="text-brand-cyan">{project.name}</strong>.
@@ -116,6 +127,7 @@ export const AgentRoster: React.FC = () => {
             ] as const
           ).map((dept) => (
             <button
+              type="button"
               key={dept.id}
               onClick={() => setSelectedDept(dept.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
@@ -129,6 +141,26 @@ export const AgentRoster: React.FC = () => {
           ))}
         </div>
       </GlassCard>
+
+      {routineError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{routineError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRoutineError(null)}
+            aria-label="Dismiss error"
+            className="p-1 rounded hover:bg-rose-500/20 text-rose-300"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Agents Roster Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -229,7 +261,7 @@ export const AgentRoster: React.FC = () => {
                           <div className="space-y-1">
                             <h3 className="text-xs font-bold text-white flex items-center gap-2">
                               <span>{routine.name}</span>
-                              <span className="text-[10px] font-normal text-slate-400 px-1.5 py-0.2 rounded bg-slate-800">
+                              <span className="text-[10px] font-normal text-slate-400 px-1.5 py-0.5 rounded bg-slate-800">
                                 {routine.schedule}
                               </span>
                             </h3>
@@ -272,7 +304,15 @@ export const AgentRoster: React.FC = () => {
 
       {/* Routine Execution Results Modal */}
       {activeModalLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="routine-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActiveModalLog(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in"
+        >
           <GlassCard
             variant="elevated"
             className="max-w-2xl w-full p-6 bg-navy-900 border-brand-cyan/40 shadow-2xl relative max-h-[90vh] overflow-y-auto space-y-6"
@@ -292,14 +332,16 @@ export const AgentRoster: React.FC = () => {
                       • {activeModalLog.executedAt}
                     </span>
                   </div>
-                  <h3 className="text-lg font-bold text-white">
+                  <h3 id="routine-modal-title" className="text-lg font-bold text-white">
                     {activeModalLog.headline}
                   </h3>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={() => setActiveModalLog(null)}
+                aria-label="Close execution results modal"
                 className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
               >
                 <X className="w-5 h-5" />
@@ -424,10 +466,11 @@ export const AgentRoster: React.FC = () => {
 
         <div className="space-y-3">
           {executionLogs.map((log) => (
-            <div
+            <button
+              type="button"
               key={log.id}
               onClick={() => setActiveModalLog(log)}
-              className="p-3.5 rounded-xl bg-navy-950/70 border border-slate-800 hover:border-slate-700 cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="w-full text-left p-3.5 rounded-xl bg-navy-950/70 border border-slate-800 hover:border-slate-700 cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3">
                 <span className="text-xl p-2 rounded-xl bg-navy-900 border border-slate-800 shrink-0">
@@ -449,7 +492,7 @@ export const AgentRoster: React.FC = () => {
                 </span>
                 <ChevronRight className="w-4 h-4 text-slate-500" />
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </GlassCard>

@@ -11,7 +11,7 @@ export const Footer: React.FC = () => {
         <div className="space-y-4 md:col-span-1">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-navy-900 border border-slate-700 p-1 flex items-center justify-center">
-              <Image src="/images/logo.svg" alt="Logo" width={24} height={24} />
+              <Image src="/images/logo.svg" alt="AI Co-Founder logo" width={24} height={24} />
             </div>
             <span className="font-bold text-white tracking-tight">AI Co-Founder</span>
           </div>
@@ -41,6 +41,21 @@ export const Footer: React.FC = () => {
               </Link>
             </li>
             <li>
+              <Link href="/agents" className="hover:text-cyan-400 transition-colors">
+                Autonomous Agents
+              </Link>
+            </li>
+            <li>
+              <Link href="/artifacts" className="hover:text-cyan-400 transition-colors">
+                Deliverables Hub
+              </Link>
+            </li>
+            <li>
+              <Link href="/knowledge" className="hover:text-cyan-400 transition-colors">
+                AI-Clone &amp; Org Knowledge
+              </Link>
+            </li>
+            <li>
               <Link href="/chat" className="hover:text-cyan-400 transition-colors">
                 AI Co-Founder Advisory
               </Link>
@@ -63,6 +78,7 @@ export const Footer: React.FC = () => {
               <Link
                 href="/api/health"
                 target="_blank"
+                rel="noopener noreferrer"
                 className="hover:text-cyan-400 transition-colors flex items-center gap-1.5"
               >
                 <Terminal className="w-3.5 h-3.5 text-slate-500" />

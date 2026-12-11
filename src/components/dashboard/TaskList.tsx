@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
-import { Task, TaskCategory, TaskPriority } from "@/types/task";
+import { Task, TaskCategory } from "@/types/task";
 import { getPriorityBadgeColor } from "@/lib/utils";
 import { useStartup } from "@/context/StartupContext";
+import { getBlockingDependencies } from "@/lib/ai/adaptive-planner";
 import {
   CheckSquare,
   Square,
@@ -13,7 +14,10 @@ import {
   Plus,
   Clock,
   Filter,
-  CheckCircle2,
+  Trash2,
+  AlertTriangle,
+  Link2,
+  X,
 } from "lucide-react";
 
 interface TaskListProps {
@@ -21,15 +25,38 @@ interface TaskListProps {
 }
 
 export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
-  const { tasks: contextTasks, toggleTaskStatus, addTask } = useStartup();
-  const tasks = contextTasks && contextTasks.length > 0 ? contextTasks : initialTasks || [];
+  const { tasks: contextTasks, toggleTaskStatus, addTask, deleteTask } = useStartup();
+  const tasks = contextTasks ?? initialTasks ?? [];
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskCategory, setNewTaskCategory] = useState<TaskCategory>("product");
+  const [prerequisiteTaskId, setPrerequisiteTaskId] = useState<string>("");
   const [isAdding, setIsAdding] = useState(false);
+  const [taskError, setTaskError] = useState<string | null>(null);
 
-  const toggleTask = (taskId: string) => {
-    toggleTaskStatus(taskId);
+  const toggleTask = async (taskId: string) => {
+    setTaskError(null);
+    const target = tasks.find((t) => t.id === taskId);
+    const blocking =
+      target && target.status !== "completed"
+        ? getBlockingDependencies(tasks, target)
+        : [];
+
+    const res = await Promise.resolve(toggleTaskStatus(taskId));
+    if (res && !res.ok) {
+      setTaskError(
+        res.error || "Cannot complete task while prerequisites are incomplete."
+      );
+      return;
+    }
+
+    if (blocking.length > 0) {
+      setTaskError(
+        `Blocked by incomplete prerequisite(s): ${blocking
+          .map((b) => `"${b.title}"`)
+          .join(", ")}`
+      );
+    }
   };
 
   const handleAddTask = (e: React.FormEvent) => {
@@ -44,9 +71,11 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
       dueDate: "This Week",
       estimatedHours: 1.0,
       aiCoFounderTip: "Deconstruct into a 25-minute testable sprint to preserve momentum.",
+      ...(prerequisiteTaskId ? { dependsOnTaskIds: [prerequisiteTaskId] } : {}),
     });
 
     setNewTaskTitle("");
+    setPrerequisiteTaskId("");
     setIsAdding(false);
   };
 
@@ -78,6 +107,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
           <div className="flex items-center gap-1 bg-navy-900 border border-slate-800 rounded-lg p-1 text-xs">
             <Filter className="w-3.5 h-3.5 text-slate-400 ml-1.5" />
             <select
+              aria-label="Filter tasks by category"
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
               className="bg-transparent text-slate-200 text-xs focus:outline-none cursor-pointer pr-2"
@@ -87,6 +117,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
               <option value="product" className="bg-navy-950 text-slate-200">Product</option>
               <option value="marketing" className="bg-navy-950 text-slate-200">Marketing</option>
               <option value="tech" className="bg-navy-950 text-slate-200">Tech</option>
+              <option value="fundraising" className="bg-navy-950 text-slate-200">Fundraising</option>
             </select>
           </div>
 
@@ -110,6 +141,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
           <div className="flex flex-col sm:flex-row items-center gap-3">
             <input
               type="text"
+              aria-label="New task title"
               placeholder="What needs to be shipped or validated next? (e.g. Schedule 3 customer calls)"
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
@@ -118,6 +150,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
             />
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <select
+                aria-label="New task category"
                 value={newTaskCategory}
                 onChange={(e) => setNewTaskCategory(e.target.value as TaskCategory)}
                 className="px-3 py-2 text-xs rounded-lg bg-navy-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-brand-cyan"
@@ -135,13 +168,56 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() => setIsAdding(false)}
+                onClick={() => {
+                  setIsAdding(false);
+                  setPrerequisiteTaskId("");
+                }}
               >
                 Cancel
               </Button>
             </div>
           </div>
+
+          {tasks.length > 0 && (
+            <div className="flex items-center gap-2">
+              <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <select
+                aria-label="Optional prerequisite task"
+                value={prerequisiteTaskId}
+                onChange={(e) => setPrerequisiteTaskId(e.target.value)}
+                className="w-full sm:w-auto px-3 py-1.5 text-xs rounded-lg bg-navy-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-brand-cyan"
+              >
+                <option value="">No prerequisite (optional)</option>
+                {tasks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Prerequisite: {t.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </form>
+      )}
+
+      {/* Dependency Blocking Alert */}
+      {taskError && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{taskError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTaskError(null)}
+            aria-label="Dismiss dependency error"
+            className="p-1 text-rose-300 hover:text-white rounded"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
 
       {/* Task List Items */}
@@ -153,6 +229,9 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
         ) : (
           filteredTasks.map((task) => {
             const isDone = task.status === "completed";
+            const blockingDeps = !isDone
+              ? getBlockingDependencies(tasks, task)
+              : [];
 
             return (
               <GlassCard
@@ -160,6 +239,8 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                 className={`p-4 transition-all ${
                   isDone
                     ? "bg-navy-950/40 border-slate-800/60 opacity-60"
+                    : blockingDeps.length > 0
+                    ? "bg-navy-900/60 border-amber-500/40 hover:border-amber-400/60"
                     : "bg-navy-900/60 border-slate-800 hover:border-slate-700"
                 }`}
               >
@@ -167,7 +248,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                   <div className="flex items-start gap-3 flex-1">
                     {/* Interactive Checkbox */}
                     <button
-                      onClick={() => toggleTask(task.id)}
+                      onClick={() => void toggleTask(task.id)}
                       className="mt-0.5 text-slate-400 hover:text-brand-cyan transition-colors focus:outline-none"
                       aria-label={isDone ? "Mark task as incomplete" : "Mark task as complete"}
                     >
@@ -191,6 +272,15 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                         <p className="text-[11px] text-slate-400">
                           {task.description}
                         </p>
+                      )}
+                      {blockingDeps.length > 0 && (
+                        <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          <Link2 className="w-3 h-3 shrink-0" />
+                          <span>
+                            Blocked by{" "}
+                            {blockingDeps.map((b) => b.title).join(", ")}
+                          </span>
+                        </div>
                       )}
 
                       {/* AI Co-Founder Tip */}
@@ -222,6 +312,14 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                       <Clock className="w-3 h-3 text-slate-500" />
                       {task.dueDate}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => deleteTask(task.id)}
+                      aria-label={`Delete task: ${task.title}`}
+                      className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               </GlassCard>

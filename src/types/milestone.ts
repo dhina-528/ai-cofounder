@@ -10,6 +10,5 @@ export interface Milestone {
   status: MilestoneStatus;
   progressPercent: number;
   keyDeliverables: string[];
-  associatedTaskIds?: string[];
   metricTarget?: string;
 }

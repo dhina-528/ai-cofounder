@@ -1,169 +1,312 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useMemo, useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
 import {
   Activity,
-  Terminal,
-  Cpu,
-  CheckCircle2,
   AlertCircle,
+  CheckCircle2,
   Clock,
-  Sparkles,
-  Zap,
+  ShieldAlert,
+  XCircle,
 } from "lucide-react";
 
-interface DecisionEvent {
+interface FeedEvent {
   id: string;
-  type: "routine.start" | "tool.exec" | "subagent.think" | "decision.action" | "audit.telemetry";
+  kind: "execution" | "hitl_resolved" | "milestone" | "blocker";
   agentName: string;
   agentAvatar: string;
-  text: string;
+  headline: string;
+  detail: string;
   timestamp: string;
-  status: "running" | "completed" | "info";
+  badge?: string;
+  badgeTone?: "emerald" | "amber" | "rose" | "cyan";
 }
 
+const BADGE_STYLES: Record<NonNullable<FeedEvent["badgeTone"]>, string> = {
+  emerald: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  amber: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  rose: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+  cyan: "bg-brand-cyan/15 text-brand-cyan border-brand-cyan/30",
+};
+
 export const DecisionFeed: React.FC = () => {
-  const { project, agents, executionLogs } = useStartup();
+  const {
+    project,
+    milestones = [],
+    agents = [],
+    executionLogs = [],
+    pendingActions = [],
+    resolvePendingAction,
+  } = useStartup();
 
-  const [events, setEvents] = useState<DecisionEvent[]>([
-    {
-      id: "ev-1",
-      type: "routine.start",
-      agentName: "Alex Vanguard",
-      agentAvatar: "⚡",
-      text: `Standing routine initialized for ${project.name}: Morning Milestone Triage.`,
-      timestamp: "08:30:02",
-      status: "completed",
-    },
-    {
-      id: "ev-2",
-      type: "tool.exec",
-      agentName: "Scout",
-      agentAvatar: "🔍",
-      text: `Tool: research-serp mapping ICP pain points for ${project.targetMarket}.`,
-      timestamp: "08:30:15",
-      status: "completed",
-    },
-    {
-      id: "ev-3",
-      type: "subagent.think",
-      agentName: "Nexus",
-      agentAvatar: "🛠️",
-      text: `Subagent thinking: Evaluating feature complexity against 14-day prototype constraint.`,
-      timestamp: "08:30:24",
-      status: "completed",
-    },
-    {
-      id: "ev-4",
-      type: "decision.action",
-      agentName: "Pulse",
-      agentAvatar: "🚀",
-      text: `Decision: Dispatched 3 cold discovery angles for ${project.targetMarket} to sprint board.`,
-      timestamp: "08:31:05",
-      status: "completed",
-    },
-  ]);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const [isLive, setIsLive] = useState(true);
+  const pendingQueue = useMemo(
+    () => pendingActions.filter((action) => action.status === "pending"),
+    [pendingActions]
+  );
 
-  // Stream new live agent thoughts periodically
-  useEffect(() => {
-    if (!isLive) return;
+  const handleDecision = async (
+    actionId: string,
+    decision: "approve" | "reject"
+  ) => {
+    try {
+      setActionError(null);
+      setResolvingId(actionId);
+      await resolvePendingAction(actionId, decision);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : `Failed to ${decision} pending action.`
+      );
+    } finally {
+      setResolvingId(null);
+    }
+  };
 
-    const interval = setInterval(() => {
-      const randomAgent = agents[Math.floor(Math.random() * agents.length)];
-      if (!randomAgent) return;
+  const events = useMemo<FeedEvent[]>(() => {
+    const logEvents: FeedEvent[] = executionLogs.map((log) => ({
+      id: `log-${log.id}`,
+      kind: "execution",
+      agentName: log.agentName,
+      agentAvatar: log.agentAvatar,
+      headline: log.headline,
+      detail: log.summary,
+      timestamp: log.executedAt,
+      badge:
+        log.deliverablesCreated.length > 0
+          ? `${log.deliverablesCreated.length} deliverable${
+              log.deliverablesCreated.length === 1 ? "" : "s"
+            }`
+          : undefined,
+      badgeTone: "cyan",
+    }));
 
-      const thoughtPool = [
-        `Tool: analytics-traffic auditing step 2 signup funnel drop-off for ${project.name}.`,
-        `Subagent thinking: Calibrating willingness-to-pay signals for ${project.targetMarket}.`,
-        `Audit: Verified Month 1 milestone target date against sprint velocity.`,
-        `Event: Telemetry check passed — 0 unhandled exceptions in active task loop.`,
-        `Tool: seo-audit analyzing headline punchiness: "${project.tagline}".`,
-      ];
-
-      const text = thoughtPool[Math.floor(Math.random() * thoughtPool.length)];
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
+    const resolvedHitlEvents: FeedEvent[] = pendingActions
+      .filter((action) => action.status !== "pending")
+      .map((action) => {
+        const agent = agents.find((a) => a.id === action.agentId);
+        return {
+          id: `hitl-${action.id}`,
+          kind: "hitl_resolved",
+          agentName: agent?.displayName || action.agentId,
+          agentAvatar: agent?.avatar || "🛡️",
+          headline: action.title,
+          detail: action.description,
+          timestamp: action.resolvedAt || action.requestedAt,
+          badge: action.status === "approved" ? "Approved" : "Rejected",
+          badgeTone: action.status === "approved" ? "emerald" : "rose",
+        };
       });
 
-      const newEv: DecisionEvent = {
-        id: `ev-${Date.now()}`,
-        type: Math.random() > 0.5 ? "tool.exec" : "subagent.think",
-        agentName: randomAgent.displayName,
-        agentAvatar: randomAgent.avatar,
-        text,
-        timestamp: timeStr,
-        status: "info",
-      };
+    const milestoneEvents: FeedEvent[] = milestones.map((m) => ({
+      id: `milestone-${m.id}`,
+      kind: "milestone",
+      agentName: `Month ${m.month} Roadmap`,
+      agentAvatar: m.status === "delayed" ? "⏳" : m.status === "completed" ? "✅" : "🎯",
+      headline: `${m.title} (${m.progressPercent}%)`,
+      detail: m.description,
+      timestamp: m.targetDate || m.monthName,
+      badge: m.status.replace("_", " "),
+      badgeTone:
+        m.status === "completed"
+          ? "emerald"
+          : m.status === "delayed"
+          ? "rose"
+          : "amber",
+    }));
 
-      setEvents((prev) => [newEv, ...prev.slice(0, 14)]);
-    }, 9000);
+    const blockerEvents: FeedEvent[] = (project.blockers || []).map((b) => ({
+      id: `blocker-${b.id}`,
+      kind: "blocker",
+      agentName: "Workspace Blocker",
+      agentAvatar: b.resolved ? "✓" : "⚠️",
+      headline: b.title,
+      detail: b.suggestedAction || "Review mitigation plan.",
+      timestamp: b.resolved ? "Resolved" : `${b.severity} severity`,
+      badge: b.resolved ? "Resolved" : b.severity,
+      badgeTone: b.resolved
+        ? "emerald"
+        : b.severity === "high"
+        ? "rose"
+        : "amber",
+    }));
 
-    return () => clearInterval(interval);
-  }, [isLive, agents, project]);
+    return [
+      ...logEvents,
+      ...resolvedHitlEvents,
+      ...blockerEvents,
+      ...milestoneEvents,
+    ];
+  }, [executionLogs, pendingActions, agents, milestones, project.blockers]);
 
   return (
     <GlassCard className="p-5 bg-navy-900/70 border-slate-800 space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
         <div className="flex items-center gap-2.5">
           <div className="p-1.5 rounded-lg bg-brand-cyan/15 text-brand-cyan">
-            <Activity className="w-4 h-4 animate-pulse" />
+            <Activity className="w-4 h-4" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <span>Decision Feed & Agent Event Stream</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+              <span>Decision Feed & HITL Approval Queue</span>
             </h3>
             <p className="text-[11px] text-slate-400">
-              Live asynchronous stream of autonomous co-founder operations
+              Real execution logs, pending channel dispatches, and workspace activity for{" "}
+              {project.name}
             </p>
           </div>
         </div>
 
-        <button
-          onClick={() => setIsLive(!isLive)}
-          className={`px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase border transition-all ${
-            isLive
-              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-              : "bg-slate-800 text-slate-400 border-slate-700"
-          }`}
-        >
-          {isLive ? "Stream Active" : "Stream Paused"}
-        </button>
+        <div className="flex items-center gap-2 text-[10px] font-mono">
+          <span
+            className={`px-2.5 py-1 rounded-md font-semibold uppercase border ${
+              pendingQueue.length > 0
+                ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                : "bg-slate-800 text-slate-300 border-slate-700"
+            }`}
+          >
+            {pendingQueue.length} Pending HITL
+          </span>
+          <span className="px-2.5 py-1 rounded-md font-semibold uppercase border bg-brand-cyan/10 text-brand-cyan border-brand-cyan/30">
+            {executionLogs.length} Logged Runs
+          </span>
+        </div>
       </div>
 
-      {/* Stream List */}
-      <div className="space-y-2 max-h-64 overflow-y-auto font-mono text-xs pr-1">
-        {events.map((ev) => (
-          <div
-            key={ev.id}
-            className="p-2.5 rounded-lg bg-navy-950/80 border border-slate-800/80 hover:border-slate-700 transition-colors flex items-start gap-3"
-          >
-            <span className="text-base select-none shrink-0 mt-0.5">
-              {ev.agentAvatar}
-            </span>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-brand-cyan truncate">
-                  {ev.agentName}
-                </span>
-                <span className="text-[10px] text-slate-500 font-sans shrink-0">
-                  {ev.timestamp}
-                </span>
-              </div>
-              <p className="text-xs text-slate-300 font-sans mt-0.5 leading-relaxed">
-                {ev.text}
-              </p>
-            </div>
+      {actionError && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
+
+      {/* Pending Human-in-the-Loop Approvals */}
+      {pendingQueue.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+            <ShieldAlert className="w-4 h-4 text-amber-400" />
+            <span>Pending Human-in-the-Loop Approvals ({pendingQueue.length})</span>
           </div>
-        ))}
+
+          <div className="space-y-2">
+            {pendingQueue.map((action) => {
+              const agent = agents.find((a) => a.id === action.agentId);
+              const isBusy = resolvingId === action.id;
+
+              return (
+                <div
+                  key={action.id}
+                  className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="text-lg select-none shrink-0 mt-0.5">
+                      {agent?.avatar || "🛡️"}
+                    </span>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-white">
+                          {action.title}
+                        </span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-navy-950 text-amber-300 border border-amber-500/30">
+                          {action.actionType}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {action.description}
+                      </p>
+                      <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                        <span>{agent?.displayName || action.agentId}</span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {action.requestedAt}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={isBusy}
+                      onClick={() => handleDecision(action.id, "approve")}
+                      leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                    >
+                      {isBusy ? "Saving..." : "Approve"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={isBusy}
+                      onClick={() => handleDecision(action.id, "reject")}
+                      leftIcon={<XCircle className="w-3.5 h-3.5" />}
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Real Execution & Workspace Activity Stream */}
+      <div className="space-y-2 max-h-72 overflow-y-auto text-xs pr-1">
+        {events.length === 0 ? (
+          <div className="p-4 rounded-xl bg-navy-950/70 border border-slate-800 text-center text-slate-400">
+            No execution logs or workspace events recorded yet. Run a standing routine or skill to populate telemetry.
+          </div>
+        ) : (
+          events.map((ev) => (
+            <div
+              key={ev.id}
+              className="p-2.5 rounded-lg bg-navy-950/80 border border-slate-800/80 hover:border-slate-700 transition-colors flex items-start gap-3"
+            >
+              <span className="text-base select-none shrink-0 mt-0.5">
+                {ev.agentAvatar}
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[11px] font-bold text-brand-cyan truncate">
+                      {ev.agentName}
+                    </span>
+                    {ev.badge && ev.badgeTone && (
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded border capitalize ${
+                          BADGE_STYLES[ev.badgeTone]
+                        }`}
+                      >
+                        {ev.badge}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-slate-500 shrink-0">
+                    {ev.timestamp}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-white mt-0.5">
+                  {ev.headline}
+                </p>
+                <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                  {ev.detail}
+                </p>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </GlassCard>
   );

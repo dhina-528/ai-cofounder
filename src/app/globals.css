@@ -34,56 +34,6 @@ body {
   background: #2e3d5e;
 }
 
-/* Glassmorphism helpers */
-.glass-panel {
-  background: rgba(14, 21, 38, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.glass-panel-elevated {
-  background: rgba(19, 28, 49, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
-}
-
-/* Reflection mirror effect for hero & visual cards */
-.hero-reflection-container {
-  position: relative;
-  perspective: 1000px;
-}
-
-.mirror-reflection {
-  position: relative;
-}
-
-.mirror-reflection::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -40px;
-  height: 40px;
-  background: inherit;
-  transform: scaleY(-1);
-  opacity: 0.25;
-  filter: blur(2px);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent);
-  pointer-events: none;
-}
-
-/* Subtle background grid */
-.bg-grid-pattern {
-  background-size: 40px 40px;
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-}
-
 /* Hero Background Fade-in */
 @keyframes fadeInHero {
   from {
@@ -98,5 +48,12 @@ body {
 
 .animate-hero-bg {
   animation: fadeInHero 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-bg {
+    animation: none;
+    opacity: 0.35;
+  }
 }
 

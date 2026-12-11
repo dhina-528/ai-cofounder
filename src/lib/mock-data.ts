@@ -7,6 +7,10 @@ export interface MockChatMessage {
   sender: 'ai' | 'user';
   text: string;
   timestamp: string;
+  agentName?: string;
+  agentRole?: string;
+  mode?: string;
+  provider?: string;
   suggestedAction?: {
     label: string;
     route?: string;
@@ -28,7 +32,7 @@ export const initialStartupProject: StartupProject = {
   founder: {
     name: "Alex Vance",
     role: "Founder & Lead Builder",
-    avatarUrl: "/images/founder-avatar.png",
+    avatarUrl: "",
   },
   metrics: {
     interviewsCompleted: 14,
@@ -174,34 +178,5 @@ export const initialTasks: Task[] = [
     category: "validation",
     dueDate: "Oct 10",
     estimatedHours: 2.0,
-  },
-];
-
-export const initialChatMessages: MockChatMessage[] = [
-  {
-    id: "msg-1",
-    sender: "ai",
-    text: "Welcome back, Alex. I've analyzed your progress on Synthetix AI for Month 2. You are currently at 68% milestone completion. Your biggest leverage point today is closing the prototype review with your fintech design partner.",
-    timestamp: "10:14 AM",
-    suggestedAction: {
-      label: "View Today's Priority Tasks",
-      route: "/dashboard",
-    },
-  },
-  {
-    id: "msg-2",
-    sender: "user",
-    text: "Should we offer a free tier when we launch on Product Hunt next month, or should we stick strictly to a 14-day paid trial?",
-    timestamp: "10:16 AM",
-  },
-  {
-    id: "msg-3",
-    sender: "ai",
-    text: "For a B2B productivity/intelligence tool selling to teams of 10-50 FTE, I strongly advise against a permanent free tier right now. Free users demand 80% of support bandwidth but generate 0% validation of pricing power.\n\nRecommendation:\n1. 14-day unrestricted trial with credit card required upfront.\n2. Product Hunt exclusive incentive: 50% discount on first 3 months with founder onboarding call.\n3. Keep the waitlist intake active as your qualification filter.",
-    timestamp: "10:17 AM",
-    suggestedAction: {
-      label: "Update Launch Milestone Strategy",
-      route: "/planner",
-    },
   },
 ];

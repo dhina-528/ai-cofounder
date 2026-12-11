@@ -3,7 +3,8 @@
 import React, { useState, useRef, useEffect } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useStartup } from "@/context/StartupContext";
-import { Terminal, Send, Play, Sparkles } from "lucide-react";
+import { skillCatalog } from "@/lib/skills";
+import { Terminal, Send, RotateCw } from "lucide-react";
 
 interface TerminalLine {
   id: string;
@@ -12,13 +13,14 @@ interface TerminalLine {
 }
 
 export const AgentTerminal: React.FC = () => {
-  const { project, agents, runStandingRoutine } = useStartup();
+  const { project, agents, runStandingRoutine, isHydrated } = useStartup();
   const [cmd, setCmd] = useState("");
+  const [isExecuting, setIsExecuting] = useState(false);
   const [history, setHistory] = useState<TerminalLine[]>([
     {
       id: "sys-1",
       type: "system",
-      text: `AI Co-Founder Engine v1.0.0 (artemiimillier/ai-cofounder bridge online)`,
+      text: `AI Co-Founder Engine v1.0.0 (agent bridge online)`,
     },
     {
       id: "sys-2",
@@ -29,13 +31,27 @@ export const AgentTerminal: React.FC = () => {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!isHydrated) return;
+    setHistory((prev) =>
+      prev.map((line) =>
+        line.id === "sys-2"
+          ? {
+              ...line,
+              text: `Active Venture: ${project.name} (${project.stage}) · ${agents.length} agents loaded · Type "help" or "status" to interact.`,
+            }
+          : line
+      )
+    );
+  }, [isHydrated, project.name, project.stage, agents.length]);
+
+  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [history]);
 
   const handleCommand = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = cmd.trim();
-    if (!trimmed) return;
+    if (!trimmed || isExecuting) return;
 
     const userLine: TerminalLine = {
       id: `in-${Date.now()}`,
@@ -67,7 +83,7 @@ export const AgentTerminal: React.FC = () => {
       const summary = agents
         .map(
           (a) =>
-            `[${a.status.toUpperCase()}] ${a.displayName} (${a.department}) -> Model: ${a.model} | Next: ${a.schedule}`
+            `[${a.enabled ? a.status.toUpperCase() : "PAUSED"}] ${a.displayName} (${a.department}) -> Model: ${a.model} | Schedule: ${a.schedule} | Routines: ${a.routines.length}`
         )
         .join("\n");
 
@@ -76,58 +92,84 @@ export const AgentTerminal: React.FC = () => {
         {
           id: `out-${Date.now()}`,
           type: "output",
-          text: `Autonomous Co-Founder Team Status:\n${summary}`,
+          text: `Autonomous Co-Founder Team Status (${agents.length} agents):\n${summary}`,
         },
       ]);
-    } else if (lower === "triage") {
+    } else if (lower === "triage" || lower === "scout") {
+      const routineId =
+        lower === "triage" ? "routine-triage" : "routine-interview-guide";
+      const foundAgent = agents.find((a) =>
+        a.routines.some((r) => r.id === routineId)
+      );
+
+      if (foundAgent?.enabled === false) {
+        setHistory((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            type: "error",
+            text: `Agent paused: ${foundAgent.displayName} is currently paused. Re-enable ${foundAgent.displayName} in the Autonomous Agents roster before running "${lower}".`,
+          },
+        ]);
+        return;
+      }
+
+      const dispatchMsg =
+        lower === "triage"
+          ? "Dispatching routine-triage to Alex Vanguard..."
+          : "Dispatching interview generator to Scout...";
+
       setHistory((prev) => [
         ...prev,
         {
           id: `sys-${Date.now()}`,
           type: "system",
-          text: `Dispatching routine-triage to Alex Vanguard...`,
+          text: dispatchMsg,
         },
       ]);
-      const res = await runStandingRoutine("routine-triage");
-      setHistory((prev) => [
-        ...prev,
-        {
-          id: `out-${Date.now()}`,
-          type: "output",
-          text: `✓ ${res.headline}\n${res.summary}\nDeliverables created: ${res.deliverablesCreated.join(", ")}`,
-        },
-      ]);
-    } else if (lower === "scout") {
-      setHistory((prev) => [
-        ...prev,
-        {
-          id: `sys-${Date.now()}`,
-          type: "system",
-          text: `Dispatching interview generator to Scout...`,
-        },
-      ]);
-      const res = await runStandingRoutine("routine-interview-guide");
-      setHistory((prev) => [
-        ...prev,
-        {
-          id: `out-${Date.now()}`,
-          type: "output",
-          text: `✓ ${res.headline}\n${res.summary}\nDispatched task: ${res.tasksAdded.join(", ")}`,
-        },
-      ]);
+
+      setIsExecuting(true);
+      try {
+        const res = await runStandingRoutine(routineId);
+        const detail =
+          lower === "triage"
+            ? `Deliverables created: ${res.deliverablesCreated.join(", ") || "None"}`
+            : `Dispatched task: ${res.tasksAdded.join(", ") || "None"}`;
+
+        setHistory((prev) => [
+          ...prev,
+          {
+            id: `out-${Date.now()}`,
+            type: "output",
+            text: `✓ ${res.headline}\n${res.summary}\n${detail}`,
+          },
+        ]);
+      } catch (err) {
+        setHistory((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            type: "error",
+            text: `Execution error: ${err instanceof Error ? err.message : "Failed to run routine."}`,
+          },
+        ]);
+      } finally {
+        setIsExecuting(false);
+      }
     } else if (lower === "skills") {
+      const skillLines = skillCatalog
+        .map(
+          (s, idx) =>
+            `  ${idx + 1}. ${s.id} (${s.category}) - ${s.displayName} [${s.assignedAgent}]`
+        )
+        .join("\n");
+
       setHistory((prev) => [
         ...prev,
         {
           id: `out-${Date.now()}`,
           type: "output",
-          text: `Loaded Engine Skills:
-  1. seo-audit (Analysis)           - Landing copy & readability validator
-  2. article-writing (Writing)      - Long-form thought-leadership engine
-  3. research-serp (Research)       - Keyword intent & competitor recon
-  4. financial-yesterday (Finance)  - Stripe revenue & checkout triage
-  5. db-morning-triage (Ops)        - Telemetry and conversion audit
-  6. analytics-traffic (Growth)     - Conversion funnel & drop-off analytics`,
+          text: `Loaded Engine Skills (${skillCatalog.length}):\n${skillLines}`,
         },
       ]);
     } else if (lower === "metrics") {
@@ -174,7 +216,9 @@ export const AgentTerminal: React.FC = () => {
           </span>
         </div>
 
-        <span className="text-[10px] text-slate-500">Node v22 / TS 5.5</span>
+        <span className="text-[10px] text-slate-500">
+          {isExecuting ? "Executing routine..." : "Next.js / TS Bridge"}
+        </span>
       </div>
 
       {/* Terminal Output */}
@@ -199,17 +243,36 @@ export const AgentTerminal: React.FC = () => {
       </div>
 
       {/* Command Input Prompt */}
-      <form onSubmit={handleCommand} className="flex items-center gap-2 pt-2 border-t border-slate-800/80">
-        <span className="text-cyan-400 select-none font-bold">❯</span>
+      <form
+        onSubmit={handleCommand}
+        aria-label="Agent terminal command prompt"
+        className="flex items-center gap-2 pt-2 border-t border-slate-800/80"
+      >
+        <span className="text-cyan-400 select-none font-bold" aria-hidden="true">❯</span>
         <input
           type="text"
           value={cmd}
+          disabled={isExecuting}
           onChange={(e) => setCmd(e.target.value)}
-          placeholder="Type command (e.g. status, triage, scout, skills, help)..."
-          className="flex-1 bg-transparent text-white placeholder-slate-600 focus:outline-none text-xs"
+          aria-label="Terminal command"
+          placeholder={
+            isExecuting
+              ? "Running routine..."
+              : "Type command (e.g. status, triage, scout, skills, help)..."
+          }
+          className="flex-1 bg-transparent text-white placeholder-slate-600 focus:outline-none text-xs disabled:opacity-50"
         />
-        <button type="submit" className="text-slate-400 hover:text-cyan-400">
-          <Send className="w-3.5 h-3.5" />
+        <button
+          type="submit"
+          disabled={isExecuting || !cmd.trim()}
+          aria-label="Run terminal command"
+          className="text-slate-400 hover:text-cyan-400 disabled:opacity-40"
+        >
+          {isExecuting ? (
+            <RotateCw className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <Send className="w-3.5 h-3.5" />
+          )}
         </button>
       </form>
     </GlassCard>

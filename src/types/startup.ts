@@ -1,9 +1,18 @@
 export type StartupStage = 'ideation' | 'validation' | 'mvp' | 'launch' | 'growth';
 
+export interface Blocker {
+  id: string;
+  title: string;
+  severity: 'low' | 'medium' | 'high';
+  suggestedAction: string;
+  resolved?: boolean;
+}
+
 export interface StartupProject {
   id: string;
   name: string;
   tagline: string;
+  description?: string;
   targetMarket: string;
   stage: StartupStage;
   progressPercent: number;
@@ -22,12 +31,7 @@ export interface StartupProject {
     mvpProgress: number;
     tasksRemainingThisWeek: number;
   };
-  blockers: {
-    id: string;
-    title: string;
-    severity: 'low' | 'medium' | 'high';
-    suggestedAction: string;
-  }[];
+  blockers: Blocker[];
 }
 
 export interface OnboardingFormValues {
@@ -39,4 +43,24 @@ export interface OnboardingFormValues {
   currentStage: StartupStage;
   primaryGoal90Days: string;
   biggestChallenge: string;
+}
+
+export interface StartupIntelligenceReport {
+  swot: {
+    strengths: string[];
+    weaknesses: string[];
+    opportunities: string[];
+    threats: string[];
+  };
+  marketPositioning: string;
+  pricingStrategy: string;
+  riskOpportunityMatrix: Array<{
+    item: string;
+    type: "risk" | "opportunity";
+    severity: "low" | "medium" | "high";
+    mitigationOrAction: string;
+  }>;
+  generatedAt: string;
+  mode: "live" | "fallback";
+  provider: string;
 }

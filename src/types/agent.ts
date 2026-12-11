@@ -1,6 +1,6 @@
 export type AgentDepartment = 'strategy' | 'validation' | 'growth' | 'product';
 
-export type AgentStatus = 'idle' | 'running' | 'scheduled';
+export type AgentStatus = 'idle' | 'running';
 
 export interface StandingRoutine {
   id: string;
@@ -18,6 +18,20 @@ export interface StandingRoutine {
     | 'outbound_sequence'
     | 'scope_reduction'
     | 'launch_playbook';
+  autoApproveInternal?: boolean;
+}
+
+export interface PendingActionItem {
+  id: string;
+  workspaceId: string;
+  agentId: string;
+  actionType: string;
+  title: string;
+  description: string;
+  payload: Record<string, unknown>;
+  status: "pending" | "approved" | "rejected";
+  requestedAt: string;
+  resolvedAt?: string;
 }
 
 export interface Agent {

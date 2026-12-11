@@ -1,28 +1,51 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { skillCatalog, Skill } from "@/lib/skills";
 import { useStartup } from "@/context/StartupContext";
+import type { Artifact } from "@/types/artifact";
+import type { RoutineExecutionResult } from "@/types/agent";
 import {
   Wrench,
-  Sparkles,
   Play,
   RotateCw,
   CheckCircle2,
-  FileCode,
-  Tag,
   ChevronRight,
   X,
+  AlertCircle,
 } from "lucide-react";
 
+interface SkillExecutionState {
+  mode: "live" | "fallback";
+  provider: string;
+  artifact: Artifact;
+  executionLog: RoutineExecutionResult;
+}
+
 export const SkillLibrary: React.FC = () => {
-  const { project, addTask, addMilestoneDeliverable } = useStartup();
+  const { project, runSkill } = useStartup();
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [activeSkillModal, setActiveSkillModal] = useState<Skill | null>(null);
   const [isExecuting, setIsExecuting] = useState(false);
-  const [executionOutput, setExecutionOutput] = useState<string | null>(null);
+  const [executionResult, setExecutionResult] = useState<SkillExecutionState | null>(null);
+  const [executionError, setExecutionError] = useState<string | null>(null);
+
+  const closeModal = () => {
+    setActiveSkillModal(null);
+    setExecutionResult(null);
+    setExecutionError(null);
+  };
+
+  useEffect(() => {
+    if (!activeSkillModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeModal();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeSkillModal]);
 
   const categories = [
     { id: "all", label: "All Skills" },
@@ -30,6 +53,7 @@ export const SkillLibrary: React.FC = () => {
     { id: "writing", label: "Writing & Content" },
     { id: "research", label: "Research & Recon" },
     { id: "finance", label: "Finance & Monetization" },
+    { id: "ops", label: "Ops & Telemetry" },
     { id: "growth", label: "Growth & Traffic" },
   ];
 
@@ -40,36 +64,19 @@ export const SkillLibrary: React.FC = () => {
 
   const handleExecuteSkill = async (skill: Skill) => {
     setIsExecuting(true);
-    setExecutionOutput(null);
+    setExecutionResult(null);
+    setExecutionError(null);
 
-    await new Promise((r) => setTimeout(r, 900));
-
-    let output = "";
-    if (skill.id === "seo-audit") {
-      output = `[SEO & Content Audit Score: 88/100]\n\nTarget Page: Landing Hero for "${project.name}"\n\n• H1 Structure: PASS (Clear execution promise)\n• Value Hook: PASS ("${project.tagline}")\n• Actionable Fix: Add proof badge next to waitlist input to increase conversion by ~4.2%.\n\nDeliverable injected into Month 1 roadmap.`;
-      addMilestoneDeliverable("m-1", `SEO & Content Audit: 88/100 for ${project.name}`);
-    } else if (skill.id === "article-writing") {
-      output = `[Thought-Leadership Article Draft Synthesized]\n\nTitle: Why ${project.targetMarket} Are Ditching Manual Workflows for Automated Execution\n\n1. The Problem: Founders spend 14+ hours per week cutting decks manually.\n2. The Solution: How ${project.name} turns unstructured raw hypotheses into 90-day execution.\n3. The Wedge: Low-overhead, autonomous co-founder operations.\n\nWord count: 1,420 words. Formatted in GitHub markdown.`;
-      addMilestoneDeliverable("m-1", `Thought-Leadership Article Draft (1,420 words)`);
-      addTask({
-        milestoneId: "m-1",
-        title: `Publish thought-leadership article to LinkedIn and founder communities`,
-        description: `Use synthesized draft to drive first 100 waitlist clicks.`,
-        status: "todo",
-        priority: "high",
-        category: "marketing",
-        dueDate: "This Sprint",
-      });
-    } else if (skill.id === "financial-yesterday") {
-      output = `[Daily Financial & Stripe Health Triage]\n\n• Active Monetization Hypothesis: ${project.name} Beta Pricing\n• Target Pricing: Pilot Tier ($99–$199/mo)\n• 90-Day Revenue Target: Initial 10 paid design partners\n• Gateway Readiness: Test webhooks verified. Ready for live self-serve pilot onboarding.`;
-      addMilestoneDeliverable("m-3", `Financial Health & Stripe Gateway Checklist`);
-    } else {
-      output = `[${skill.displayName} Execution Complete]\n\nSynthesized actionable recommendations for ${project.name} targeting ${project.targetMarket}. Injected into sprint deliverables.`;
-      addMilestoneDeliverable("m-1", `${skill.displayName} Deliverable`);
+    try {
+      const result = await runSkill(skill.id);
+      setExecutionResult(result);
+    } catch (err) {
+      setExecutionError(
+        err instanceof Error ? err.message : "Failed to execute skill."
+      );
+    } finally {
+      setIsExecuting(false);
     }
-
-    setExecutionOutput(output);
-    setIsExecuting(false);
   };
 
   return (
@@ -95,6 +102,7 @@ export const SkillLibrary: React.FC = () => {
       <div className="flex flex-wrap items-center gap-2">
         {categories.map((c) => (
           <button
+            type="button"
             key={c.id}
             onClick={() => setSelectedCategory(c.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
@@ -111,12 +119,17 @@ export const SkillLibrary: React.FC = () => {
       {/* Skills Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredSkills.map((skill) => (
-          <div
+          <button
+            type="button"
             key={skill.id}
-            onClick={() => setActiveSkillModal(skill)}
-            className="p-4 rounded-xl bg-navy-950/80 border border-slate-800 hover:border-slate-700 cursor-pointer transition-all flex flex-col justify-between space-y-3"
+            onClick={() => {
+              setExecutionResult(null);
+              setExecutionError(null);
+              setActiveSkillModal(skill);
+            }}
+            className="p-4 rounded-xl bg-navy-950/80 border border-slate-800 hover:border-slate-700 cursor-pointer transition-all flex flex-col justify-between space-y-3 text-left"
           >
-            <div className="space-y-2">
+            <div className="space-y-2 w-full">
               <div className="flex items-center justify-between">
                 <span className="text-2xl p-1.5 rounded-lg bg-navy-900 border border-slate-800">
                   {skill.icon}
@@ -134,27 +147,35 @@ export const SkillLibrary: React.FC = () => {
               </p>
             </div>
 
-            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 w-full">
               <span className="truncate">By {skill.assignedAgent.split(" ")[0]}</span>
               <span className="text-brand-cyan font-semibold flex items-center gap-1">
                 Inspect <ChevronRight className="w-3.5 h-3.5" />
               </span>
             </div>
-          </div>
+          </button>
         ))}
       </div>
 
       {/* Skill Detail Modal */}
       {activeSkillModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in">
-          <GlassCard className="max-w-xl w-full p-6 bg-navy-900 border-brand-violet/40 shadow-2xl space-y-5">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="skill-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeModal();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in"
+        >
+          <GlassCard className="max-w-xl w-full p-6 bg-navy-900 border-brand-violet/40 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-3">
                 <span className="text-3xl p-2 rounded-xl bg-navy-950 border border-slate-800">
                   {activeSkillModal.icon}
                 </span>
                 <div>
-                  <h3 className="text-base font-bold text-white">
+                  <h3 id="skill-modal-title" className="text-base font-bold text-white">
                     {activeSkillModal.displayName}
                   </h3>
                   <span className="text-[11px] text-brand-cyan font-mono">
@@ -164,10 +185,9 @@ export const SkillLibrary: React.FC = () => {
               </div>
 
               <button
-                onClick={() => {
-                  setActiveSkillModal(null);
-                  setExecutionOutput(null);
-                }}
+                type="button"
+                onClick={closeModal}
+                aria-label="Close skill modal"
                 className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
               >
                 <X className="w-5 h-5" />
@@ -192,16 +212,49 @@ export const SkillLibrary: React.FC = () => {
               </p>
             </div>
 
+            {/* Execution Error Alert */}
+            {executionError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{executionError}</span>
+              </div>
+            )}
+
             {/* Execution Result Box */}
-            {executionOutput && (
-              <div className="space-y-2 text-xs">
-                <h4 className="font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Execution Output Artifact</span>
-                </h4>
-                <pre className="text-emerald-300 bg-navy-950 p-3 rounded-xl border border-emerald-500/30 whitespace-pre-wrap leading-relaxed font-sans text-xs">
-                  {executionOutput}
-                </pre>
+            {executionResult && (
+              <div className="space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Execution Output Artifact</span>
+                  </h4>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${
+                      executionResult.mode === "live"
+                        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                        : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                    }`}
+                  >
+                    {executionResult.mode} · {executionResult.provider}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl bg-navy-950 border border-emerald-500/30 space-y-2">
+                  <p className="font-semibold text-white">
+                    {executionResult.artifact.title}
+                  </p>
+                  {executionResult.artifact.summary && (
+                    <p className="text-slate-300 leading-relaxed">
+                      {executionResult.artifact.summary}
+                    </p>
+                  )}
+                  <pre className="text-emerald-300 pt-2 border-t border-slate-800 whitespace-pre-wrap leading-relaxed font-sans text-xs">
+                    {executionResult.artifact.content}
+                  </pre>
+                </div>
               </div>
             )}
 
@@ -223,10 +276,7 @@ export const SkillLibrary: React.FC = () => {
               </Button>
               <Button
                 variant="outline"
-                onClick={() => {
-                  setActiveSkillModal(null);
-                  setExecutionOutput(null);
-                }}
+                onClick={closeModal}
               >
                 Close
               </Button>

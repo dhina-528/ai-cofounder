@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { GlassCard } from "@/components/ui/GlassCard";
-import { Button } from "@/components/ui/Button";
+import { skillCatalog } from "@/lib/skills";
 import { VirtualOffice } from "./VirtualOffice";
 import { AgentRoster } from "./AgentRoster";
 import { SkillLibrary } from "./SkillLibrary";
@@ -17,21 +16,20 @@ import {
   Activity,
   Sparkles,
   Bot,
-  Zap,
-  Clock,
-  ShieldCheck,
-  RotateCw,
 } from "lucide-react";
 
 type HubTab = "overview" | "roster" | "skills" | "terminal" | "telemetry";
 
 export const AgentsHub: React.FC = () => {
-  const { agents, executionLogs, project } = useStartup();
+  const { agents, executionLogs, pendingActions = [], project } = useStartup();
   const [activeTab, setActiveTab] = useState<HubTab>("overview");
 
   const totalRoutines = agents.reduce((acc, a) => acc + (a.routines?.length || 0), 0);
   const totalExecutions = executionLogs.length;
   const activeCount = agents.filter((a) => a.enabled).length;
+  const pendingApprovalCount = pendingActions.filter(
+    (action) => action.status === "pending"
+  ).length;
 
   return (
     <div className="space-y-8 max-w-full">
@@ -64,16 +62,34 @@ export const AgentsHub: React.FC = () => {
             <p className="text-slate-400 text-[10px] uppercase">Routines</p>
             <p className="text-cyan-400 font-bold text-sm">{totalRoutines}</p>
           </div>
-          <div className="text-center px-2">
+          <div className="text-center px-2 border-r border-navy-800">
             <p className="text-slate-400 text-[10px] uppercase">Telemetry Runs</p>
             <p className="text-indigo-400 font-bold text-sm">{totalExecutions}</p>
+          </div>
+          <div className="text-center px-2">
+            <p className="text-slate-400 text-[10px] uppercase">Pending HITL</p>
+            <p
+              data-testid="header-pending-hitl-count"
+              className={`font-bold text-sm ${
+                pendingApprovalCount > 0 ? "text-amber-400" : "text-slate-400"
+              }`}
+            >
+              {pendingApprovalCount}
+            </p>
           </div>
         </div>
       </div>
 
       {/* Modern Tab Navigation */}
-      <div className="flex flex-wrap gap-2 border-b border-navy-800 pb-3">
+      <div
+        role="tablist"
+        aria-label="Agents Hub views"
+        className="flex flex-wrap gap-2 border-b border-navy-800 pb-3"
+      >
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "overview"}
           onClick={() => setActiveTab("overview")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "overview"
@@ -86,6 +102,9 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "roster"}
           onClick={() => setActiveTab("roster")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "roster"
@@ -98,6 +117,9 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "skills"}
           onClick={() => setActiveTab("skills")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "skills"
@@ -106,10 +128,13 @@ export const AgentsHub: React.FC = () => {
           }`}
         >
           <Wrench className="w-4 h-4 text-cyan-400" />
-          Skill Library (6 Tools)
+          Skill Library ({skillCatalog.length} Tools)
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "terminal"}
           onClick={() => setActiveTab("terminal")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "terminal"
@@ -122,6 +147,9 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "telemetry"}
           onClick={() => setActiveTab("telemetry")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "telemetry"
@@ -130,7 +158,15 @@ export const AgentsHub: React.FC = () => {
           }`}
         >
           <Activity className="w-4 h-4 text-cyan-400" />
-          Decision Feed
+          <span>Decision Feed</span>
+          {pendingApprovalCount > 0 && (
+            <span
+              data-testid="telemetry-pending-hitl-badge"
+              className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"
+            >
+              {pendingApprovalCount}
+            </span>
+          )}
         </button>
       </div>
 

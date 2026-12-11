@@ -1,0 +1,98 @@
+import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { requireAuth } from "@/lib/auth-helpers";
+import { prisma } from "@/lib/prisma";
+import { onboardingSchema } from "@/lib/validation";
+import {
+  seedDefaultWorkspaceRelations,
+  serializeWorkspaceState,
+  syncWorkspaceProgress,
+} from "@/lib/workspace-serializer";
+
+export async function GET() {
+  const auth = await requireAuth();
+  if (!auth.ok) return auth.response;
+
+  const memberships = await prisma.workspaceMember.findMany({
+    where: { userId: auth.user.id },
+    include: { workspace: true },
+    orderBy: { workspace: { updatedAt: "desc" } },
+  });
+
+  const workspaces = memberships.map((m) => ({
+    id: m.workspace.id,
+    name: m.workspace.name,
+    tagline: m.workspace.tagline,
+    stage: m.workspace.stage,
+    role: m.role,
+    progressPercent: m.workspace.progressPercent,
+    readinessScore: m.workspace.readinessScore,
+    updatedAt: m.workspace.updatedAt.toISOString(),
+  }));
+
+  return NextResponse.json({ workspaces }, { status: 200 });
+}
+
+export async function POST(request: Request) {
+  const auth = await requireAuth();
+  if (!auth.ok) return auth.response;
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Request body must be valid JSON." },
+      { status: 400 }
+    );
+  }
+
+  const parsed = onboardingSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid onboarding payload." },
+      { status: 400 }
+    );
+  }
+
+  const data = parsed.data;
+  const founderName = auth.user.name?.trim() || "Founder";
+  const founderRole = "Founder & Lead Builder";
+
+  const result = await prisma.$transaction(async (tx) => {
+    const workspace = await tx.workspace.create({
+      data: {
+        name: data.name,
+        tagline: data.tagline,
+        description: data.description || null,
+        targetMarket: data.targetAudience,
+        stage: data.currentStage,
+        currentWeeklyGoal: `Complete 5 customer discovery calls to validate: "${data.tagline}"`,
+        founderName,
+        founderRole,
+        onboardingData: data as unknown as Prisma.InputJsonValue,
+      },
+    });
+
+    await tx.workspaceMember.create({
+      data: {
+        workspaceId: workspace.id,
+        userId: auth.user.id,
+        role: "OWNER",
+      },
+    });
+
+    await seedDefaultWorkspaceRelations(tx, workspace.id, data, {
+      founderName,
+      founderRole,
+    });
+
+    const synced = await syncWorkspaceProgress(tx, workspace.id);
+    return {
+      workspaceId: workspace.id,
+      state: serializeWorkspaceState(synced),
+    };
+  });
+
+  return NextResponse.json(result, { status: 201 });
+}
