@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { skillCatalog } from "@/lib/skills";
 import { VirtualOffice } from "./VirtualOffice";
 import { AgentRoster } from "./AgentRoster";
@@ -20,9 +20,41 @@ import {
 
 type HubTab = "overview" | "roster" | "skills" | "terminal" | "telemetry";
 
+const HUB_TABS: HubTab[] = ["overview", "roster", "skills", "terminal", "telemetry"];
+
 export const AgentsHub: React.FC = () => {
   const { agents, executionLogs, pendingActions = [], project } = useStartup();
   const [activeTab, setActiveTab] = useState<HubTab>("overview");
+  const tabRefs = useRef<Record<HubTab, HTMLButtonElement | null>>({
+    overview: null,
+    roster: null,
+    skills: null,
+    terminal: null,
+    telemetry: null,
+  });
+
+  const handleTabListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const currentIndex = HUB_TABS.indexOf(activeTab);
+    if (currentIndex === -1) return;
+
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % HUB_TABS.length;
+    } else if (e.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + HUB_TABS.length) % HUB_TABS.length;
+    } else if (e.key === "Home") {
+      nextIndex = 0;
+    } else if (e.key === "End") {
+      nextIndex = HUB_TABS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      const nextTab = HUB_TABS[nextIndex];
+      setActiveTab(nextTab);
+      tabRefs.current[nextTab]?.focus();
+    }
+  };
 
   const totalRoutines = agents.reduce((acc, a) => acc + (a.routines?.length || 0), 0);
   const totalExecutions = executionLogs.length;
@@ -84,12 +116,17 @@ export const AgentsHub: React.FC = () => {
       <div
         role="tablist"
         aria-label="Agents Hub views"
+        onKeyDown={handleTabListKeyDown}
         className="flex flex-wrap gap-2 border-b border-navy-800 pb-3"
       >
         <button
+          ref={(el) => { tabRefs.current.overview = el; }}
+          id="agents-tab-overview"
           type="button"
           role="tab"
           aria-selected={activeTab === "overview"}
+          aria-controls="agents-panel-overview"
+          tabIndex={activeTab === "overview" ? 0 : -1}
           onClick={() => setActiveTab("overview")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "overview"
@@ -102,9 +139,13 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          ref={(el) => { tabRefs.current.roster = el; }}
+          id="agents-tab-roster"
           type="button"
           role="tab"
           aria-selected={activeTab === "roster"}
+          aria-controls="agents-panel-roster"
+          tabIndex={activeTab === "roster" ? 0 : -1}
           onClick={() => setActiveTab("roster")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "roster"
@@ -117,9 +158,13 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          ref={(el) => { tabRefs.current.skills = el; }}
+          id="agents-tab-skills"
           type="button"
           role="tab"
           aria-selected={activeTab === "skills"}
+          aria-controls="agents-panel-skills"
+          tabIndex={activeTab === "skills" ? 0 : -1}
           onClick={() => setActiveTab("skills")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "skills"
@@ -132,9 +177,13 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          ref={(el) => { tabRefs.current.terminal = el; }}
+          id="agents-tab-terminal"
           type="button"
           role="tab"
           aria-selected={activeTab === "terminal"}
+          aria-controls="agents-panel-terminal"
+          tabIndex={activeTab === "terminal" ? 0 : -1}
           onClick={() => setActiveTab("terminal")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "terminal"
@@ -147,9 +196,13 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          ref={(el) => { tabRefs.current.telemetry = el; }}
+          id="agents-tab-telemetry"
           type="button"
           role="tab"
           aria-selected={activeTab === "telemetry"}
+          aria-controls="agents-panel-telemetry"
+          tabIndex={activeTab === "telemetry" ? 0 : -1}
           onClick={() => setActiveTab("telemetry")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "telemetry"
@@ -172,7 +225,12 @@ export const AgentsHub: React.FC = () => {
 
       {/* Tab Panels */}
       {activeTab === "overview" && (
-        <div className="space-y-8 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-overview"
+          aria-labelledby="agents-tab-overview"
+          className="space-y-8 animate-fadeIn"
+        >
           {/* Virtual Office Workstation Room */}
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -221,25 +279,45 @@ export const AgentsHub: React.FC = () => {
       )}
 
       {activeTab === "roster" && (
-        <div className="space-y-6 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-roster"
+          aria-labelledby="agents-tab-roster"
+          className="space-y-6 animate-fadeIn"
+        >
           <AgentRoster />
         </div>
       )}
 
       {activeTab === "skills" && (
-        <div className="space-y-6 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-skills"
+          aria-labelledby="agents-tab-skills"
+          className="space-y-6 animate-fadeIn"
+        >
           <SkillLibrary />
         </div>
       )}
 
       {activeTab === "terminal" && (
-        <div className="space-y-6 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-terminal"
+          aria-labelledby="agents-tab-terminal"
+          className="space-y-6 animate-fadeIn"
+        >
           <AgentTerminal />
         </div>
       )}
 
       {activeTab === "telemetry" && (
-        <div className="space-y-6 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-telemetry"
+          aria-labelledby="agents-tab-telemetry"
+          className="space-y-6 animate-fadeIn"
+        >
           <DecisionFeed />
         </div>
       )}

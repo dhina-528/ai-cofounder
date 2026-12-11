@@ -190,6 +190,8 @@ export const RoadmapView: React.FC = () => {
         <div className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-slate-800">
           <span className="text-xs text-slate-400 mr-2 font-medium">Timeline View:</span>
           <button
+            type="button"
+            aria-pressed={selectedMonth === "all"}
             onClick={() => setSelectedMonth("all")}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               selectedMonth === "all"
@@ -201,7 +203,9 @@ export const RoadmapView: React.FC = () => {
           </button>
           {[1, 2, 3].map((num) => (
             <button
+              type="button"
               key={num}
+              aria-pressed={selectedMonth === num}
               onClick={() => setSelectedMonth(num)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 selectedMonth === num

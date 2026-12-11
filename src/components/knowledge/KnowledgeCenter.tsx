@@ -24,6 +24,8 @@ import {
 
 interface StringListEditorProps {
   label: React.ReactNode;
+  labelClassName?: string;
+  inputAriaLabel: string;
   items: string[];
   onChange: (nextItems: string[]) => void;
   placeholder: string;
@@ -35,6 +37,8 @@ interface StringListEditorProps {
 
 const StringListEditor: React.FC<StringListEditorProps> = ({
   label,
+  labelClassName = "block text-xs font-semibold text-slate-300",
+  inputAriaLabel,
   items,
   onChange,
   placeholder,
@@ -54,7 +58,7 @@ const StringListEditor: React.FC<StringListEditorProps> = ({
 
   return (
     <div className="space-y-3">
-      <label className="block text-xs font-semibold text-slate-300">{label}</label>
+      <label className={labelClassName}>{label}</label>
       <div className="space-y-2">
         {items.map((item, idx) => (
           <div
@@ -79,6 +83,7 @@ const StringListEditor: React.FC<StringListEditorProps> = ({
       <div className="flex gap-2">
         <input
           type="text"
+          aria-label={inputAriaLabel}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={placeholder}
@@ -118,6 +123,35 @@ export const KnowledgeCenter: React.FC = () => {
   } = useStartup();
 
   const [activeTab, setActiveTab] = useState<"ai-clone" | "org" | "integrations">("ai-clone");
+  const tabRefs = useRef<Record<"ai-clone" | "org" | "integrations", HTMLButtonElement | null>>({
+    "ai-clone": null,
+    org: null,
+    integrations: null,
+  });
+
+  const handleTabListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const tabs: Array<"ai-clone" | "org" | "integrations"> = ["ai-clone", "org", "integrations"];
+    const currentIndex = tabs.indexOf(activeTab);
+    if (currentIndex === -1) return;
+
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % tabs.length;
+    } else if (e.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    } else if (e.key === "Home") {
+      nextIndex = 0;
+    } else if (e.key === "End") {
+      nextIndex = tabs.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      const nextTab = tabs[nextIndex];
+      setActiveTab(nextTab);
+      tabRefs.current[nextTab]?.focus();
+    }
+  };
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [integrationError, setIntegrationError] = useState<string | null>(null);
   const [testingChannel, setTestingChannel] = useState<"telegram" | "discord" | null>(null);
@@ -300,11 +334,20 @@ export const KnowledgeCenter: React.FC = () => {
         </div>
 
         {/* Tab Controls */}
-        <div role="tablist" aria-label="Knowledge center sections" className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-slate-800">
+        <div
+          role="tablist"
+          aria-label="Knowledge center sections"
+          onKeyDown={handleTabListKeyDown}
+          className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-slate-800"
+        >
           <button
+            ref={(el) => { tabRefs.current["ai-clone"] = el; }}
+            id="knowledge-tab-ai-clone"
             type="button"
             role="tab"
             aria-selected={activeTab === "ai-clone"}
+            aria-controls="knowledge-panel-ai-clone"
+            tabIndex={activeTab === "ai-clone" ? 0 : -1}
             onClick={() => setActiveTab("ai-clone")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === "ai-clone"
@@ -317,9 +360,13 @@ export const KnowledgeCenter: React.FC = () => {
           </button>
 
           <button
+            ref={(el) => { tabRefs.current.org = el; }}
+            id="knowledge-tab-org"
             type="button"
             role="tab"
             aria-selected={activeTab === "org"}
+            aria-controls="knowledge-panel-org"
+            tabIndex={activeTab === "org" ? 0 : -1}
             onClick={() => setActiveTab("org")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === "org"
@@ -332,9 +379,13 @@ export const KnowledgeCenter: React.FC = () => {
           </button>
 
           <button
+            ref={(el) => { tabRefs.current.integrations = el; }}
+            id="knowledge-tab-integrations"
             type="button"
             role="tab"
             aria-selected={activeTab === "integrations"}
+            aria-controls="knowledge-panel-integrations"
+            tabIndex={activeTab === "integrations" ? 0 : -1}
             onClick={() => setActiveTab("integrations")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === "integrations"
@@ -350,6 +401,11 @@ export const KnowledgeCenter: React.FC = () => {
 
       {/* Layer 4: AI-Clone View */}
       {activeTab === "ai-clone" && (
+        <div
+          role="tabpanel"
+          id="knowledge-panel-ai-clone"
+          aria-labelledby="knowledge-tab-ai-clone"
+        >
         <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
           <div className="border-b border-slate-800 pb-4">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -416,6 +472,7 @@ export const KnowledgeCenter: React.FC = () => {
             {/* Decision Principles */}
             <StringListEditor
               label="Core Decision Principles (Heuristics)"
+              inputAriaLabel="New decision principle"
               items={cloneForm.decisionPrinciples}
               onChange={(decisionPrinciples) =>
                 setCloneForm({ ...cloneForm, decisionPrinciples })
@@ -429,12 +486,14 @@ export const KnowledgeCenter: React.FC = () => {
 
             {/* Veto Rules */}
             <StringListEditor
+              labelClassName="flex items-center gap-1.5 text-xs font-semibold text-rose-300"
               label={
-                <span className="flex items-center gap-1.5 text-rose-300">
+                <>
                   <ShieldAlert className="w-3.5 h-3.5" />
                   <span>Strict Veto Rules (Anti-Patterns Co-Founders Must Reject)</span>
-                </span>
+                </>
               }
+              inputAriaLabel="New veto rule"
               items={cloneForm.vetoRules}
               onChange={(vetoRules) => setCloneForm({ ...cloneForm, vetoRules })}
               placeholder="Add a veto rule (e.g. 'No free trials without credit card')..."
@@ -446,12 +505,14 @@ export const KnowledgeCenter: React.FC = () => {
 
             {/* Past Mistakes */}
             <StringListEditor
+              labelClassName="flex items-center gap-1.5 text-xs font-semibold text-slate-300"
               label={
-                <span className="flex items-center gap-1.5">
+                <>
                   <Flame className="w-3.5 h-3.5 text-amber-400" />
                   <span>Past Founder Mistakes (Lessons Learned the Hard Way)</span>
-                </span>
+                </>
               }
+              inputAriaLabel="New past mistake"
               items={cloneForm.pastMistakes}
               onChange={(pastMistakes) =>
                 setCloneForm({ ...cloneForm, pastMistakes })
@@ -470,10 +531,16 @@ export const KnowledgeCenter: React.FC = () => {
             </div>
           </form>
         </GlassCard>
+        </div>
       )}
 
       {/* Layer 3: Org Knowledge View */}
       {activeTab === "org" && (
+        <div
+          role="tabpanel"
+          id="knowledge-panel-org"
+          aria-labelledby="knowledge-tab-org"
+        >
         <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
           <div className="border-b border-slate-800 pb-4">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -692,6 +759,7 @@ export const KnowledgeCenter: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
+                    aria-label="Competitor name"
                     value={newCompName}
                     onChange={(e) => setNewCompName(e.target.value)}
                     placeholder="Competitor Name..."
@@ -699,6 +767,7 @@ export const KnowledgeCenter: React.FC = () => {
                   />
                   <input
                     type="text"
+                    aria-label="Competitor vulnerability"
                     value={newCompWeakness}
                     onChange={(e) => setNewCompWeakness(e.target.value)}
                     placeholder="Their Vulnerability..."
@@ -706,6 +775,7 @@ export const KnowledgeCenter: React.FC = () => {
                   />
                   <input
                     type="text"
+                    aria-label="Our wedge advantage"
                     value={newCompAdvantage}
                     onChange={(e) => setNewCompAdvantage(e.target.value)}
                     placeholder="Our Wedge..."
@@ -747,10 +817,16 @@ export const KnowledgeCenter: React.FC = () => {
             </div>
           </form>
         </GlassCard>
+        </div>
       )}
 
       {/* Integrations View */}
       {activeTab === "integrations" && (
+        <div
+          role="tabpanel"
+          id="knowledge-panel-integrations"
+          aria-labelledby="knowledge-tab-integrations"
+        >
         <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
           <div className="border-b border-slate-800 pb-4">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -990,6 +1066,7 @@ export const KnowledgeCenter: React.FC = () => {
             </div>
           </form>
         </GlassCard>
+        </div>
       )}
     </div>
   );

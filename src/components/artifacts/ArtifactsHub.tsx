@@ -18,7 +18,141 @@ import {
   ArrowRight,
   Pin,
   Trash2,
+  CheckCircle2,
 } from "lucide-react";
+
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="px-1.5 py-0.5 rounded bg-navy-900 border border-slate-700/80 font-mono text-[11px] text-brand-cyan"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function renderSafeMarkdown(content: string): React.ReactNode {
+  const lines = content.split(/\r?\n/);
+  const nodes: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    if (line.trimStart().startsWith("```")) {
+      const codeLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trimStart().startsWith("```")) {
+        codeLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      nodes.push(
+        <pre
+          key={`code-${i}`}
+          className="p-3 rounded-lg bg-navy-900 border border-slate-800 overflow-x-auto font-mono text-[11px] text-slate-200 my-2"
+        >
+          <code>{codeLines.join("\n")}</code>
+        </pre>
+      );
+      continue;
+    }
+
+    if (line.startsWith("### ")) {
+      nodes.push(
+        <h3 key={`h3-${i}`} className="text-sm font-bold text-white mt-3 mb-1">
+          {renderInlineMarkdown(line.slice(4))}
+        </h3>
+      );
+      i += 1;
+      continue;
+    }
+
+    if (line.startsWith("## ")) {
+      nodes.push(
+        <h2 key={`h2-${i}`} className="text-base font-bold text-white mt-4 mb-1.5">
+          {renderInlineMarkdown(line.slice(3))}
+        </h2>
+      );
+      i += 1;
+      continue;
+    }
+
+    if (line.startsWith("# ")) {
+      nodes.push(
+        <h1 key={`h1-${i}`} className="text-lg font-extrabold text-white mt-4 mb-2">
+          {renderInlineMarkdown(line.slice(2))}
+        </h1>
+      );
+      i += 1;
+      continue;
+    }
+
+    if (/^[-*]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^[-*]\s+/, ""));
+        i += 1;
+      }
+      nodes.push(
+        <ul key={`ul-${i}`} className="list-disc pl-5 space-y-1 my-2 text-slate-200">
+          {items.map((item, idx) => (
+            <li key={idx} className="leading-relaxed">
+              {renderInlineMarkdown(item)}
+            </li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    if (/^\d+\.\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\d+\.\s+/, ""));
+        i += 1;
+      }
+      nodes.push(
+        <ol key={`ol-${i}`} className="list-decimal pl-5 space-y-1 my-2 text-slate-200">
+          {items.map((item, idx) => (
+            <li key={idx} className="leading-relaxed">
+              {renderInlineMarkdown(item)}
+            </li>
+          ))}
+        </ol>
+      );
+      continue;
+    }
+
+    if (line.trim() === "") {
+      i += 1;
+      continue;
+    }
+
+    nodes.push(
+      <p key={`p-${i}`} className="leading-relaxed text-slate-200 my-1.5">
+        {renderInlineMarkdown(line)}
+      </p>
+    );
+    i += 1;
+  }
+
+  return nodes;
+}
 
 export const ArtifactsHub: React.FC = () => {
   const { artifacts, project, deleteArtifact } = useStartup();
@@ -27,21 +161,68 @@ export const ArtifactsHub: React.FC = () => {
   const [activeArtifact, setActiveArtifact] = useState<Artifact | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
     };
   }, []);
 
   useEffect(() => {
     if (!activeArtifact) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    const dialog = dialogRef.current;
+    const focusSelector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusables = dialog
+      ? Array.from(dialog.querySelectorAll<HTMLElement>(focusSelector))
+      : [];
+    (focusables[0] ?? dialog)?.focus();
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setActiveArtifact(null);
+      if (e.key === "Escape") {
+        setActiveArtifact(null);
+        return;
+      }
+      if (e.key === "Tab" && dialog) {
+        const currentFocusables = Array.from(
+          dialog.querySelectorAll<HTMLElement>(focusSelector)
+        );
+        if (currentFocusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = currentFocusables[0];
+        const last = currentFocusables[currentFocusables.length - 1];
+        if (e.shiftKey) {
+          if (
+            document.activeElement === first ||
+            !dialog.contains(document.activeElement)
+          ) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      const prev = previousFocusRef.current;
+      if (prev && document.contains(prev)) {
+        prev.focus();
+      }
+    };
   }, [activeArtifact]);
 
   const categories = [
@@ -50,6 +231,7 @@ export const ArtifactsHub: React.FC = () => {
     { id: "architecture", label: "Product & MVP PRDs" },
     { id: "growth", label: "Growth & Outbound" },
     { id: "strategy", label: "Strategy & Triage" },
+    { id: "legal_ops", label: "Legal & Ops" },
   ];
 
   const filteredArtifacts = artifacts.filter((art) => {
@@ -77,10 +259,14 @@ export const ArtifactsHub: React.FC = () => {
   };
 
   const handleDelete = (artifactId: string) => {
+    const target = artifacts.find((a) => a.id === artifactId);
     deleteArtifact(artifactId);
     if (activeArtifact?.id === artifactId) {
       setActiveArtifact(null);
     }
+    setDeleteNotice(`Deleted "${target?.title ?? "artifact"}".`);
+    if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    deleteTimerRef.current = setTimeout(() => setDeleteNotice(null), 2500);
   };
 
   const handleDownload = (artifact: Artifact) => {
@@ -130,7 +316,9 @@ export const ArtifactsHub: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             {categories.map((c) => (
               <button
+                type="button"
                 key={c.id}
+                aria-pressed={selectedCategory === c.id}
                 onClick={() => setSelectedCategory(c.id as ArtifactCategory | "all")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   selectedCategory === c.id
@@ -160,6 +348,16 @@ export const ArtifactsHub: React.FC = () => {
       {copyError && (
         <div role="alert" className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
           {copyError}
+        </div>
+      )}
+
+      {deleteNotice && (
+        <div
+          role="status"
+          className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{deleteNotice}</span>
         </div>
       )}
 
@@ -303,6 +501,8 @@ export const ArtifactsHub: React.FC = () => {
       {/* Reader Modal */}
       {activeArtifact && (
         <div
+          ref={dialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-labelledby="artifact-modal-title"
@@ -347,8 +547,8 @@ export const ArtifactsHub: React.FC = () => {
             </div>
 
             {/* Markdown Content Display */}
-            <div className="p-4 sm:p-6 rounded-xl bg-navy-950 border border-slate-800 overflow-x-auto text-slate-200 text-xs sm:text-sm font-sans leading-relaxed whitespace-pre-wrap">
-              {activeArtifact.content}
+            <div className="p-4 sm:p-6 rounded-xl bg-navy-950 border border-slate-800 overflow-x-auto text-slate-200 text-xs sm:text-sm font-sans">
+              {renderSafeMarkdown(activeArtifact.content)}
             </div>
 
             {/* Modal Footer Controls */}
@@ -358,7 +558,7 @@ export const ArtifactsHub: React.FC = () => {
                 <span>{activeArtifact.tags.join(" • ")}</span>
               </div>
 
-              <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                 <Button
                   size="sm"
                   variant="secondary"
