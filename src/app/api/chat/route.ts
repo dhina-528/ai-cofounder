@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getSessionUser, requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { hasAnyLlmKey, streamTextWithFailover } from "@/lib/ai/providers";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { chatRequestSchema } from "@/lib/validation";
+
+const streamOptionSchema = z.object({
+  stream: z.boolean().optional(),
+});
 
 type LlmProvider = "gemini" | "openai" | "anthropic";
 type PreferredProvider = LlmProvider | "local_heuristic" | "auto";
@@ -330,6 +336,57 @@ function escapeContextDelimiters(value: string): string {
   return value.replace(/<\/?workspace_context>/gi, "[workspace_context]");
 }
 
+async function persistChatTurn(params: {
+  workspaceId: string;
+  existingThreadId: string | null;
+  agentId: string;
+  agentName: string;
+  agentRole: string;
+  agentAvatar: string | null;
+  userQuery: string;
+  replyText: string;
+  mode: "live_llm" | "local_heuristic";
+  provider: LlmProvider | "local_heuristic";
+}) {
+  return prisma.$transaction(async (tx) => {
+    const thread = params.existingThreadId
+      ? await tx.chatThread.update({
+          where: { id: params.existingThreadId },
+          data: { updatedAt: new Date() },
+        })
+      : await tx.chatThread.create({
+          data: {
+            workspaceId: params.workspaceId,
+            agentId: params.agentId,
+            title: `${params.agentName} Strategy Session`,
+          },
+        });
+
+    await tx.chatMessageRecord.createMany({
+      data: [
+        {
+          threadId: thread.id,
+          sender: "user",
+          text: params.userQuery,
+        },
+        {
+          threadId: thread.id,
+          sender: "ai",
+          agentId: params.agentId,
+          agentName: params.agentName,
+          agentRole: params.agentRole,
+          agentAvatar: params.agentAvatar,
+          text: params.replyText,
+          mode: params.mode,
+          provider: params.provider,
+        },
+      ],
+    });
+
+    return thread;
+  });
+}
+
 export async function POST(request: Request) {
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("application/json")) {
@@ -356,6 +413,15 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+
+  const streamParsed = streamOptionSchema.safeParse(rawBody);
+  if (!streamParsed.success) {
+    return NextResponse.json(
+      { error: "stream must be a boolean." },
+      { status: 400 }
+    );
+  }
+  const wantsStream = streamParsed.data.stream === true;
 
   const body = parsed.data;
   const userQuery = body.message;
@@ -534,6 +600,61 @@ export async function POST(request: Request) {
   let mode: "live_llm" | "local_heuristic" = "local_heuristic";
   let providerUsed: LlmProvider | "local_heuristic" = "local_heuristic";
 
+  if (wantsStream && preferredProvider !== "local_heuristic" && hasAnyLlmKey()) {
+    const streamRes = streamTextWithFailover({
+      system: systemInstruction,
+      messages: turns.map((t) => ({ role: t.role, content: t.text })),
+      preferredProvider,
+      agentModel,
+    });
+
+    if (streamRes.ok) {
+      const encoder = new TextEncoder();
+      let accumulated = "";
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          try {
+            for await (const chunk of streamRes.result.textStream) {
+              if (chunk) {
+                accumulated += chunk;
+                controller.enqueue(encoder.encode(chunk));
+              }
+            }
+            const finalText = accumulated.trim();
+            if (finalText) {
+              await persistChatTurn({
+                workspaceId: workspace.id,
+                existingThreadId: existingThread?.id ?? null,
+                agentId: resolvedAgentId,
+                agentName,
+                agentRole,
+                agentAvatar: matchedAgent?.avatar ?? null,
+                userQuery,
+                replyText: finalText,
+                mode: "live_llm",
+                provider: streamRes.provider,
+              });
+            }
+            controller.close();
+          } catch (error) {
+            controller.error(error);
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "X-Chat-Mode": "live_llm",
+          "X-Chat-Provider": streamRes.provider,
+          ...(existingThread?.id ? { "X-Chat-Thread-Id": existingThread.id } : {}),
+        },
+      });
+    }
+  }
+
   if (preferredProvider !== "local_heuristic") {
     const order = getProviderOrder(preferredProvider);
     for (const candidate of order) {
@@ -578,42 +699,17 @@ export async function POST(request: Request) {
     providerUsed = "local_heuristic";
   }
 
-  const persistedThread = await prisma.$transaction(async (tx) => {
-    const thread = existingThread
-      ? await tx.chatThread.update({
-          where: { id: existingThread.id },
-          data: { updatedAt: new Date() },
-        })
-      : await tx.chatThread.create({
-          data: {
-            workspaceId: workspace.id,
-            agentId: resolvedAgentId,
-            title: `${agentName} Strategy Session`,
-          },
-        });
-
-    await tx.chatMessageRecord.createMany({
-      data: [
-        {
-          threadId: thread.id,
-          sender: "user",
-          text: userQuery,
-        },
-        {
-          threadId: thread.id,
-          sender: "ai",
-          agentId: resolvedAgentId,
-          agentName,
-          agentRole,
-          agentAvatar: matchedAgent?.avatar ?? null,
-          text: llmResponse!,
-          mode,
-          provider: providerUsed,
-        },
-      ],
-    });
-
-    return thread;
+  const persistedThread = await persistChatTurn({
+    workspaceId: workspace.id,
+    existingThreadId: existingThread?.id ?? null,
+    agentId: resolvedAgentId,
+    agentName,
+    agentRole,
+    agentAvatar: matchedAgent?.avatar ?? null,
+    userQuery,
+    replyText: llmResponse,
+    mode,
+    provider: providerUsed,
   });
 
   return NextResponse.json({
