@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
 import { Artifact, ArtifactCategory } from "@/types/artifact";
+import { downloadBlobFile, sanitizeFilename } from "@/lib/download";
 import {
   FileText,
   Search,
@@ -13,22 +14,35 @@ import {
   Check,
   Sparkles,
   Tag,
-  Clock,
-  Layers,
   X,
-  Compass,
   ArrowRight,
-  TrendingUp,
   Pin,
-  Bot,
+  Trash2,
 } from "lucide-react";
 
 export const ArtifactsHub: React.FC = () => {
-  const { artifacts, project } = useStartup();
+  const { artifacts, project, deleteArtifact } = useStartup();
   const [selectedCategory, setSelectedCategory] = useState<ArtifactCategory | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeArtifact, setActiveArtifact] = useState<Artifact | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeArtifact) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveArtifact(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeArtifact]);
 
   const categories = [
     { id: "all", label: "All Artifacts" },
@@ -47,23 +61,31 @@ export const ArtifactsHub: React.FC = () => {
     return matchCategory && matchSearch;
   });
 
-  const handleCopy = (content: string, id: string) => {
-    navigator.clipboard.writeText(content);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handleCopy = async (content: string, id: string) => {
+    try {
+      setCopyError(null);
+      if (!navigator?.clipboard?.writeText) {
+        throw new Error("Clipboard API unavailable in this browser context.");
+      }
+      await navigator.clipboard.writeText(content);
+      setCopiedId(id);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedId(null), 2000);
+    } catch (err) {
+      setCopyError(err instanceof Error ? err.message : "Failed to copy to clipboard.");
+    }
+  };
+
+  const handleDelete = (artifactId: string) => {
+    deleteArtifact(artifactId);
+    if (activeArtifact?.id === artifactId) {
+      setActiveArtifact(null);
+    }
   };
 
   const handleDownload = (artifact: Artifact) => {
-    const dataStr = "data:text/markdown;charset=utf-8," + encodeURIComponent(artifact.content);
-    const downloadAnchor = document.createElement("a");
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute(
-      "download",
-      `${artifact.title.toLowerCase().replace(/[^a-z0-9]/g, "-")}.md`
-    );
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+    const stem = sanitizeFilename(artifact.title, "artifact");
+    downloadBlobFile(artifact.content, `${stem}.md`, "text/markdown;charset=utf-8");
   };
 
   return (
@@ -125,6 +147,7 @@ export const ArtifactsHub: React.FC = () => {
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label="Search artifacts"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search artifacts, tags, or hooks..."
@@ -133,6 +156,12 @@ export const ArtifactsHub: React.FC = () => {
           </div>
         </div>
       </GlassCard>
+
+      {copyError && (
+        <div role="alert" className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
+          {copyError}
+        </div>
+      )}
 
       {/* Artifacts Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -172,11 +201,14 @@ export const ArtifactsHub: React.FC = () => {
 
                 {/* Title & Subtitle */}
                 <div>
-                  <h3
-                    onClick={() => setActiveArtifact(artifact)}
-                    className="text-base font-bold text-white hover:text-brand-cyan transition-colors cursor-pointer"
-                  >
-                    {artifact.title}
+                  <h3>
+                    <button
+                      type="button"
+                      onClick={() => setActiveArtifact(artifact)}
+                      className="text-left text-base font-bold text-white hover:text-brand-cyan transition-colors cursor-pointer"
+                    >
+                      {artifact.title}
+                    </button>
                   </h3>
                   {artifact.subtitle && (
                     <p className="text-xs text-slate-400 mt-0.5">{artifact.subtitle}</p>
@@ -243,6 +275,14 @@ export const ArtifactsHub: React.FC = () => {
                   >
                     .md
                   </Button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(artifact.id)}
+                    aria-label={`Delete artifact: ${artifact.title}`}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             </GlassCard>
@@ -262,7 +302,15 @@ export const ArtifactsHub: React.FC = () => {
 
       {/* Reader Modal */}
       {activeArtifact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="artifact-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActiveArtifact(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in"
+        >
           <GlassCard
             variant="elevated"
             className="max-w-3xl w-full p-6 sm:p-8 bg-navy-900 border-brand-cyan/40 shadow-2xl relative max-h-[90vh] overflow-y-auto space-y-6"
@@ -282,14 +330,16 @@ export const ArtifactsHub: React.FC = () => {
                       • {activeArtifact.createdAt}
                     </span>
                   </div>
-                  <h2 className="text-lg sm:text-xl font-bold text-white">
+                  <h2 id="artifact-modal-title" className="text-lg sm:text-xl font-bold text-white">
                     {activeArtifact.title}
                   </h2>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={() => setActiveArtifact(null)}
+                aria-label="Close document modal"
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
               >
                 <X className="w-5 h-5" />
@@ -330,6 +380,14 @@ export const ArtifactsHub: React.FC = () => {
                   leftIcon={<Download className="w-3.5 h-3.5" />}
                 >
                   Download .md
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => handleDelete(activeArtifact.id)}
+                  leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                >
+                  Delete
                 </Button>
                 <Button
                   size="sm"

@@ -5,15 +5,8 @@ export async function GET() {
     {
       status: "ok",
       timestamp: new Date().toISOString(),
-      service: "AI Co-Founder API Engine",
+      service: "ai-cofounder-api",
       version: "1.0.0",
-      environment: process.env.NODE_ENV || "development",
-      features: {
-        roadmapGenerator: "active",
-        taskScheduler: "active",
-        mockAdvisory: "active",
-        llmBackend: process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY ? "configured" : "mock_mode",
-      },
     },
     { status: 200 }
   );

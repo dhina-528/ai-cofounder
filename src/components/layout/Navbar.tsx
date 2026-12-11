@@ -3,7 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Button } from "@/components/ui/Button";
+import { signOut } from "next-auth/react";
+import { buttonVariants } from "@/components/ui/Button";
+import { useStartup } from "@/context/StartupContext";
 import {
   Menu,
   X,
@@ -13,6 +15,8 @@ import {
   Bot,
   FileText,
   BrainCircuit,
+  LogOut,
+  User,
 } from "lucide-react";
 
 export interface NavbarProps {
@@ -29,6 +33,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
   const isHome = pathname === "/";
+  const { isAuthenticated, user } = useStartup();
 
   const homeAnchors = [
     { label: "Relationship", href: "#relationship" },
@@ -69,7 +74,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </span>
         </Link>
 
-        {/* Center Navigation: Landing Anchors on Home, Workspace Routes Inside App */}
+        {/* Center Navigation */}
         <nav
           aria-label="Primary navigation"
           className="hidden lg:flex items-center gap-6 xl:gap-8"
@@ -90,21 +95,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={isActive ? "page" : undefined}
                     className={`text-[11px] font-medium uppercase tracking-[0.12em] transition-colors flex items-center gap-1.5 whitespace-nowrap ${
                       isActive
                         ? "text-[#e8c97a]"
                         : "text-[#928a79] hover:text-[#f5f0e8]"
                     }`}
                   >
-                    <item.icon className="w-3.5 h-3.5 opacity-80" />
+                    <item.icon className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
                     {item.label}
                   </Link>
                 );
               })}
         </nav>
 
-        {/* Right Controls: Cleanly Docked Audience Toggle + CTAs */}
-        <div className="hidden sm:flex items-center gap-3 shrink-0">
+        {/* Right Controls: Cleanly Docked Audience Toggle + Auth/CTAs */}
+        <div className="hidden sm:flex items-center gap-2.5 shrink-0">
           {showAudienceToggle && audienceMode && onAudienceChange && (
             <div
               role="group"
@@ -138,31 +144,77 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           )}
 
-          <Link href="/dashboard">
-            <Button variant="ghost" size="sm">
-              Workspace
-            </Button>
-          </Link>
-          <Link href="/onboarding">
-            <Button variant="primary" size="sm">
-              Start Building
-            </Button>
-          </Link>
+          {isAuthenticated ? (
+            <>
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.22)] text-xs text-[#f5f0e8] max-w-[180px]">
+                <User className="w-3.5 h-3.5 text-[#c9a84c] shrink-0" aria-hidden="true" />
+                <span className="truncate" title={user?.email || user?.name || "Founder"}>
+                  {user?.name || user?.email || "Founder"}
+                </span>
+              </div>
+              <Link
+                href="/dashboard"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Workspace
+              </Link>
+              <button
+                type="button"
+                onClick={() => void signOut({ callbackUrl: "/" })}
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sign out</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/dashboard"
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                Workspace
+              </Link>
+              <Link
+                href="/login"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/register"
+                className={buttonVariants({ variant: "primary", size: "sm" })}
+              >
+                Start Building
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Mobile Menu Toggle */}
         <button
+          type="button"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           className="lg:hidden p-2 text-[#928a79] hover:text-[#fbf7ef] focus:outline-none"
           aria-label="Toggle navigation menu"
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-nav-drawer"
         >
-          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          {mobileMenuOpen ? (
+            <X className="w-5 h-5" aria-hidden="true" />
+          ) : (
+            <Menu className="w-5 h-5" aria-hidden="true" />
+          )}
         </button>
       </div>
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-b border-[rgba(201,168,76,0.2)] bg-[#0d0d0b]/98 backdrop-blur-2xl px-5 py-5 space-y-4">
+        <nav
+          id="mobile-nav-drawer"
+          aria-label="Mobile navigation"
+          className="lg:hidden border-b border-[rgba(201,168,76,0.2)] bg-[#0d0d0b]/98 backdrop-blur-2xl px-5 py-5 space-y-4"
+        >
           <div className="space-y-1">
             {(isHome ? homeAnchors : workspaceLinks).map((item) => (
               <Link
@@ -177,18 +229,46 @@ export const Navbar: React.FC<NavbarProps> = ({
             ))}
           </div>
           <div className="pt-2 flex flex-col gap-2">
-            <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="secondary" size="md" className="w-full">
-                Open Workspace
-              </Button>
-            </Link>
-            <Link href="/onboarding" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="primary" size="md" className="w-full">
-                Start Building
-              </Button>
-            </Link>
+            {isAuthenticated ? (
+              <>
+                <Link
+                  href="/dashboard"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={buttonVariants({ variant: "primary", size: "md", className: "w-full" })}
+                >
+                  Open Workspace
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    void signOut({ callbackUrl: "/" });
+                  }}
+                  className={buttonVariants({ variant: "secondary", size: "md", className: "w-full" })}
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={buttonVariants({ variant: "outline", size: "md", className: "w-full" })}
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/register"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={buttonVariants({ variant: "primary", size: "md", className: "w-full" })}
+                >
+                  Start Building
+                </Link>
+              </>
+            )}
           </div>
-        </div>
+        </nav>
       )}
     </header>
   );

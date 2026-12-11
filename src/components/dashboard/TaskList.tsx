@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
-import { Task, TaskCategory, TaskPriority } from "@/types/task";
+import { Task, TaskCategory } from "@/types/task";
 import { getPriorityBadgeColor } from "@/lib/utils";
 import { useStartup } from "@/context/StartupContext";
 import {
@@ -13,7 +13,7 @@ import {
   Plus,
   Clock,
   Filter,
-  CheckCircle2,
+  Trash2,
 } from "lucide-react";
 
 interface TaskListProps {
@@ -21,8 +21,8 @@ interface TaskListProps {
 }
 
 export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
-  const { tasks: contextTasks, toggleTaskStatus, addTask } = useStartup();
-  const tasks = contextTasks && contextTasks.length > 0 ? contextTasks : initialTasks || [];
+  const { tasks: contextTasks, toggleTaskStatus, addTask, deleteTask } = useStartup();
+  const tasks = contextTasks ?? initialTasks ?? [];
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskCategory, setNewTaskCategory] = useState<TaskCategory>("product");
@@ -78,6 +78,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
           <div className="flex items-center gap-1 bg-navy-900 border border-slate-800 rounded-lg p-1 text-xs">
             <Filter className="w-3.5 h-3.5 text-slate-400 ml-1.5" />
             <select
+              aria-label="Filter tasks by category"
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
               className="bg-transparent text-slate-200 text-xs focus:outline-none cursor-pointer pr-2"
@@ -87,6 +88,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
               <option value="product" className="bg-navy-950 text-slate-200">Product</option>
               <option value="marketing" className="bg-navy-950 text-slate-200">Marketing</option>
               <option value="tech" className="bg-navy-950 text-slate-200">Tech</option>
+              <option value="fundraising" className="bg-navy-950 text-slate-200">Fundraising</option>
             </select>
           </div>
 
@@ -110,6 +112,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
           <div className="flex flex-col sm:flex-row items-center gap-3">
             <input
               type="text"
+              aria-label="New task title"
               placeholder="What needs to be shipped or validated next? (e.g. Schedule 3 customer calls)"
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
@@ -118,6 +121,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
             />
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <select
+                aria-label="New task category"
                 value={newTaskCategory}
                 onChange={(e) => setNewTaskCategory(e.target.value as TaskCategory)}
                 className="px-3 py-2 text-xs rounded-lg bg-navy-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-brand-cyan"
@@ -222,6 +226,14 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                       <Clock className="w-3 h-3 text-slate-500" />
                       {task.dueDate}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => deleteTask(task.id)}
+                      aria-label={`Delete task: ${task.title}`}
+                      className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               </GlassCard>

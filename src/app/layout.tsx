@@ -30,6 +30,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  ),
   title: "CoFounder.AI — The AI Business Partner for Startups & Small Business",
   description:
     "Talk to a brilliant AI cofounder who knows your startup, manages your priorities, and sends an AI specialist team to execute the work. Zero equity. All execution.",
@@ -41,6 +44,31 @@ export const metadata: Metadata = {
     "founder copilot",
     "autonomous AI team",
   ],
+  icons: {
+    icon: "/images/logo.svg",
+  },
+  openGraph: {
+    title: "CoFounder.AI — The AI Business Partner for Startups & Small Business",
+    description:
+      "Turn unstructured startup ideas into validated businesses with AI-driven 90-day roadmaps, autonomous standing agents, and strategic co-founder guidance.",
+    type: "website",
+    siteName: "CoFounder.AI",
+    images: [
+      {
+        url: "/images/hero-dashboard.webp",
+        width: 1200,
+        height: 675,
+        alt: "CoFounder.AI Platform Preview",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "CoFounder.AI — The AI Business Partner for Startups & Small Business",
+    description:
+      "Turn unstructured startup ideas into validated businesses with AI-driven 90-day roadmaps and strategic co-founder guidance.",
+    images: ["/images/hero-dashboard.webp"],
+  },
 };
 
 export default function RootLayout({

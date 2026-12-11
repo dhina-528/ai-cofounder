@@ -15,7 +15,6 @@
     <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-007acc?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" /></a>
     <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/Tailwind_CSS_v3-38bdf8?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" /></a>
     <a href="https://ai.google.dev/"><img src="https://img.shields.io/badge/Google_Gemini-8E75B2?style=for-the-badge&logo=google-gemini&logoColor=white" alt="Google Gemini" /></a>
-    <img src="https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge" alt="License MIT" />
   </p>
 
   <br />
@@ -87,20 +86,21 @@ Interact with focused AI co-founders, each programmed with distinct domain heuri
 - Auto-generates structured documents in Markdown, checklist, and schema formats.
 - Pre-loaded with essential startup deliverables: **Mom Test Interview Guides**, **MVP Scope Specifications**, **B2B Cold Outreach Blueprints**, and **Competitive Tear-downs**.
 
-### 📚 5. Central Knowledge Base
-- Persists your startup's core context, buyer personas, market research, and strategic pivots in a centralized repository accessible by every agent.
+### 📚 5. Central Knowledge Base & AI-Clone Rules
+- Persists your startup's core context, buyer personas, pricing tiers, and founder decision/veto rules in browser `localStorage`, and injects them into `/api/chat` prompts.
+- Channel integration fields (Telegram/Discord) keep sensitive bot tokens and webhook URLs in React session memory only (excluded from `localStorage` persistence).
 
 ---
 
 ## 💻 Tech Stack & Architecture
 
-- **Core Framework**: [Next.js 15](https://nextjs.org/) (App Router & Server Actions)
+- **Core Framework**: [Next.js 15](https://nextjs.org/) (App Router & Route Handlers)
 - **UI Library**: [React 19](https://react.dev/)
 - **Programming Language**: [TypeScript](https://www.typescriptlang.org/) (Strict typing throughout)
 - **Styling & Theme**: [Tailwind CSS v3](https://tailwindcss.com/) with a bespoke dark navy glassmorphic design system
 - **Icons**: [Lucide React](https://lucide.dev/)
-- **AI Backend**: Direct REST integration with [Google Gemini 1.5 Flash](https://ai.google.dev/) + heuristic fallback personas
-- **State Management**: Centralized React Context (`StartupContext`) with persistent client state
+- **AI Backend**: Multi-provider REST integration (`Gemini 1.5 Flash`, `OpenAI gpt-4o-mini`, `Anthropic claude-3-5-haiku-20241022`) with configurable provider priority, 15s timeouts, cross-provider fallthrough, and built-in `local_heuristic` fallback personas
+- **State Management**: Client-side React Context (`StartupContext`) persisted to `localStorage` (`ai_cofounder_data_v2`); no server database or authentication layer is configured in this prototype
 
 ---
 
@@ -126,33 +126,35 @@ AI_CoFounder/
 │   │   ├── artifacts/page.tsx       # Generated startup PRDs & deliverables
 │   │   ├── knowledge/page.tsx       # Founder knowledge base & market insights
 │   │   └── api/
-│   │       ├── chat/route.ts        # Gemini inference & agent persona router
+│   │       ├── chat/route.ts        # Multi-provider LLM inference & heuristic router
 │   │       └── health/route.ts      # Platform diagnostic telemetry
 │   ├── components/
-│   │   ├── agents/                  # Routine cards, agent detail modals
+│   │   ├── agents/                  # AgentsHub, AgentRoster, VirtualOffice, AgentTerminal, DecisionFeed, SkillLibrary, ScaffoldAgentModal
+│   │   ├── artifacts/               # ArtifactsHub (markdown viewer & export)
 │   │   ├── chat/                    # ChatWindow, ChatMessage, quick prompt pills
-│   │   ├── dashboard/               # ProgressCard, MilestoneList, TaskList
+│   │   ├── dashboard/               # ProgressCard, MilestoneList, TaskList, AgentStatusWidget
+│   │   ├── knowledge/               # KnowledgeCenter (AI-Clone, Org KB, Integrations)
 │   │   ├── landing/                 # HeroSection, FeatureSection, HowItWorks
 │   │   ├── layout/                  # Navbar, Footer, DashboardSidebar
 │   │   ├── planner/                 # RoadmapView, milestone progress bars
 │   │   └── ui/                      # GlassCard, Button, LoadingSpinner
 │   ├── context/
-│   │   └── StartupContext.tsx       # Master state provider (tasks, agents, logs)
+│   │   └── StartupContext.tsx       # Master client state provider (tasks, agents, logs, localStorage sync)
 │   ├── lib/
+│   │   ├── skills/index.ts          # Declarative skill catalog definitions
 │   │   ├── agent-data.ts            # Agent configurations & default routines
-│   │   ├── mock-artifacts.ts        # Default high-yield founder deliverables
-│   │   ├── mock-data.ts             # Default starter sprint data
-│   │   ├── mock-knowledge.ts        # Default startup intelligence notes
-│   │   ├── planner.ts               # Dynamic roadmap generator heuristics
-│   │   └── utils.ts                 # Formatting, classes, and date helpers
+│   │   ├── mock-artifacts.ts        # Default starter deliverables
+│   │   ├── mock-data.ts             # Default starter sprint & chat data
+│   │   ├── mock-knowledge.ts        # Default AI-Clone & org knowledge presets
+│   │   ├── planner.ts               # Dynamic 90-day roadmap generator
+│   │   └── utils.ts                 # Class merging & badge color helpers
 │   └── types/                       # Strictly-typed interfaces
 │       ├── agent.ts                 # Agent, routine, execution log types
 │       ├── artifact.ts              # Artifact categories & formats
-│       ├── knowledge.ts             # Knowledge base entry models
+│       ├── knowledge.ts             # Knowledge base & integration models
 │       ├── milestone.ts             # 90-day phases & milestone schema
-│       ├── startup.ts               # Startup project schema
+│       ├── startup.ts               # Startup project & onboarding schema
 │       └── task.ts                  # Task status & priority definitions
-├── .env.local                       # Local environment secrets
 ├── package.json                     # Dependency manifests & scripts
 ├── tailwind.config.ts               # Custom cyan/violet color tokens
 └── tsconfig.json                    # Strict TypeScript configuration
@@ -176,14 +178,16 @@ npm install
 
 ### 2. Environment Configuration
 
-Create a `.env.local` file in the root directory:
+Create an optional `.env.local` file in the root directory if you want live LLM responses:
 
 ```env
-# Optional: Connect live Gemini models for production responses
+# Optional: Configure one or more live LLM providers (priority controlled by preferredProvider)
 GEMINI_API_KEY="your-gemini-api-key-here"
+OPENAI_API_KEY="your-openai-api-key-here"
+ANTHROPIC_API_KEY="your-anthropic-api-key-here"
 ```
 
-> ℹ️ *Note: If no API key is specified, the application seamlessly runs in **Smart Prototype Mode**, utilizing embedded startup heuristic algorithms and deterministic domain responses.*
+> ℹ️ *Note: If no API keys are configured (or if `preferredProvider` is set to `local_heuristic`), `/api/chat` runs in **`local_heuristic`** mode using deterministic persona templates.*
 
 ### 3. Launch Development Server
 
@@ -209,29 +213,41 @@ POST /api/chat
 {
   "message": "We spoke with 4 design partners and 3 requested a self-serve API. Should we pivot our roadmap?",
   "agentId": "nexus-product",
+  "agentName": "Nexus",
+  "agentRole": "Technical Architect & Ruthless Scope Cutter",
   "projectName": "CloudLedger",
   "targetMarket": "B2B SaaS CFOs",
-  "stage": "idea"
+  "stage": "validation",
+  "preferredProvider": "gemini",
+  "history": [
+    { "sender": "user", "text": "What should we ship first?" },
+    { "sender": "ai", "text": "Focus on a single atomic reconciliation workflow." }
+  ]
 }
 ```
+Optional grounding fields `systemPrompt`, `aiCloneRules`, and `orgKnowledge` (`companyIdentity`, `targetAudience`/`targetICP`, `valueProposition`, `pricingTiers`, `brandVoice`) are also accepted.
 
 #### Response Payload (`200 OK`):
 ```json
 {
-  "agentId": "nexus-product",
-  "agentName": "Nexus",
-  "reply": "Do not pivot to an API yet. Build a single wedge that solves their immediate accounting reconciliation in under 60 seconds manually first...",
-  "status": "success",
-  "model": "gemini-1.5-flash"
+  "mode": "live_llm",
+  "provider": "gemini",
+  "agent": {
+    "id": "nexus-product",
+    "name": "Nexus",
+    "role": "Technical Architect & Ruthless Scope Cutter"
+  },
+  "message": "Do not pivot to an API yet. Build a single wedge that solves their immediate accounting reconciliation in under 60 seconds manually first..."
 }
 ```
+When no provider key is available (or all configured providers fail), `mode` and `provider` return `"local_heuristic"`.
 
 ### Health & Telemetry
 ```bash
 GET /api/health
 ```
 
-Returns platform uptime, timestamp, and core service health indicators.
+Returns process `uptime` (seconds), `timestamp`, service metadata, and `features.llmBackend` (`"configured"` if any of `OPENAI_API_KEY`, `GEMINI_API_KEY`, or `ANTHROPIC_API_KEY` is present, otherwise `"mock_mode"`).
 
 ---
 
@@ -272,7 +288,7 @@ Contributions are warmly welcomed! To get started:
 
 ## 📄 License
 
-Distributed under the **MIT License**. See `LICENSE` for more information.
+Private repository (`"private": true` in `package.json`). No standalone `LICENSE` file is currently included in this repository.
 
 <div align="center">
   <br />

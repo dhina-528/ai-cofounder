@@ -1,15 +1,23 @@
 import React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { MockChatMessage } from "@/lib/mock-data";
 import { Sparkles, ArrowRight, User } from "lucide-react";
 
+export interface ExtendedChatMessage extends MockChatMessage {
+  agentName?: string;
+  agentRole?: string;
+  agentAvatar?: string;
+  mode?: string;
+  provider?: string;
+}
+
 interface ChatMessageProps {
-  message: MockChatMessage;
+  message: ExtendedChatMessage;
 }
 
 export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
   const isAi = message.sender === "ai";
+  const senderLabel = isAi ? message.agentName || "AI Co-Founder" : "You (Founder)";
 
   return (
     <div className={`flex gap-3.5 ${isAi ? "items-start" : "items-start flex-row-reverse"}`}>
@@ -21,17 +29,35 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
             : "bg-navy-800 border-slate-700 text-slate-300"
         }`}
       >
-        {isAi ? <Sparkles className="w-4 h-4" /> : <User className="w-4 h-4" />}
+        {isAi ? (
+          message.agentAvatar ? (
+            <span className="text-sm">{message.agentAvatar}</span>
+          ) : (
+            <Sparkles className="w-4 h-4" />
+          )
+        ) : (
+          <User className="w-4 h-4" />
+        )}
       </div>
 
       {/* Message Bubble */}
       <div className={`max-w-2xl space-y-2 ${isAi ? "text-left" : "text-right"}`}>
-        <div className="flex items-center gap-2 text-[10px] text-slate-400">
-          <span className="font-semibold text-slate-300">
-            {isAi ? "AI Co-Founder" : "You (Founder)"}
-          </span>
+        <div
+          className={`flex flex-wrap items-center gap-2 text-[10px] text-slate-400 ${
+            isAi ? "" : "justify-end"
+          }`}
+        >
+          <span className="font-semibold text-slate-300">{senderLabel}</span>
+          {isAi && message.agentRole && (
+            <span className="text-slate-500">({message.agentRole})</span>
+          )}
           <span>•</span>
           <span>{message.timestamp}</span>
+          {isAi && (message.provider || message.mode) && (
+            <span className="px-1.5 py-0.5 rounded bg-navy-950 border border-slate-800 text-[9px] font-mono text-brand-cyan uppercase">
+              {message.provider || message.mode}
+            </span>
+          )}
         </div>
 
         <div
