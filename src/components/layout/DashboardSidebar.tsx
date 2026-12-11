@@ -2,14 +2,12 @@
 
 import React from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   CalendarRange,
   MessageSquareCode,
   Sparkles,
-  ArrowUpRight,
   TrendingUp,
   Target,
   SlidersHorizontal,
@@ -25,7 +23,8 @@ export const DashboardSidebar: React.FC = () => {
   const { project, milestones, tasks, resetToDemo, artifacts } = useStartup();
 
   const activeMilestone =
-    milestones.find((m) => m.status === "in_progress") || milestones[0] || {
+    milestones.find((m) => m.status === "in_progress") ||
+    milestones[0] || {
       month: 1,
       progressPercent: project.progressPercent,
     };
@@ -67,7 +66,7 @@ export const DashboardSidebar: React.FC = () => {
       label: "AI Co-Founder Chat",
       href: "/chat",
       icon: MessageSquareCode,
-      badge: "AI Active",
+      badge: "Active",
     },
     {
       label: "Startup Setup",
@@ -78,31 +77,31 @@ export const DashboardSidebar: React.FC = () => {
   ];
 
   return (
-    <aside className="w-64 border-r border-slate-800/80 bg-navy-950/70 backdrop-blur-xl flex flex-col justify-between h-[calc(100vh-4rem)] sticky top-16 shrink-0 hidden lg:flex p-4">
+    <aside className="w-64 border-r border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/90 backdrop-blur-xl flex flex-col justify-between h-[calc(100vh-70px)] sticky top-[70px] shrink-0 hidden lg:flex p-4">
       <div className="space-y-6">
         {/* Startup Card Mini */}
-        <div className="p-3.5 rounded-xl bg-navy-900/80 border border-slate-800/80 shadow-sm">
+        <div className="p-3.5 rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.22)] shadow-sm">
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
-              Active Project
+            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#c9a84c]">
+              Active Venture
             </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-violet/20 text-brand-violet border border-brand-violet/30 uppercase">
+            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-[2px] bg-[#c9a84c]/15 text-[#e8c97a] border border-[rgba(201,168,76,0.3)] uppercase">
               {project.stage}
             </span>
           </div>
-          <h3 className="text-sm font-bold text-white truncate" title={project.name}>
+          <h3 className="font-serif text-lg font-medium text-[#fbf7ef] truncate" title={project.name}>
             {project.name}
           </h3>
-          <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5" title={project.tagline}>
+          <p className="text-[11px] text-[#928a79] line-clamp-1 mt-0.5" title={project.tagline}>
             {project.tagline}
           </p>
 
-          <div className="mt-3 pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5 text-slate-400">
-              <Target className="w-3.5 h-3.5 text-cyan-400" />
+          <div className="mt-3 pt-3 border-t border-[rgba(201,168,76,0.14)] flex items-center justify-between text-xs">
+            <div className="flex items-center gap-1.5 text-[#928a79]">
+              <Target className="w-3.5 h-3.5 text-[#c9a84c]" />
               <span>Readiness</span>
             </div>
-            <span className="font-semibold text-white">
+            <span className="font-mono font-semibold text-[#e8c97a]">
               {project.readinessScore}/100
             </span>
           </div>
@@ -110,8 +109,8 @@ export const DashboardSidebar: React.FC = () => {
 
         {/* Navigation Items */}
         <div className="space-y-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-3">
-            Core Workspace
+          <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#928a79] px-3">
+            Working Rooms
           </span>
           <nav className="mt-2 space-y-1">
             {links.map((link) => {
@@ -121,26 +120,26 @@ export const DashboardSidebar: React.FC = () => {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all ${
+                  className={`flex items-center justify-between px-3 py-2.5 rounded-[2px] text-xs font-medium transition-all ${
                     isActive
-                      ? "bg-gradient-to-r from-brand-violet/20 via-brand-cyan/15 to-transparent text-white border-l-2 border-brand-cyan font-semibold shadow-sm"
-                      : "text-slate-400 hover:text-white hover:bg-navy-900/60"
+                      ? "bg-gradient-to-r from-[#c9a84c]/18 via-[#c9a84c]/6 to-transparent text-[#fbf7ef] border-l-2 border-[#c9a84c] font-semibold"
+                      : "text-[#928a79] hover:text-[#f5f0e8] hover:bg-[#141410]"
                   }`}
                 >
                   <div className="flex items-center gap-3">
                     <Icon
                       className={`w-4 h-4 ${
-                        isActive ? "text-cyan-400" : "text-slate-400 group-hover:text-slate-200"
+                        isActive ? "text-[#e8c97a]" : "text-[#928a79]"
                       }`}
                     />
                     <span>{link.label}</span>
                   </div>
                   {link.badge && (
                     <span
-                      className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] ${
                         isActive
-                          ? "bg-brand-cyan/20 text-brand-cyan"
-                          : "bg-slate-800 text-slate-400"
+                          ? "bg-[#c9a84c]/20 text-[#e8c97a]"
+                          : "bg-[#1a1a15] text-[#928a79]"
                       }`}
                     >
                       {link.badge}
@@ -153,23 +152,25 @@ export const DashboardSidebar: React.FC = () => {
         </div>
 
         {/* Milestone Snapshot Widget */}
-        <div className="p-3.5 rounded-xl bg-gradient-to-b from-navy-900/90 to-navy-950 border border-slate-800/80">
-          <div className="flex items-center gap-1.5 text-xs text-brand-violet font-semibold mb-2">
+        <div className="p-3.5 rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.16)]">
+          <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.12em] text-[#c9a84c] mb-2">
             <TrendingUp className="w-3.5 h-3.5" />
             <span>Sprint Velocity</span>
           </div>
           <div className="space-y-1.5">
-            <div className="flex justify-between text-xs text-slate-300">
+            <div className="flex justify-between text-xs text-[#d4cfc4]">
               <span>Month {activeMilestone.month} Milestone</span>
-              <span className="font-semibold text-brand-cyan">{activeMilestone.progressPercent}%</span>
+              <span className="font-mono font-semibold text-[#e8c97a]">
+                {activeMilestone.progressPercent}%
+              </span>
             </div>
-            <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+            <div className="w-full bg-[#1a1a15] rounded-[1px] h-1.5 overflow-hidden">
               <div
-                className="bg-gradient-to-r from-brand-violet to-brand-cyan h-1.5 rounded-full transition-all duration-500"
+                className="bg-gradient-to-r from-[#7a6330] via-[#c9a84c] to-[#e8c97a] h-1.5 transition-all duration-500"
                 style={{ width: `${activeMilestone.progressPercent}%` }}
               />
             </div>
-            <p className="text-[10px] text-slate-400 mt-1">
+            <p className="text-[10px] font-mono text-[#928a79] mt-1">
               {completedTasks} of {tasks.length} tasks completed
             </p>
           </div>
@@ -182,26 +183,24 @@ export const DashboardSidebar: React.FC = () => {
               resetToDemo();
             }
           }}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs text-slate-400 hover:text-slate-200 bg-navy-900/40 hover:bg-navy-900 border border-slate-800/60 transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-[2px] text-[11px] font-mono uppercase tracking-[0.08em] text-[#928a79] hover:text-[#f5f0e8] bg-[#141410] hover:bg-[#1a1a15] border border-[rgba(201,168,76,0.16)] transition-colors"
         >
-          <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-          <span>Reset to Demo Data</span>
+          <RotateCcw className="w-3.5 h-3.5 text-[#c9a84c]" />
+          <span>Reset Demo Data</span>
         </button>
       </div>
 
       {/* Founder Mini Badge */}
-      <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between">
+      <div className="pt-4 border-t border-[rgba(201,168,76,0.16)] flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-brand-violet to-brand-cyan p-[1px]">
-            <div className="w-full h-full bg-navy-900 rounded-full flex items-center justify-center text-xs font-bold text-white">
-              {project.founder.name.slice(0, 2).toUpperCase()}
-            </div>
+          <div className="w-8 h-8 rounded-full border border-[#c9a84c]/60 bg-[#141410] flex items-center justify-center text-xs font-serif font-semibold text-[#e8c97a]">
+            {project.founder.name.slice(0, 2).toUpperCase()}
           </div>
           <div className="flex flex-col">
-            <span className="text-xs font-semibold text-slate-200 truncate max-w-[120px]">
+            <span className="text-xs font-semibold text-[#f5f0e8] truncate max-w-[120px]">
               {project.founder.name}
             </span>
-            <span className="text-[10px] text-slate-400 truncate max-w-[120px]">
+            <span className="text-[10px] text-[#928a79] truncate max-w-[120px]">
               {project.founder.role}
             </span>
           </div>
@@ -209,7 +208,7 @@ export const DashboardSidebar: React.FC = () => {
         <Link
           href="/chat"
           title="Ask AI Co-Founder"
-          className="p-1.5 rounded-lg bg-navy-900 hover:bg-slate-800 text-brand-cyan border border-slate-700/60 transition-colors"
+          className="p-1.5 rounded-[2px] bg-[#141410] hover:bg-[#1a1a15] text-[#e8c97a] border border-[rgba(201,168,76,0.28)] transition-colors"
         >
           <Sparkles className="w-3.5 h-3.5" />
         </Link>

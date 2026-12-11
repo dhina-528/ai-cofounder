@@ -9,45 +9,80 @@ const config: Config = {
   darkMode: "class",
   theme: {
     extend: {
+      fontFamily: {
+        serif: ["var(--font-serif)", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "monospace"],
+      },
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        obsidian: {
+          950: "#090907",
+          900: "#0d0d0b",
+          850: "#141410",
+          800: "#1a1a15",
+          700: "#24231b",
+          600: "#353226",
+        },
+        gold: {
+          DEFAULT: "#c9a84c",
+          bright: "#e8c97a",
+          dim: "#7a6330",
+          muted: "rgba(201, 168, 76, 0.16)",
+          strong: "rgba(201, 168, 76, 0.32)",
+        },
+        ivory: {
+          headline: "#fbf7ef",
+          primary: "#f5f0e8",
+          secondary: "#d4cfc4",
+          muted: "#928a79",
+        },
+        // Harmonized legacy aliases so workspace pages inherit the obsidian-gold system seamlessly
         navy: {
-          950: "#060913",
-          900: "#0a0f1d",
-          850: "#0e1526",
-          800: "#131c31",
-          700: "#1e2942",
-          600: "#2d3b59",
+          950: "#0d0d0b",
+          900: "#141410",
+          850: "#181712",
+          800: "#1f1d16",
+          700: "#2c291f",
+          600: "#3e392b",
         },
         brand: {
-          cyan: "#06b6d4",
-          cyanGlow: "#22d3ee",
-          violet: "#8b5cf6",
-          violetGlow: "#a855f7",
-          blue: "#3b82f6",
+          cyan: "#c9a84c",
+          cyanGlow: "#e8c97a",
+          violet: "#b38f38",
+          violetGlow: "#e8c97a",
+          blue: "#c9a84c",
         },
       },
       backgroundImage: {
         "gradient-radial": "radial-gradient(var(--tw-gradient-stops))",
-        "gradient-conic": "conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))",
-        "hero-glow": "radial-gradient(ellipse 80% 50% at 50% -20%, rgba(139, 92, 246, 0.25), rgba(6, 182, 212, 0.15), transparent 70%)",
-        "card-reflection": "linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 40%, rgba(255, 255, 255, 0) 100%)",
+        "hero-glow":
+          "radial-gradient(ellipse 75% 55% at 50% -15%, rgba(201, 168, 76, 0.14), rgba(232, 201, 122, 0.05), transparent 72%)",
+        "atelier-pinstripes":
+          "linear-gradient(180deg, rgba(13,13,11,0.84), rgba(13,13,11,0.98)), repeating-linear-gradient(90deg, rgba(201,168,76,0.032) 0 1px, transparent 1px 96px)",
       },
       boxShadow: {
-        glass: "0 8px 32px 0 rgba(0, 0, 0, 0.37)",
-        "glass-sm": "0 4px 16px 0 rgba(0, 0, 0, 0.25)",
-        "glass-glow": "0 0 25px -5px rgba(139, 92, 246, 0.2), 0 0 15px -3px rgba(6, 182, 212, 0.2)",
-        "reflection": "0 20px 40px -15px rgba(6, 182, 212, 0.15)",
+        glass: "0 28px 80px rgba(0, 0, 0, 0.45)",
+        "glass-sm": "0 14px 36px rgba(0, 0, 0, 0.34)",
+        "glass-glow":
+          "0 0 0 1px rgba(201, 168, 76, 0.32), 0 28px 80px rgba(0, 0, 0, 0.48)",
+        "gold-halo":
+          "0 0 0 1px #e8c97a, 0 0 0 8px rgba(232, 201, 122, 0.08), 0 0 34px rgba(232, 201, 122, 0.38)",
       },
       animation: {
         "pulse-subtle": "pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite",
-        "float": "float 6s ease-in-out infinite",
+        "marquee-slow": "marquee-scroll 48s linear infinite",
+        "fw-drift": "fw-drift 80s linear infinite",
       },
       keyframes: {
-        float: {
-          "0%, 100%": { transform: "translateY(0px)" },
-          "50%": { transform: "translateY(-10px)" },
+        "marquee-scroll": {
+          "0%": { transform: "translateX(0)" },
+          "100%": { transform: "translateX(-50%)" },
+        },
+        "fw-drift": {
+          "0%": { transform: "translateX(0)" },
+          "100%": { transform: "translateX(-50%)" },
         },
       },
     },
