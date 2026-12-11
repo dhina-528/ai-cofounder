@@ -20,26 +20,26 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
     ref
   ) => {
     const baseStyles =
-      "relative rounded-2xl bg-navy-900/60 backdrop-blur-xl border border-slate-700/40 text-slate-100 transition-all duration-300";
+      "relative rounded-[2px] bg-[#141410]/95 backdrop-blur-xl border border-[rgba(201,168,76,0.16)] text-[#f5f0e8] transition-all duration-300";
 
     const variantStyles = {
-      default: "shadow-glass-sm",
+      default: "shadow-[0_18px_50px_rgba(0,0,0,0.34)]",
       hoverable:
-        "shadow-glass-sm hover:shadow-glass hover:border-slate-600/70 hover:-translate-y-0.5",
+        "shadow-[0_18px_50px_rgba(0,0,0,0.34)] hover:border-[rgba(201,168,76,0.42)] hover:bg-[#1a1a15] hover:-translate-y-0.5",
       elevated:
-        "shadow-glass bg-navy-850/80 border-slate-700/60",
+        "bg-[#141410] border-[rgba(201,168,76,0.32)] shadow-[0_28px_80px_rgba(0,0,0,0.48)]",
       "accent-border":
-        "border-transparent bg-gradient-to-b from-brand-violet/20 via-brand-cyan/10 to-transparent p-[1px] rounded-2xl shadow-glass",
+        "bg-gradient-to-b from-[#1a1a15] to-[#141410] border-[rgba(201,168,76,0.38)] shadow-[0_28px_80px_rgba(0,0,0,0.45)]",
     };
 
     const glowStyles = {
       none: "",
-      subtle: "shadow-glass-glow",
-      violet: "shadow-[0_0_30px_-10px_rgba(139,92,246,0.3)]",
-      cyan: "shadow-[0_0_30px_-10px_rgba(6,182,212,0.3)]",
+      subtle: "shadow-[0_0_0_1px_rgba(201,168,76,0.22),0_24px_64px_rgba(0,0,0,0.42)]",
+      violet: "shadow-[0_0_32px_-8px_rgba(201,168,76,0.25)]",
+      cyan: "shadow-[0_0_32px_-8px_rgba(232,201,122,0.25)]",
     };
 
-    const content = (
+    return (
       <div
         ref={ref}
         className={cn(
@@ -51,19 +51,17 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
         )}
         {...props}
       >
-        {/* Subtle top light sheen / mirror reflection line */}
-        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-400/30 to-transparent pointer-events-none" />
+        {/* Brushed-brass top specular hairline */}
+        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#e8c97a]/40 to-transparent pointer-events-none" />
 
-        {/* Diagonal glass glare reflection */}
+        {/* Subtle warm ambient corner sheen */}
         {hasReflection && (
-          <div className="absolute -top-24 -right-24 w-60 h-60 bg-gradient-to-br from-cyan-400/10 via-violet-400/5 to-transparent rounded-full blur-2xl pointer-events-none transform -rotate-12" />
+          <div className="absolute -top-24 -right-24 w-60 h-60 bg-gradient-to-br from-[#e8c97a]/10 via-[#c9a84c]/5 to-transparent rounded-full blur-2xl pointer-events-none" />
         )}
 
         {children}
       </div>
     );
-
-    return content;
   }
 );
 

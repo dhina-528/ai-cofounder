@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
@@ -9,222 +9,313 @@ import {
   Clock,
   Play,
   RotateCw,
-  Sparkles,
-  Zap,
-  Coffee,
-  CheckCircle2,
   MessageSquare,
-  ShieldCheck,
-  Flame,
+  AlertCircle,
+  Inbox,
 } from "lucide-react";
 import Link from "next/link";
 
-interface DeskThought {
-  thought: string;
-  status: "active" | "idle" | "researching";
-  countdown: string;
-}
-
 export const VirtualOffice: React.FC = () => {
-  const { agents, runStandingRoutine, project } = useStartup();
+  const {
+    agents,
+    executionLogs,
+    tasks,
+    runStandingRoutine,
+    isAuthenticated,
+    activeWorkspaceId,
+    isHydrated,
+    switchWorkspace,
+  } = useStartup();
+
   const [selectedAgentId, setSelectedAgentId] = useState<string>("vanguard-strategy");
   const [runningRoutineId, setRunningRoutineId] = useState<string | null>(null);
+  const [officeError, setOfficeError] = useState<string | null>(null);
+  const [lastServerMessage, setLastServerMessage] = useState<string | null>(null);
 
-  const deskData: Record<string, DeskThought> = {
-    "vanguard-strategy": {
-      thought: `Balancing sprint tasks for Month 1. Aiming for 100% completion of validation milestones.`,
-      status: "active",
-      countdown: "08:30 AM",
-    },
-    "scout-validation": {
-      thought: `Parsing interviews with ${project.targetMarket}. Testing whether they actively budget for this.`,
-      status: "researching",
-      countdown: "Tomorrow",
-    },
-    "pulse-growth": {
-      thought: `A/B testing LinkedIn zero-pitch hooks against cold email response benchmarks.`,
-      status: "active",
-      countdown: "Thursday",
-    },
-    "nexus-product": {
-      thought: `Stripping non-core settings from MVP backlog. Compressing time-to-first-value to <60s.`,
-      status: "idle",
-      countdown: "Friday",
-    },
-  };
+  const enabledCount = agents.filter((a) => a.enabled).length;
+  const activeAgent = agents.find((a) => a.id === selectedAgentId) || agents[0];
+
+  // Real persisted execution logs for the selected agent
+  const latestAgentLog = useMemo(() => {
+    if (!activeAgent) return null;
+    return (
+      executionLogs.find(
+        (log) => log.agentId === activeAgent.id || log.agentName === activeAgent.displayName
+      ) ?? null
+    );
+  }, [executionLogs, activeAgent]);
+
+  // Real persisted tasks assigned to this agent
+  const assignedTasks = useMemo(() => {
+    if (!activeAgent) return [];
+    return tasks.filter(
+      (t) =>
+        t.status !== "completed" &&
+        (t.assignedTo === activeAgent.displayName || t.assignedTo === activeAgent.id)
+    );
+  }, [tasks, activeAgent]);
 
   const handleRunRoutine = async (routineId: string) => {
     try {
+      setOfficeError(null);
+      setLastServerMessage(null);
       setRunningRoutineId(routineId);
+
+      if (isAuthenticated && activeWorkspaceId && activeAgent) {
+        const res = await fetch(
+          `/api/workspaces/${encodeURIComponent(activeWorkspaceId)}/agents/execute`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              agentId: activeAgent.id,
+              routineId,
+            }),
+          }
+        );
+
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+          artifact?: { title?: string };
+          tasks?: unknown[];
+        } | null;
+
+        if (!res.ok) {
+          throw new Error(
+            data?.error || `Agent execution failed with status ${res.status}.`
+          );
+        }
+
+        await switchWorkspace(activeWorkspaceId);
+        setLastServerMessage(
+          `Persisted "${data?.artifact?.title || "Deliverable"}" and ${data?.tasks?.length ?? 0} task(s).`
+        );
+        return;
+      }
+
       await runStandingRoutine(routineId);
     } catch (e) {
-      console.error(e);
+      setOfficeError(e instanceof Error ? e.message : "Failed to run routine.");
     } finally {
       setRunningRoutineId(null);
     }
   };
 
-  const activeAgent = agents.find((a) => a.id === selectedAgentId) || agents[0];
-  const activeThought = deskData[selectedAgentId] || {
-    thought: "Analyzing sprint opportunities...",
-    status: "active",
-    countdown: "Scheduled",
-  };
+  if (!isHydrated) {
+    return (
+      <GlassCard className="p-6 space-y-4">
+        <div className="h-5 w-64 bg-[#1a1a15] animate-pulse rounded-[2px]" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-36 bg-[#1a1a15] animate-pulse rounded-[2px]" />
+          ))}
+        </div>
+      </GlassCard>
+    );
+  }
 
   return (
-    <GlassCard className="p-6 bg-navy-900/80 border-slate-800 space-y-6">
+    <GlassCard className="p-6 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[rgba(201,168,76,0.16)] pb-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-brand-violet/20 text-brand-violet">
+          <div className="flex items-center gap-2.5">
+            <span className="p-1.5 rounded-[2px] bg-[#c9a84c]/15 text-[#c9a84c] border border-[rgba(201,168,76,0.28)]">
               <Building2 className="w-4 h-4" />
             </span>
-            <h3 className="text-base font-bold text-white">
-              Virtual Co-Founder Office & Presence Room
+            <h3 className="font-serif text-xl font-medium text-[#fbf7ef]">
+              Virtual Co-Founder Office
             </h3>
-            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              4 Co-Founders Online
+            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-[2px] bg-[#c9a84c]/15 text-[#e8c97a] border border-[rgba(201,168,76,0.3)]">
+              {enabledCount} Active
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Interactive virtual workspace where your autonomous partners coordinate daily execution for{" "}
-            <strong className="text-brand-cyan">{project.name}</strong>.
+          <p className="text-xs text-[#928a79] mt-1">
+            Live agent workspace backed by persisted execution logs and sprint assignments.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Clock className="w-3.5 h-3.5 text-brand-cyan" />
-          <span>Local Time: 10:30 AM (Sprint Hours)</span>
+        <Link href="/chat">
+          <Button variant="outline" size="sm" leftIcon={<MessageSquare className="w-3.5 h-3.5" />}>
+            Open Advisory Room
+          </Button>
+        </Link>
+      </div>
+
+      {/* Agent Desks Grid */}
+      {agents.length === 0 ? (
+        <div className="p-8 text-center border border-dashed border-[rgba(201,168,76,0.24)] rounded-[2px] text-xs text-[#928a79]">
+          No agents configured in this workspace yet.
         </div>
-      </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {agents.map((agent) => {
+            const isSelected = selectedAgentId === agent.id;
+            const agentLog = executionLogs.find(
+              (log) => log.agentId === agent.id || log.agentName === agent.displayName
+            );
+            const isRunning = agent.routines.some((r) => r.id === runningRoutineId);
 
-      {/* Isometric Office Floor Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {agents.map((agent) => {
-          const isSelected = agent.id === selectedAgentId;
-          const info = deskData[agent.id] || {
-            thought: "Coordinating sprint deliverables...",
-            status: "active",
-            countdown: "Scheduled",
-          };
-
-          return (
-            <div
-              key={agent.id}
-              onClick={() => setSelectedAgentId(agent.id)}
-              className={`p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between select-none ${
-                isSelected
-                  ? "bg-navy-950/90 border-brand-cyan/60 shadow-glass-glow ring-1 ring-brand-cyan/40"
-                  : "bg-navy-950/60 border-slate-800 hover:border-slate-700"
-              }`}
-            >
-              {/* Desk Lighting Glow */}
-              <div
-                className="absolute -top-10 -right-10 w-24 h-24 rounded-full blur-2xl pointer-events-none opacity-30"
-                style={{ backgroundColor: agent.color }}
-              />
-
-              <div className="space-y-3">
-                {/* Desk Label & Status */}
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono uppercase font-bold text-slate-400 px-2 py-0.5 rounded bg-slate-800/80 border border-slate-700/60">
-                    Station #{agent.department.slice(0, 3).toUpperCase()}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="text-[10px] text-emerald-400 font-semibold capitalize">
-                      {info.status}
+            return (
+              <button
+                key={agent.id}
+                type="button"
+                onClick={() => setSelectedAgentId(agent.id)}
+                className={`text-left p-4 rounded-[2px] border transition-all flex flex-col justify-between gap-3 ${
+                  isSelected
+                    ? "bg-[#1a1a15] border-[#c9a84c] shadow-[0_0_24px_rgba(201,168,76,0.12)]"
+                    : "bg-[#0d0d0b]/80 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.35)]"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.35)] bg-[#141410] flex items-center justify-center text-base">
+                      {agent.avatar}
                     </span>
+                    <div>
+                      <p className="text-xs font-semibold text-[#fbf7ef]">
+                        {agent.displayName}
+                      </p>
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-[#c9a84c]">
+                        {agent.department}
+                      </p>
+                    </div>
                   </div>
-                </div>
-
-                {/* Worker Avatar & Name */}
-                <div className="flex items-center gap-3 pt-1">
-                  <div
-                    className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner border border-white/10"
-                    style={{ backgroundColor: `${agent.color}20` }}
+                  <span
+                    className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-[2px] border ${
+                      isRunning
+                        ? "border-[#e8c97a] text-[#e8c97a] bg-[#c9a84c]/20"
+                        : agent.enabled
+                        ? "border-emerald-500/40 text-emerald-300 bg-emerald-950/30"
+                        : "border-slate-700 text-slate-400"
+                    }`}
                   >
-                    {agent.avatar}
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-white line-clamp-1">
-                      {agent.displayName}
-                    </h4>
-                    <span className="text-[10px] text-slate-400 block line-clamp-1">
-                      {agent.role}
-                    </span>
-                  </div>
+                    {isRunning ? "running" : agent.enabled ? "ready" : "paused"}
+                  </span>
                 </div>
 
-                {/* Live Thought Bubble */}
-                <div className="p-2.5 rounded-xl bg-navy-900/80 border border-slate-800 text-[11px] text-slate-300 relative">
-                  <div className="text-[9px] uppercase font-bold text-brand-cyan mb-0.5 flex items-center gap-1">
-                    <Sparkles className="w-2.5 h-2.5" />
-                    <span>Active Focus</span>
-                  </div>
-                  <p className="line-clamp-2 leading-snug">{info.thought}</p>
+                {agentLog ? (
+                  <p className="text-[11px] text-[#d4cfc4] line-clamp-2 leading-relaxed">
+                    {agentLog.headline}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-[#928a79] italic leading-relaxed">
+                    No persisted executions yet.
+                  </p>
+                )}
+
+                <div className="pt-2 border-t border-[rgba(201,168,76,0.12)] flex items-center justify-between text-[10px] font-mono text-[#928a79]">
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-[#c9a84c]" />
+                    {agent.schedule}
+                  </span>
+                  <span>{agent.routines.length} routines</span>
                 </div>
-              </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-              {/* Routine Countdown Footer */}
-              <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
-                <span>Next Job:</span>
-                <span className="font-semibold text-slate-200">{info.countdown}</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Selected Agent Workstation Control Panel */}
+      {/* Selected Agent Detail & Routine Runner */}
       {activeAgent && (
-        <div className="p-4 rounded-xl bg-navy-950/90 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl p-2 rounded-xl bg-navy-900 border border-slate-800">
-              {activeAgent.avatar}
-            </span>
+        <div className="p-5 bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] rounded-[2px] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-sm font-bold text-white">
-                  {activeAgent.displayName}&rsquo;s Desk Console
-                </h4>
-                <span className="text-[10px] font-mono text-slate-400">
-                  ({activeAgent.model})
-                </span>
-              </div>
-              <p className="text-xs text-slate-300 mt-0.5">
-                {activeThought.thought}
+              <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#c9a84c]">
+                {activeAgent.role}
               </p>
+              <h4 className="font-serif text-xl text-[#fbf7ef]">
+                {activeAgent.displayName} — Persisted Activity
+              </h4>
             </div>
+            <span className="text-[11px] font-mono text-[#928a79]">
+              {assignedTasks.length} open task(s) assigned
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {activeAgent.routines[0] && (
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={runningRoutineId === activeAgent.routines[0].id}
-                onClick={() => handleRunRoutine(activeAgent.routines[0].id)}
-                leftIcon={
-                  runningRoutineId === activeAgent.routines[0].id ? (
-                    <RotateCw className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5" />
-                  )
-                }
-              >
-                {runningRoutineId === activeAgent.routines[0].id
-                  ? "Running Routine..."
-                  : `Run ${activeAgent.routines[0].name.split(" ")[0]} Routine`}
-              </Button>
-            )}
+          {latestAgentLog ? (
+            <div className="p-3.5 bg-[#141410] border border-[rgba(201,168,76,0.16)] rounded-[2px] space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-mono text-[#e8c97a]">
+                <span>Latest Run: {latestAgentLog.headline}</span>
+                <span className="text-[#928a79]">
+                  {new Date(latestAgentLog.executedAt).toLocaleString()}
+                </span>
+              </div>
+              <p className="text-xs text-[#d4cfc4]">{latestAgentLog.summary}</p>
+            </div>
+          ) : (
+            <div className="p-4 bg-[#141410] border border-dashed border-[rgba(201,168,76,0.2)] rounded-[2px] flex items-center gap-2.5 text-xs text-[#928a79]">
+              <Inbox className="w-4 h-4 text-[#c9a84c]" />
+              <span>
+                No execution logs recorded for {activeAgent.displayName} yet. Trigger a standing
+                routine below to generate persisted deliverables and tasks.
+              </span>
+            </div>
+          )}
 
-            <Link href="/chat">
-              <Button size="sm" variant="secondary" leftIcon={<MessageSquare className="w-3.5 h-3.5" />}>
-                Talk at Desk
-              </Button>
-            </Link>
+          {officeError && (
+            <div
+              role="alert"
+              className="p-3 bg-rose-950/30 border border-rose-500/40 rounded-[2px] flex items-center justify-between gap-3 text-xs text-rose-200"
+            >
+              <span className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                {officeError}
+              </span>
+              {activeAgent.routines[0] && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleRunRoutine(activeAgent.routines[0].id)}
+                >
+                  Retry
+                </Button>
+              )}
+            </div>
+          )}
+
+          {lastServerMessage && (
+            <div className="p-3 bg-emerald-950/30 border border-emerald-500/35 rounded-[2px] text-xs text-emerald-200">
+              {lastServerMessage}
+            </div>
+          )}
+
+          {/* Routines */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {activeAgent.routines.map((routine) => {
+              const isRunning = runningRoutineId === routine.id;
+              return (
+                <div
+                  key={routine.id}
+                  className="p-3.5 bg-[#141410] border border-[rgba(201,168,76,0.16)] rounded-[2px] flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#fbf7ef] truncate">
+                      {routine.name}
+                    </p>
+                    <p className="text-[11px] text-[#928a79] line-clamp-1 mt-0.5">
+                      {routine.description}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={Boolean(runningRoutineId)}
+                    onClick={() => void handleRunRoutine(routine.id)}
+                    leftIcon={
+                      isRunning ? (
+                        <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5" />
+                      )
+                    }
+                  >
+                    {isRunning ? "Running" : "Run"}
+                  </Button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

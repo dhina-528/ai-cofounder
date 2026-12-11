@@ -1,0 +1,210 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { Search, ArrowRight, CheckCircle2 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+
+const TOOLS = [
+  "Linear",
+  "Jira",
+  "Figma",
+  "Sentry",
+  "PostHog",
+  "Mixpanel",
+  "Supabase",
+  "Stripe",
+  "HubSpot",
+  "Slack",
+  "Notion",
+  "Salesforce",
+  "Gmail",
+  "LinkedIn",
+  "X",
+];
+
+const BUSINESS_CATALOG = [
+  { name: "AI Discoverability & Visibility SaaS", category: "Tech" },
+  { name: "B2B Vertical SaaS", category: "Tech" },
+  { name: "Niche Two-Sided Marketplace", category: "Marketplaces" },
+  { name: "Online Cohort & Course Studio", category: "Education & EdTech" },
+  { name: "Social Impact & Arts Nonprofit", category: "Nonprofit" },
+  { name: "DTC Skincare & Beauty Brand", category: "E-Commerce" },
+  { name: "AI Transformation Consulting", category: "Service Business" },
+  { name: "Boutique Hospitality & Food Concept", category: "Food & Hospitality" },
+  { name: "FinTech Treasury & Billing Platform", category: "Finance & FinTech" },
+];
+
+const CHIPS = ["AI startup", "marketplace", "online course", "nonprofit"];
+
+export const IntegrationsMarquee: React.FC = () => {
+  return (
+    <section className="py-12 border-b border-[rgba(201,168,76,0.14)] bg-[#0d0d0b]/60 overflow-hidden">
+      <p className="text-[11px] font-mono font-medium uppercase tracking-[0.2em] text-[#928a79] text-center mb-7 px-5">
+        Works with 60+ tools you already use
+      </p>
+      <div className="mask-edges marquee-pause overflow-hidden">
+        <div className="flex w-max animate-marquee-slow">
+          {[...TOOLS, ...TOOLS].map((tool, i) => (
+            <div
+              key={`${tool}-${i}`}
+              className="mx-6 sm:mx-10 flex items-center gap-2.5 text-sm sm:text-base font-sans font-medium text-[#d4cfc4]/75 hover:text-[#e8c97a] transition-colors whitespace-nowrap"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-[#c9a84c]/50" />
+              <span>{tool}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+export const BusinessMatcher: React.FC = () => {
+  const [query, setQuery] = useState("AI startup");
+  const [stage, setStage] = useState<"starting" | "operating">("starting");
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return BUSINESS_CATALOG.slice(0, 3);
+    const filtered = BUSINESS_CATALOG.filter(
+      (b) =>
+        b.name.toLowerCase().includes(q) || b.category.toLowerCase().includes(q)
+    );
+    return filtered.length > 0 ? filtered : BUSINESS_CATALOG.slice(0, 3);
+  }, [query]);
+
+  const primaryMatch = matches[0];
+
+  return (
+    <section className="py-20 sm:py-24 px-5 sm:px-8 lg:px-12 border-b border-[rgba(201,168,76,0.16)]">
+      <div className="max-w-[1240px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(280px,0.78fr)_minmax(0,1.22fr)] gap-10 lg:gap-16 items-start">
+        {/* Left Copy */}
+        <div>
+          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#c9a84c] mb-4">
+            Every kind of business
+          </p>
+          <h2 className="font-serif font-medium text-[#fbf7ef] text-[clamp(38px,4.5vw,68px)] leading-[0.98]">
+            Built for <em className="text-[#c9a84c] italic font-normal">yours.</em>
+          </h2>
+          <p className="mt-5 text-[15px] sm:text-base text-[#928a79] font-light leading-[1.7] max-w-[420px]">
+            From food trucks to fintech, your cofounder is tuned to the language, metrics, and
+            first moves of 230+ business types across 12 industries.
+          </p>
+        </div>
+
+        {/* Right Interactive Matcher */}
+        <div className="atelier-surface-strong rounded-[2px] p-6 sm:p-8 space-y-6">
+          <div>
+            <label
+              htmlFor="business-type-input"
+              className="block text-[11px] font-mono uppercase tracking-[0.14em] text-[#c9a84c] mb-2.5"
+            >
+              What kind of business do you run?
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#928a79] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                id="business-type-input"
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Type your industry or business model..."
+                className="w-full bg-[#0d0d0b] border border-[rgba(201,168,76,0.28)] focus:border-[#e8c97a] focus:outline-none rounded-[2px] pl-10 pr-4 py-3 text-sm text-[#fbf7ef] placeholder:text-[#928a79]/60"
+              />
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-[#928a79] font-mono text-[11px]">Try:</span>
+              {CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setQuery(chip)}
+                  className={`px-2.5 py-1 rounded-[2px] border text-[11px] font-mono transition-colors ${
+                    query.toLowerCase() === chip.toLowerCase()
+                      ? "border-[#c9a84c] bg-[#c9a84c]/15 text-[#e8c97a]"
+                      : "border-[rgba(201,168,76,0.16)] bg-[#0d0d0b] text-[#928a79] hover:text-[#f5f0e8]"
+                  }`}
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Match Card */}
+          <div className="p-5 bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] rounded-[2px] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-[#e8c97a]">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#c9a84c]" />
+                Yes. Built for this.
+              </span>
+              <span className="text-[10px] font-mono uppercase tracking-[0.12em] px-2 py-0.5 border border-[rgba(201,168,76,0.28)] text-[#c9a84c]">
+                {primaryMatch.category}
+              </span>
+            </div>
+
+            <h3 className="font-serif text-2xl sm:text-3xl font-medium text-[#fbf7ef]">
+              {primaryMatch.name}
+            </h3>
+
+            <div className="pt-2 border-t border-[rgba(201,168,76,0.12)] space-y-2.5">
+              <p className="text-xs text-[#928a79]">
+                Is this a new business, or has it been operating a while?
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setStage("starting")}
+                  className={`p-3 text-left rounded-[2px] border transition-colors ${
+                    stage === "starting"
+                      ? "border-[#c9a84c] bg-[#141410]"
+                      : "border-[rgba(201,168,76,0.14)] bg-[#0d0d0b] hover:border-[rgba(201,168,76,0.3)]"
+                  }`}
+                >
+                  <p className="text-xs font-semibold text-[#fbf7ef]">Just starting out</p>
+                  <p className="text-[11px] text-[#928a79] mt-0.5">
+                    Idea, pre-launch, or newly opened
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStage("operating")}
+                  className={`p-3 text-left rounded-[2px] border transition-colors ${
+                    stage === "operating"
+                      ? "border-[#c9a84c] bg-[#141410]"
+                      : "border-[rgba(201,168,76,0.14)] bg-[#0d0d0b] hover:border-[rgba(201,168,76,0.3)]"
+                  }`}
+                >
+                  <p className="text-xs font-semibold text-[#fbf7ef]">Operating a while</p>
+                  <p className="text-[11px] text-[#928a79] mt-0.5">
+                    Customers and revenue coming in
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-between">
+              <span className="text-[11px] text-[#928a79]">
+                Playbook tuned for{" "}
+                <strong className="text-[#d4cfc4]">
+                  {stage === "starting" ? "Zero-to-One Validation" : "Scale & Retention"}
+                </strong>
+              </span>
+              <Link href="/onboarding">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
+                >
+                  Calibrate Plan
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};

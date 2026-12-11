@@ -3,100 +3,109 @@
 @tailwind utilities;
 
 :root {
-  --background: #060913;
-  --foreground: #f1f5f9;
+  --background: #0d0d0b;
+  --foreground: #f5f0e8;
+  --bg: #0d0d0b;
+  --bg2: #141410;
+  --bg3: #1a1a15;
+  --headline: #fbf7ef;
+  --ink: #f5f0e8;
+  --ink2: #d4cfc4;
+  --ink3: #928a79;
+  --gold: #c9a84c;
+  --gold2: #e8c97a;
+  --gold-dim: #7a6330;
+  --line: rgba(201, 168, 76, 0.16);
+  --line-strong: rgba(201, 168, 76, 0.32);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  color: var(--foreground);
-  background-color: var(--background);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+  background:
+    linear-gradient(180deg, rgba(13, 13, 11, 0.86), rgba(13, 13, 11, 0.98)),
+    repeating-linear-gradient(
+      90deg,
+      rgba(201, 168, 76, 0.03) 0 1px,
+      transparent 1px 96px
+    ),
+    var(--bg);
   overflow-x: hidden;
   min-height: 100vh;
 }
 
-/* Custom dark scrollbar */
+/* Custom dark obsidian scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #090e1a;
+  background: #090907;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e2942;
-  border-radius: 4px;
+  background: rgba(201, 168, 76, 0.24);
+  border-radius: 1px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #2e3d5e;
+  background: rgba(232, 201, 122, 0.45);
 }
 
-/* Glassmorphism helpers */
+/* Architectural Atelier Surface Helpers */
 .glass-panel {
-  background: rgba(14, 21, 38, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(20, 20, 16, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--line);
 }
 
 .glass-panel-elevated {
-  background: rgba(19, 28, 49, 0.85);
+  background: linear-gradient(145deg, rgba(245, 240, 232, 0.03), transparent 46%), #141410;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
 }
 
-/* Reflection mirror effect for hero & visual cards */
-.hero-reflection-container {
-  position: relative;
-  perspective: 1000px;
+.atelier-surface {
+  background: linear-gradient(145deg, rgba(245, 240, 232, 0.032), transparent 44%), var(--bg2);
+  border: 1px solid var(--line);
 }
 
-.mirror-reflection {
-  position: relative;
+.atelier-surface-strong {
+  background: linear-gradient(145deg, rgba(245, 240, 232, 0.04), transparent 48%), var(--bg2);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.36);
 }
 
-.mirror-reflection::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -40px;
-  height: 40px;
-  background: inherit;
-  transform: scaleY(-1);
-  opacity: 0.25;
-  filter: blur(2px);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent);
-  pointer-events: none;
+/* Edge-masked marquees */
+.mask-edges {
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
 }
 
-/* Subtle background grid */
-.bg-grid-pattern {
-  background-size: 40px 40px;
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+.marquee-pause:hover .animate-marquee-slow,
+.marquee-pause:focus-within .animate-marquee-slow,
+.marquee-pause:hover .animate-fw-drift,
+.marquee-pause:focus-within .animate-fw-drift {
+  animation-play-state: paused;
 }
 
-/* Hero Background Fade-in */
-@keyframes fadeInHero {
-  from {
-    opacity: 0;
-    transform: scale(1.02);
-  }
-  to {
-    opacity: 0.35;
-    transform: scale(1);
+/* Subtle gold italic emphasis */
+.gold-em em,
+.gold-em i {
+  color: var(--gold);
+  font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-slow,
+  .animate-fw-drift {
+    animation: none !important;
   }
 }
-
-.animate-hero-bg {
-  animation: fadeInHero 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-

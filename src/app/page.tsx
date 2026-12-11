@@ -1,15 +1,42 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { HeroSection } from "@/components/landing/HeroSection";
+import {
+  IntegrationsMarquee,
+  BusinessMatcher,
+} from "@/components/landing/BusinessMatcher";
 import { FeatureSection } from "@/components/landing/FeatureSection";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 
 export default function HomePage() {
+  const [audienceMode, setAudienceMode] = useState<"tech" | "smb">("tech");
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolledPastHero(window.scrollY > 420);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   return (
-    <div className="min-h-screen bg-navy-950 flex flex-col">
-      <Navbar />
+    <div className="min-h-screen flex flex-col">
+      <Navbar
+        audienceMode={audienceMode}
+        onAudienceChange={setAudienceMode}
+        showAudienceToggle={scrolledPastHero}
+      />
       <main className="flex-1">
-        <HeroSection />
+        <HeroSection
+          audienceMode={audienceMode}
+          onAudienceChange={setAudienceMode}
+        />
+        <IntegrationsMarquee />
+        <BusinessMatcher />
         <FeatureSection />
         <HowItWorks />
       </main>
