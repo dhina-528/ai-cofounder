@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
+import type { Agent, PendingActionItem, RoutineExecutionResult } from "@/types/agent";
+import type { StartupProject } from "@/types/startup";
 import {
   Building2,
   Clock,
@@ -15,42 +17,114 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-interface DeskThought {
+interface DerivedDeskInfo {
+  statusLabel: string;
   thought: string;
-  status: "active" | "idle" | "researching";
-  countdown: string;
+  lastRunLabel: string;
+  dotClass: string;
+  textClass: string;
+}
+
+function deriveAgentDeskInfo(
+  agent: Agent,
+  executionLogs: RoutineExecutionResult[],
+  pendingActions: PendingActionItem[],
+  project: StartupProject
+): DerivedDeskInfo {
+  const latestLog = executionLogs.find((log) => log.agentId === agent.id);
+  const pendingForAgent = pendingActions.filter(
+    (action) => action.agentId === agent.id && action.status === "pending"
+  );
+  const primaryRoutine = agent.routines?.[0];
+  const runningRoutine = agent.routines?.find((r) => r.status === "running");
+  const latestRoutineRun = agent.routines?.map((r) => r.lastRun).find(Boolean);
+  const lastRunLabel = latestLog?.executedAt || latestRoutineRun || "Not run yet";
+
+  if (!agent.enabled) {
+    return {
+      statusLabel: "paused",
+      thought:
+        "Agent is currently paused. Re-enable in Roster to resume standing routines.",
+      lastRunLabel: latestLog?.executedAt || latestRoutineRun || "Paused",
+      dotClass: "bg-slate-500",
+      textClass: "text-slate-400",
+    };
+  }
+
+  if (agent.status === "running" || runningRoutine) {
+    return {
+      statusLabel: "running",
+      thought: runningRoutine
+        ? `Executing ${runningRoutine.name} for ${project.name}...`
+        : `Executing routine aligned with: ${project.currentWeeklyGoal || project.name}`,
+      lastRunLabel,
+      dotClass: "bg-amber-400 animate-pulse",
+      textClass: "text-amber-300",
+    };
+  }
+
+  if (pendingForAgent.length > 0) {
+    return {
+      statusLabel: "awaiting approval",
+      thought: `HITL review needed: ${pendingForAgent[0].title}`,
+      lastRunLabel,
+      dotClass: "bg-amber-400 animate-pulse",
+      textClass: "text-amber-300",
+    };
+  }
+
+  if (latestLog) {
+    return {
+      statusLabel: "active",
+      thought: `${latestLog.headline}${
+        latestLog.summary ? ` — ${latestLog.summary}` : ""
+      }`,
+      lastRunLabel,
+      dotClass: "bg-emerald-400 animate-pulse",
+      textClass: "text-emerald-400",
+    };
+  }
+
+  const weeklyGoalText = project.currentWeeklyGoal?.trim()
+    ? `Goal: ${project.currentWeeklyGoal}`
+    : `Supporting ${project.name}`;
+
+  if (primaryRoutine) {
+    return {
+      statusLabel: "ready",
+      thought: `Ready for "${primaryRoutine.name}". ${weeklyGoalText}.`,
+      lastRunLabel,
+      dotClass: "bg-emerald-400",
+      textClass: "text-emerald-400",
+    };
+  }
+
+  return {
+    statusLabel: "idle",
+    thought: agent.systemPrompt
+      ? `${agent.systemPrompt} (${weeklyGoalText})`
+      : `Standing by. ${weeklyGoalText}.`,
+    lastRunLabel,
+    dotClass: "bg-cyan-400",
+    textClass: "text-cyan-300",
+  };
 }
 
 export const VirtualOffice: React.FC = () => {
-  const { agents, runStandingRoutine, project } = useStartup();
-  const [selectedAgentId, setSelectedAgentId] = useState<string>("vanguard-strategy");
+  const {
+    agents = [],
+    executionLogs = [],
+    pendingActions = [],
+    runStandingRoutine,
+    project,
+  } = useStartup();
+  const [selectedAgentId, setSelectedAgentId] = useState<string>(
+    agents[0]?.id ?? ""
+  );
   const [runningRoutineId, setRunningRoutineId] = useState<string | null>(null);
   const [officeError, setOfficeError] = useState<string | null>(null);
 
   const enabledCount = agents.filter((a) => a.enabled).length;
-
-  const deskData: Record<string, DeskThought> = {
-    "vanguard-strategy": {
-      thought: `Balancing sprint tasks for Month 1. Aiming for 100% completion of validation milestones.`,
-      status: "active",
-      countdown: "08:30 AM",
-    },
-    "scout-validation": {
-      thought: `Parsing interviews with ${project.targetMarket}. Testing whether they actively budget for this.`,
-      status: "researching",
-      countdown: "Tomorrow",
-    },
-    "pulse-growth": {
-      thought: `A/B testing LinkedIn zero-pitch hooks against cold email response benchmarks.`,
-      status: "active",
-      countdown: "Thursday",
-    },
-    "nexus-product": {
-      thought: `Stripping non-core settings from MVP backlog. Compressing time-to-first-value to <60s.`,
-      status: "idle",
-      countdown: "Friday",
-    },
-  };
 
   const handleRunRoutine = async (routineId: string) => {
     try {
@@ -66,11 +140,9 @@ export const VirtualOffice: React.FC = () => {
   };
 
   const activeAgent = agents.find((a) => a.id === selectedAgentId) || agents[0];
-  const activeThought = deskData[selectedAgentId] || {
-    thought: "Analyzing sprint opportunities...",
-    status: "active",
-    countdown: "Scheduled",
-  };
+  const activeDeskInfo = activeAgent
+    ? deriveAgentDeskInfo(activeAgent, executionLogs, pendingActions, project)
+    : null;
 
   return (
     <GlassCard className="p-6 bg-navy-900/80 border-slate-800 space-y-6">
@@ -113,17 +185,13 @@ export const VirtualOffice: React.FC = () => {
       {/* Isometric Office Floor Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {agents.map((agent) => {
-          const isSelected = agent.id === selectedAgentId;
-          const info = deskData[agent.id] || {
-            thought: agent.systemPrompt || "Coordinating sprint deliverables...",
-            status: "active",
-            countdown: agent.schedule || "Scheduled",
-          };
-          const statusLabel = !agent.enabled
-            ? "paused"
-            : agent.status === "running"
-            ? "running"
-            : info.status;
+          const isSelected = agent.id === activeAgent?.id;
+          const deskInfo = deriveAgentDeskInfo(
+            agent,
+            executionLogs,
+            pendingActions,
+            project
+          );
 
           return (
             <button
@@ -145,30 +213,16 @@ export const VirtualOffice: React.FC = () => {
 
               <div className="space-y-3 w-full">
                 {/* Desk Label & Status */}
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-mono uppercase font-bold text-slate-400 px-2 py-0.5 rounded bg-slate-800/80 border border-slate-700/60">
                     Station #{agent.department.slice(0, 3).toUpperCase()}
                   </span>
                   <div className="flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${deskInfo.dotClass}`} />
                     <span
-                      className={`w-2 h-2 rounded-full ${
-                        !agent.enabled
-                          ? "bg-slate-500"
-                          : agent.status === "running"
-                          ? "bg-amber-400 animate-pulse"
-                          : "bg-emerald-400 animate-pulse"
-                      }`}
-                    />
-                    <span
-                      className={`text-[10px] font-semibold capitalize ${
-                        !agent.enabled
-                          ? "text-slate-400"
-                          : agent.status === "running"
-                          ? "text-amber-300"
-                          : "text-emerald-400"
-                      }`}
+                      className={`text-[10px] font-semibold capitalize ${deskInfo.textClass}`}
                     >
-                      {statusLabel}
+                      {deskInfo.statusLabel}
                     </span>
                   </div>
                 </div>
@@ -197,17 +251,15 @@ export const VirtualOffice: React.FC = () => {
                     <Sparkles className="w-2.5 h-2.5" />
                     <span>{agent.enabled ? "Active Focus" : "Standing By (Paused)"}</span>
                   </div>
-                  <p className="line-clamp-2 leading-snug">
-                    {agent.enabled ? info.thought : "Agent is currently paused. Re-enable in Roster to resume standing routines."}
-                  </p>
+                  <p className="line-clamp-2 leading-snug">{deskInfo.thought}</p>
                 </div>
               </div>
 
-              {/* Routine Countdown Footer */}
-              <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400 w-full">
-                <span>Next Job:</span>
-                <span className="font-semibold text-slate-200">
-                  {agent.enabled ? info.countdown : "Paused"}
+              {/* Last-Run & Schedule Footer */}
+              <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[10px] text-slate-400 w-full">
+                <span>Last Run:</span>
+                <span className="font-semibold text-slate-200 truncate">
+                  {deskInfo.lastRunLabel}
                 </span>
               </div>
             </button>
@@ -216,7 +268,7 @@ export const VirtualOffice: React.FC = () => {
       </div>
 
       {/* Selected Agent Workstation Control Panel */}
-      {activeAgent && (
+      {activeAgent && activeDeskInfo && (
         <div className="p-4 rounded-xl bg-navy-950/90 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="text-2xl p-2 rounded-xl bg-navy-900 border border-slate-800">
@@ -232,13 +284,13 @@ export const VirtualOffice: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                {activeThought.thought}
+                {activeDeskInfo.thought}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {activeAgent.routines[0] && (
+            {activeAgent.routines?.[0] && (
               <Button
                 size="sm"
                 variant="primary"

@@ -5,6 +5,8 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { skillCatalog, Skill } from "@/lib/skills";
 import { useStartup } from "@/context/StartupContext";
+import type { Artifact } from "@/types/artifact";
+import type { RoutineExecutionResult } from "@/types/agent";
 import {
   Wrench,
   Play,
@@ -12,18 +14,28 @@ import {
   CheckCircle2,
   ChevronRight,
   X,
+  AlertCircle,
 } from "lucide-react";
 
+interface SkillExecutionState {
+  mode: "live" | "fallback";
+  provider: string;
+  artifact: Artifact;
+  executionLog: RoutineExecutionResult;
+}
+
 export const SkillLibrary: React.FC = () => {
-  const { project, milestones, addTask, addMilestoneDeliverable } = useStartup();
+  const { project, runSkill } = useStartup();
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [activeSkillModal, setActiveSkillModal] = useState<Skill | null>(null);
   const [isExecuting, setIsExecuting] = useState(false);
-  const [executionOutput, setExecutionOutput] = useState<string | null>(null);
+  const [executionResult, setExecutionResult] = useState<SkillExecutionState | null>(null);
+  const [executionError, setExecutionError] = useState<string | null>(null);
 
   const closeModal = () => {
     setActiveSkillModal(null);
-    setExecutionOutput(null);
+    setExecutionResult(null);
+    setExecutionError(null);
   };
 
   useEffect(() => {
@@ -52,58 +64,19 @@ export const SkillLibrary: React.FC = () => {
 
   const handleExecuteSkill = async (skill: Skill) => {
     setIsExecuting(true);
-    setExecutionOutput(null);
+    setExecutionResult(null);
+    setExecutionError(null);
 
-    await new Promise((r) => setTimeout(r, 900));
-
-    const month1Id = milestones.find((m) => m.month === 1)?.id || milestones[0]?.id;
-    const month2Id = milestones.find((m) => m.month === 2)?.id || month1Id;
-    const month3Id = milestones.find((m) => m.month === 3)?.id || month1Id;
-
-    let output = "";
-    if (skill.id === "seo-audit") {
-      output = `[SEO & Content Audit Score: 88/100]\n\nTarget Page: Landing Hero for "${project.name}"\n\n• H1 Structure: PASS (Clear execution promise)\n• Value Hook: PASS ("${project.tagline}")\n• Actionable Fix: Add proof badge next to waitlist input to increase conversion by ~4.2%.\n\nDeliverable injected into Month 1 roadmap.`;
-      if (month1Id) addMilestoneDeliverable(month1Id, `SEO & Content Audit: 88/100 for ${project.name}`);
-    } else if (skill.id === "article-writing") {
-      output = `[Thought-Leadership Article Draft Synthesized]\n\nTitle: Why ${project.targetMarket} Are Ditching Manual Workflows for Automated Execution\n\n1. The Problem: Founders spend 14+ hours per week cutting decks manually.\n2. The Solution: How ${project.name} turns unstructured raw hypotheses into 90-day execution.\n3. The Wedge: Low-overhead, autonomous co-founder operations.\n\nWord count: 1,420 words. Formatted in GitHub markdown.`;
-      if (month1Id) addMilestoneDeliverable(month1Id, `Thought-Leadership Article Draft (1,420 words)`);
-      addTask({
-        milestoneId: month1Id,
-        title: `Publish thought-leadership article to LinkedIn and founder communities`,
-        description: `Use synthesized draft to drive first 100 waitlist clicks.`,
-        status: "todo",
-        priority: "high",
-        category: "marketing",
-        dueDate: "This Sprint",
-      });
-    } else if (skill.id === "research-serp") {
-      output = `[Competitive SERP & Keyword Recon: ${project.name}]\n\nTarget Audience: ${project.targetMarket}\n\n• High-Intent Wedge Keyword: "automated ${project.stage} workflow for ${project.targetMarket}" (Low KD, High commercial intent)\n• Top Buyer Objection: Incumbents require 4-6 weeks of manual configuration.\n• Positioning Opportunity: Lead with "<60s time-to-first-value" in hero H1 and comparison matrix.\n\nDeliverable injected into Month 1 roadmap.`;
-      if (month1Id) addMilestoneDeliverable(month1Id, `Competitive SERP & Keyword Wedge Report for ${project.name}`);
-    } else if (skill.id === "financial-yesterday") {
-      output = `[Daily Financial & Stripe Health Triage]\n\n• Active Monetization Hypothesis: ${project.name} Beta Pricing\n• Target Pricing: Pilot Tier ($99–$199/mo)\n• 90-Day Revenue Target: Initial 10 paid design partners\n• Gateway Readiness: Test webhooks verified. Ready for live self-serve pilot onboarding.`;
-      if (month3Id) addMilestoneDeliverable(month3Id, `Financial Health & Stripe Gateway Checklist`);
-    } else if (skill.id === "db-morning-triage") {
-      output = `[System Health & Telemetry Triage: ${project.name}]\n\n• Onboarding Funnel Step 2 Drop-off: Flagged for 2-field form compression\n• Active Sprint Blockers: ${project.blockers.length} logged (${project.metrics.tasksRemainingThisWeek} open tasks)\n• Core Action: Instrument activation milestone event before inviting next pilot cohort.`;
-      if (month2Id) addMilestoneDeliverable(month2Id, `Telemetry & Funnel Health Triage for ${project.name}`);
-      addTask({
-        milestoneId: month2Id,
-        title: `Audit Step 2 onboarding drop-off telemetry for ${project.name}`,
-        description: `Verify core activation event tracking and eliminate friction fields.`,
-        status: "todo",
-        priority: "high",
-        category: "tech",
-        dueDate: "This Week",
-      });
-    } else if (skill.id === "analytics-traffic") {
-      output = `[Funnel Conversion & Traffic Inspector: ${project.name}]\n\n• Waitlist Traction: ${project.metrics.waitlistCount} qualified leads captured\n• Highest-Leverage Channel: Direct founder outreach & targeted community teardowns\n• Recommended A/B Test: Variant B emphasizing "${project.tagline}" with single-field email capture.`;
-      if (month1Id) addMilestoneDeliverable(month1Id, `Traffic & Waitlist Funnel Conversion Audit`);
-    } else {
-      output = `[${skill.displayName} Execution Complete]\n\nSynthesized actionable recommendations for ${project.name} targeting ${project.targetMarket}.`;
-      if (month1Id) addMilestoneDeliverable(month1Id, `${skill.displayName} Deliverable`);
+    try {
+      const result = await runSkill(skill.id);
+      setExecutionResult(result);
+    } catch (err) {
+      setExecutionError(
+        err instanceof Error ? err.message : "Failed to execute skill."
+      );
+    } finally {
+      setIsExecuting(false);
     }
-
-    setExecutionOutput(output);
-    setIsExecuting(false);
   };
 
   return (
@@ -150,7 +123,8 @@ export const SkillLibrary: React.FC = () => {
             type="button"
             key={skill.id}
             onClick={() => {
-              setExecutionOutput(null);
+              setExecutionResult(null);
+              setExecutionError(null);
               setActiveSkillModal(skill);
             }}
             className="p-4 rounded-xl bg-navy-950/80 border border-slate-800 hover:border-slate-700 cursor-pointer transition-all flex flex-col justify-between space-y-3 text-left"
@@ -238,16 +212,49 @@ export const SkillLibrary: React.FC = () => {
               </p>
             </div>
 
+            {/* Execution Error Alert */}
+            {executionError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{executionError}</span>
+              </div>
+            )}
+
             {/* Execution Result Box */}
-            {executionOutput && (
-              <div className="space-y-2 text-xs">
-                <h4 className="font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Execution Output Artifact</span>
-                </h4>
-                <pre className="text-emerald-300 bg-navy-950 p-3 rounded-xl border border-emerald-500/30 whitespace-pre-wrap leading-relaxed font-sans text-xs">
-                  {executionOutput}
-                </pre>
+            {executionResult && (
+              <div className="space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Execution Output Artifact</span>
+                  </h4>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${
+                      executionResult.mode === "live"
+                        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                        : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                    }`}
+                  >
+                    {executionResult.mode} · {executionResult.provider}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl bg-navy-950 border border-emerald-500/30 space-y-2">
+                  <p className="font-semibold text-white">
+                    {executionResult.artifact.title}
+                  </p>
+                  {executionResult.artifact.summary && (
+                    <p className="text-slate-300 leading-relaxed">
+                      {executionResult.artifact.summary}
+                    </p>
+                  )}
+                  <pre className="text-emerald-300 pt-2 border-t border-slate-800 whitespace-pre-wrap leading-relaxed font-sans text-xs">
+                    {executionResult.artifact.content}
+                  </pre>
+                </div>
               </div>
             )}
 
