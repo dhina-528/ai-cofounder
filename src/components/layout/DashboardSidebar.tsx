@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -44,12 +44,68 @@ export const DashboardSidebar: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const triggerButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const wasOpenRef = useRef(false);
+
+  const isChatRoute = pathname?.startsWith("/chat");
 
   useEffect(() => {
-    if (!mobileOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
+    if (!mobileOpen) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        triggerButtonRef.current?.focus();
+      }
+      return;
+    }
+
+    wasOpenRef.current = true;
+
+    const getFocusableElements = (): HTMLElement[] => {
+      if (!drawerRef.current) return [];
+      return Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
     };
+
+    // Move initial focus into the drawer when opened
+    const focusableOnOpen = getFocusableElements();
+    if (focusableOnOpen.length > 0) {
+      focusableOnOpen[0].focus();
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+        return;
+      }
+
+      if (e.key === "Tab") {
+        const focusable = getFocusableElements();
+        if (focusable.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (e.shiftKey) {
+          if (!active || active === first || !drawerRef.current?.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (!active || active === last || !drawerRef.current?.contains(active)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileOpen]);
@@ -385,12 +441,15 @@ export const DashboardSidebar: React.FC = () => {
     <>
       {/* Mobile/Tablet Floating Sidebar Trigger */}
       <button
+        ref={triggerButtonRef}
         type="button"
         onClick={() => setMobileOpen(true)}
         aria-label="Open workspace sidebar"
         aria-expanded={mobileOpen}
         aria-controls="mobile-workspace-sidebar"
-        className="lg:hidden fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-navy-900/95 hover:bg-navy-800 text-slate-100 border border-brand-cyan/40 shadow-glass-glow backdrop-blur-xl text-xs font-semibold transition-all"
+        className={`lg:hidden fixed ${
+          isChatRoute ? "top-20 right-4" : "bottom-5 right-4"
+        } z-40 inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-navy-900/95 hover:bg-navy-800 text-slate-100 border border-brand-cyan/40 shadow-glass-glow backdrop-blur-xl text-xs font-semibold transition-all`}
       >
         <PanelLeftOpen className="w-4 h-4 text-brand-cyan" aria-hidden="true" />
         <span>Workspace</span>
@@ -405,6 +464,7 @@ export const DashboardSidebar: React.FC = () => {
             className="fixed inset-0 bg-black/60 backdrop-blur-sm"
           />
           <aside
+            ref={drawerRef}
             id="mobile-workspace-sidebar"
             role="dialog"
             aria-modal="true"

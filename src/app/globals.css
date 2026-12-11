@@ -50,10 +50,27 @@ body {
   animation: fadeInHero 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Hide scrollbars while preserving scrollability */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-hero-bg {
     animation: none;
     opacity: 0.35;
+  }
+
+  .animate-pulse,
+  .animate-ping,
+  .animate-fade-in,
+  .animate-fadeIn {
+    animation: none !important;
   }
 }
 
