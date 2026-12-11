@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { skillCatalog, Skill } from "@/lib/skills";
@@ -31,6 +31,8 @@ export const SkillLibrary: React.FC = () => {
   const [isExecuting, setIsExecuting] = useState(false);
   const [executionResult, setExecutionResult] = useState<SkillExecutionState | null>(null);
   const [executionError, setExecutionError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const closeModal = () => {
     setActiveSkillModal(null);
@@ -40,11 +42,53 @@ export const SkillLibrary: React.FC = () => {
 
   useEffect(() => {
     if (!activeSkillModal) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    const dialog = dialogRef.current;
+    const focusSelector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusables = dialog
+      ? Array.from(dialog.querySelectorAll<HTMLElement>(focusSelector))
+      : [];
+    (focusables[0] ?? dialog)?.focus();
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeModal();
+      if (e.key === "Escape") {
+        closeModal();
+        return;
+      }
+      if (e.key === "Tab" && dialog) {
+        const currentFocusables = Array.from(
+          dialog.querySelectorAll<HTMLElement>(focusSelector)
+        );
+        if (currentFocusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = currentFocusables[0];
+        const last = currentFocusables[currentFocusables.length - 1];
+        if (e.shiftKey) {
+          if (
+            document.activeElement === first ||
+            !dialog.contains(document.activeElement)
+          ) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      const prev = previousFocusRef.current;
+      if (prev && document.contains(prev)) {
+        prev.focus();
+      }
+    };
   }, [activeSkillModal]);
 
   const categories = [
@@ -104,6 +148,7 @@ export const SkillLibrary: React.FC = () => {
           <button
             type="button"
             key={c.id}
+            aria-pressed={selectedCategory === c.id}
             onClick={() => setSelectedCategory(c.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               selectedCategory === c.id
@@ -160,6 +205,8 @@ export const SkillLibrary: React.FC = () => {
       {/* Skill Detail Modal */}
       {activeSkillModal && (
         <div
+          ref={dialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-labelledby="skill-modal-title"

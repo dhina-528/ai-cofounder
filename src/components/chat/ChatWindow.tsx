@@ -609,6 +609,7 @@ export const ChatWindow: React.FC = () => {
           <button
             type="button"
             key={agent.id}
+            aria-pressed={selectedAgentId === agent.id}
             onClick={() => setSelectedAgentId(agent.id)}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all shrink-0 ${
               selectedAgentId === agent.id

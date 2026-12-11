@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonVariants } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
 import type { Agent, PendingActionItem, RoutineExecutionResult } from "@/types/agent";
 import type { StartupProject } from "@/types/startup";
@@ -312,10 +312,12 @@ export const VirtualOffice: React.FC = () => {
               </Button>
             )}
 
-            <Link href={`/chat?agent=${encodeURIComponent(activeAgent.id)}`}>
-              <Button size="sm" variant="secondary" leftIcon={<MessageSquare className="w-3.5 h-3.5" />}>
-                Talk at Desk
-              </Button>
+            <Link
+              href={`/chat?agent=${encodeURIComponent(activeAgent.id)}`}
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Talk at Desk</span>
             </Link>
           </div>
         </div>
