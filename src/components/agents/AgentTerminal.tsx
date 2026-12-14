@@ -3,7 +3,8 @@
 import React, { useState, useRef, useEffect } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useStartup } from "@/context/StartupContext";
-import { Terminal, Send, Play, Sparkles } from "lucide-react";
+import { skillCatalog } from "@/lib/skills";
+import { Terminal, Send } from "lucide-react";
 
 interface TerminalLine {
   id: string;
@@ -12,18 +13,19 @@ interface TerminalLine {
 }
 
 export const AgentTerminal: React.FC = () => {
-  const { project, agents, runStandingRoutine } = useStartup();
+  const { project, agents, runStandingRoutine, executeSkill, aiClone, orgKnowledge, integrations } =
+    useStartup();
   const [cmd, setCmd] = useState("");
   const [history, setHistory] = useState<TerminalLine[]>([
     {
       id: "sys-1",
       type: "system",
-      text: `AI Co-Founder Engine v1.0.0 (artemiimillier/ai-cofounder bridge online)`,
+      text: `AI Co-Founder Engine v2.0.0 (@google/genai + SQLite workspace bridge online)`,
     },
     {
       id: "sys-2",
       type: "system",
-      text: `Active Venture: ${project.name} (${project.stage}) · Type "help" or "status" to interact.`,
+      text: `Active Venture: ${project.name} (${project.stage}) · Type "help", "status", "run <skill-id>", or "ask <question>".`,
     },
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -55,12 +57,14 @@ export const AgentTerminal: React.FC = () => {
           id: `out-${Date.now()}`,
           type: "output",
           text: `Available Commands:
-  • status    - Display all active agents & scheduled standing routines
-  • triage    - Execute morning sprint triage with Alex Vanguard
-  • scout     - Generate Mom Test customer discovery interview questions
-  • skills    - List all modular skills in the engine library
-  • metrics   - View current venture traction & readiness score
-  • clear     - Clear terminal buffer`,
+  • status          - Display all active agents & scheduled standing routines
+  • triage          - Execute morning sprint triage with Alex Vanguard
+  • scout           - Generate Mom Test customer discovery interview questions
+  • skills          - List all modular skills in the engine library
+  • run <skill-id>  - Execute a skill via /api/skills/run (e.g. "run seo-audit")
+  • ask <question>  - Query Alex Vanguard directly via /api/chat
+  • metrics         - View current venture traction & readiness score
+  • clear           - Clear terminal buffer`,
         },
       ]);
     } else if (lower === "status") {
@@ -116,20 +120,78 @@ export const AgentTerminal: React.FC = () => {
         },
       ]);
     } else if (lower === "skills") {
+      const list = skillCatalog
+        .map((s, idx) => `  ${idx + 1}. ${s.id.padEnd(20)} (${s.category}) - ${s.displayName}`)
+        .join("\n");
       setHistory((prev) => [
         ...prev,
         {
           id: `out-${Date.now()}`,
           type: "output",
-          text: `Loaded Engine Skills:
-  1. seo-audit (Analysis)           - Landing copy & readability validator
-  2. article-writing (Writing)      - Long-form thought-leadership engine
-  3. research-serp (Research)       - Keyword intent & competitor recon
-  4. financial-yesterday (Finance)  - Stripe revenue & checkout triage
-  5. db-morning-triage (Ops)        - Telemetry and conversion audit
-  6. analytics-traffic (Growth)     - Conversion funnel & drop-off analytics`,
+          text: `Loaded Engine Skills:\n${list}`,
         },
       ]);
+    } else if (lower.startsWith("run ")) {
+      const skillId = trimmed.slice(4).trim();
+      const skill = skillCatalog.find((s) => s.id === skillId);
+      if (!skill) {
+        setHistory((prev) => [
+          ...prev,
+          { id: `err-${Date.now()}`, type: "error", text: `Unknown skill "${skillId}". Type "skills" to list IDs.` },
+        ]);
+        return;
+      }
+      setHistory((prev) => [
+        ...prev,
+        { id: `sys-${Date.now()}`, type: "system", text: `Executing skill ${skill.id}...` },
+      ]);
+      try {
+        const res = await executeSkill(skill);
+        setHistory((prev) => [
+          ...prev,
+          { id: `out-${Date.now()}`, type: "output", text: `[${res.model}]\n${res.output}` },
+        ]);
+      } catch {
+        setHistory((prev) => [
+          ...prev,
+          { id: `err-${Date.now()}`, type: "error", text: `Skill "${skill.id}" execution failed.` },
+        ]);
+      }
+    } else if (lower.startsWith("ask ")) {
+      const q = trimmed.slice(4).trim();
+      if (!q) return;
+      setHistory((prev) => [
+        ...prev,
+        { id: `sys-${Date.now()}`, type: "system", text: `Querying Alex Vanguard...` },
+      ]);
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: q,
+            agentId: "vanguard-strategy",
+            project,
+            aiClone,
+            orgKnowledge,
+            preferredProvider: integrations.preferredLlmProvider,
+          }),
+        });
+        const data = (await res.json()) as { message?: string; model?: string };
+        setHistory((prev) => [
+          ...prev,
+          {
+            id: `out-${Date.now()}`,
+            type: "output",
+            text: `[${data.model || "ai"}]\n${data.message || "No response"}`,
+          },
+        ]);
+      } catch {
+        setHistory((prev) => [
+          ...prev,
+          { id: `err-${Date.now()}`, type: "error", text: `Failed to reach /api/chat.` },
+        ]);
+      }
     } else if (lower === "metrics") {
       setHistory((prev) => [
         ...prev,
@@ -174,7 +236,7 @@ export const AgentTerminal: React.FC = () => {
           </span>
         </div>
 
-        <span className="text-[10px] text-slate-500">Node v22 / TS 5.5</span>
+        <span className="text-[10px] text-slate-500">Node 24 / Next 16.5</span>
       </div>
 
       {/* Terminal Output */}

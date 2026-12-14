@@ -1,5 +1,12 @@
 export type StartupStage = 'ideation' | 'validation' | 'mvp' | 'launch' | 'growth';
 
+export interface StartupFinancials {
+  cashOnHand: number;
+  monthlyBurn: number;
+  monthlyRevenue: number;
+  monthlyGrowthPercent: number;
+}
+
 export interface StartupProject {
   id: string;
   name: string;
@@ -22,6 +29,7 @@ export interface StartupProject {
     mvpProgress: number;
     tasksRemainingThisWeek: number;
   };
+  financials?: StartupFinancials;
   blockers: {
     id: string;
     title: string;

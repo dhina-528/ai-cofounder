@@ -3,6 +3,8 @@
 import React from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { StartupProject } from "@/types/startup";
+import { useStartup } from "@/context/StartupContext";
+import { computeEvidenceReadiness } from "@/lib/readiness";
 import {
   TrendingUp,
   Target,
@@ -19,6 +21,9 @@ interface ProgressCardProps {
 }
 
 export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
+  const { tasks, artifacts } = useStartup();
+  const readiness = computeEvidenceReadiness(project, tasks, artifacts);
+
   return (
     <div className="space-y-6">
       {/* Top Banner / Project Focus */}
@@ -108,19 +113,19 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         {/* Metric 2 */}
         <GlassCard className="p-4 bg-navy-900/60 border-slate-800">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Validation Score</span>
+            <span className="text-xs font-medium text-slate-400">Evidence Readiness</span>
             <div className="p-1.5 rounded-lg bg-brand-cyan/15 text-brand-cyan">
               <Target className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white">{project.readinessScore}/100</span>
-            <span className="text-xs font-medium text-cyan-400">High Confidence</span>
+            <span className="text-2xl font-bold text-white">{readiness.totalScore}/100</span>
+            <span className="text-xs font-medium text-cyan-400">{readiness.confidenceLabel}</span>
           </div>
           <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-brand-cyan h-1.5 rounded-full"
-              style={{ width: `${project.readinessScore}%` }}
+              style={{ width: `${readiness.totalScore}%` }}
             />
           </div>
         </GlassCard>
@@ -165,6 +170,40 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
           </div>
         </GlassCard>
       </div>
+
+      {/* Evidence Readiness Breakdown */}
+      <GlassCard className="p-4 bg-navy-900/60 border-slate-800">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+            5-Pillar Evidence Breakdown
+          </span>
+          <span className="text-[11px] font-mono text-brand-cyan">
+            {readiness.totalScore}/100 · {readiness.confidenceLabel}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {readiness.pillars.map((pillar) => (
+            <div
+              key={pillar.id}
+              className="p-3 rounded-xl bg-navy-950/80 border border-slate-800/80 space-y-1.5"
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-slate-200">{pillar.label}</span>
+                <span className="font-mono text-brand-cyan">
+                  {pillar.score}/{pillar.maxScore}
+                </span>
+              </div>
+              <div className="w-full bg-slate-800 rounded-full h-1 overflow-hidden">
+                <div
+                  className="bg-gradient-to-r from-brand-violet to-brand-cyan h-1 rounded-full"
+                  style={{ width: `${Math.round((pillar.score / pillar.maxScore) * 100)}%` }}
+                />
+              </div>
+              <p className="text-[10px] text-slate-400">{pillar.evidence}</p>
+            </div>
+          ))}
+        </div>
+      </GlassCard>
 
       {/* Blockers & Countermeasures */}
       {project.blockers.length > 0 && (

@@ -22,7 +22,19 @@ import { useStartup } from "@/context/StartupContext";
 
 export const DashboardSidebar: React.FC = () => {
   const pathname = usePathname();
-  const { project, milestones, tasks, resetToDemo, artifacts } = useStartup();
+  const {
+    project,
+    milestones,
+    tasks,
+    resetToDemo,
+    artifacts,
+    workspaces,
+    switchWorkspace,
+    createNewWorkspace,
+    pendingApprovals,
+  } = useStartup();
+
+  const openApprovalsCount = pendingApprovals.filter((a) => a.status === "pending").length;
 
   const activeMilestone =
     milestones.find((m) => m.status === "in_progress") || milestones[0] || {
@@ -49,7 +61,7 @@ export const DashboardSidebar: React.FC = () => {
       label: "Autonomous Agents",
       href: "/agents",
       icon: Bot,
-      badge: "Standing",
+      badge: openApprovalsCount > 0 ? `${openApprovalsCount} Gate` : "Standing",
     },
     {
       label: "Deliverables Hub",
@@ -106,6 +118,38 @@ export const DashboardSidebar: React.FC = () => {
               {project.readinessScore}/100
             </span>
           </div>
+
+          {workspaces.length > 0 && (
+            <div className="mt-3 pt-2.5 border-t border-slate-800/80 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase font-semibold text-slate-400">
+                  Workspaces ({workspaces.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const name = window.prompt("New venture workspace name:");
+                    if (name && name.trim()) createNewWorkspace(name.trim());
+                  }}
+                  className="text-[10px] font-semibold text-brand-cyan hover:underline"
+                >
+                  + New
+                </button>
+              </div>
+              <select
+                value={project.id}
+                onChange={(e) => switchWorkspace(e.target.value)}
+                aria-label="Switch active startup workspace"
+                className="w-full px-2 py-1 text-[11px] rounded-lg bg-navy-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-brand-cyan"
+              >
+                {workspaces.map((ws) => (
+                  <option key={ws.id} value={ws.id}>
+                    {ws.name} ({ws.readinessScore}/100)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* Navigation Items */}

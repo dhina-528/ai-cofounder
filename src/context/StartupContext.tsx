@@ -11,9 +11,12 @@ import React, {
 import { StartupProject, OnboardingFormValues } from "@/types/startup";
 import { Milestone } from "@/types/milestone";
 import { Task } from "@/types/task";
-import { Agent, StandingRoutine, RoutineExecutionResult, RoutineExecutionStep } from "@/types/agent";
+import { Agent, PendingApproval, StandingRoutine, RoutineExecutionResult, RoutineExecutionStep } from "@/types/agent";
 import { Artifact } from "@/types/artifact";
 import { AICloneProfile, OrgKnowledgeBase, ChannelIntegrations } from "@/types/knowledge";
+import { Skill } from "@/lib/skills";
+import { computeEvidenceReadiness } from "@/lib/readiness";
+import type { WorkspaceSummary } from "@/lib/db/workspace-store";
 import {
   initialStartupProject,
   initialMilestones,
@@ -36,14 +39,28 @@ export interface StartupContextType {
   orgKnowledge: OrgKnowledgeBase;
   integrations: ChannelIntegrations;
   onboardingData: OnboardingFormValues | null;
+  workspaces: WorkspaceSummary[];
+  pendingApprovals: PendingApproval[];
+  approvalGateEnabled: boolean;
   isHydrated: boolean;
   createProjectFromOnboarding: (data: OnboardingFormValues) => StartupProject;
+  applyGeneratedRoadmap: (newMilestones: Milestone[], newTasks: Task[]) => void;
+  switchWorkspace: (workspaceId: string) => Promise<void>;
+  createNewWorkspace: (name?: string) => Promise<void>;
   toggleTaskStatus: (taskId: string) => void;
   addTask: (newTask: Omit<Task, "id">) => void;
   deleteTask: (taskId: string) => void;
   addMilestoneDeliverable: (milestoneId: string, deliverable: string) => void;
   updateProject: (updates: Partial<StartupProject>) => void;
   runStandingRoutine: (routineId: string) => Promise<RoutineExecutionResult>;
+  executeSkill: (skill: Skill, targetUrl?: string) => Promise<{
+    output: string;
+    mode: string;
+    model: string;
+    sources?: Array<{ title: string; url: string }>;
+  }>;
+  toggleApprovalGate: () => void;
+  resolveApproval: (approvalId: string, decision: 'approved' | 'rejected') => void;
   toggleAgentEnabled: (agentId: string) => void;
   addCustomAgent: (newAgent: Omit<Agent, "id" | "status">) => Agent;
   addArtifact: (newArtifact: Omit<Artifact, "id" | "createdAt">) => Artifact;
@@ -62,7 +79,8 @@ const StartupContext = createContext<StartupContextType | undefined>(undefined);
 function calculateDynamicMetrics(
   currentProject: StartupProject,
   currentTasks: Task[],
-  currentMilestones: Milestone[]
+  currentMilestones: Milestone[],
+  currentArtifacts: Artifact[] = []
 ): {
   project: StartupProject;
   milestones: Milestone[];
@@ -96,13 +114,12 @@ function calculateDynamicMetrics(
     return m;
   });
 
-  const interviewBonus = Math.min(20, (currentProject.metrics.interviewsCompleted || 0) * 2);
-  const readinessScore = Math.min(98, Math.max(35, Math.round(35 + taskCompletionRatio * 45 + interviewBonus)));
+  const evidenceReport = computeEvidenceReadiness(currentProject, currentTasks, currentArtifacts);
 
   const updatedProject: StartupProject = {
     ...currentProject,
     progressPercent,
-    readinessScore,
+    readinessScore: evidenceReport.totalScore,
     updatedAt: new Date().toISOString().split("T")[0],
     metrics: {
       ...currentProject.metrics,
@@ -127,69 +144,129 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
   const [orgKnowledge, setOrgKnowledge] = useState<OrgKnowledgeBase>(initialOrgKnowledge);
   const [integrations, setIntegrations] = useState<ChannelIntegrations>(initialChannelIntegrations);
   const [onboardingData, setOnboardingData] = useState<OnboardingFormValues | null>(null);
+  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
+  const [approvalGateEnabled, setApprovalGateEnabled] = useState<boolean>(true);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
 
-  // 1. Initial hydration from localStorage
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.project && Array.isArray(parsed.milestones) && Array.isArray(parsed.tasks)) {
-          setProject(parsed.project);
-          setMilestones(parsed.milestones);
-          setTasks(parsed.tasks);
-          if (Array.isArray(parsed.agents) && parsed.agents.length > 0) {
-            setAgents(parsed.agents);
-          }
-          if (Array.isArray(parsed.executionLogs) && parsed.executionLogs.length > 0) {
-            setExecutionLogs(parsed.executionLogs);
-          }
-          if (Array.isArray(parsed.artifacts) && parsed.artifacts.length > 0) {
-            setArtifacts(parsed.artifacts);
-          }
-          if (parsed.aiClone) {
-            setAiClone(parsed.aiClone);
-          }
-          if (parsed.orgKnowledge) {
-            setOrgKnowledge(parsed.orgKnowledge);
-          }
-          if (parsed.integrations) {
-            setIntegrations(parsed.integrations);
-          }
-          if (parsed.onboardingData) {
-            setOnboardingData(parsed.onboardingData);
-          }
-        }
+  const applyWorkspaceSnapshot = useCallback((parsed: Record<string, unknown>) => {
+    if (parsed.project && Array.isArray(parsed.milestones) && Array.isArray(parsed.tasks)) {
+      setProject(parsed.project as StartupProject);
+      setMilestones(parsed.milestones as Milestone[]);
+      setTasks(parsed.tasks as Task[]);
+      if (Array.isArray(parsed.agents) && parsed.agents.length > 0) {
+        setAgents(parsed.agents as Agent[]);
       }
-    } catch (err) {
-      console.warn("Failed to load startup state from localStorage, using defaults:", err);
-    } finally {
-      setIsHydrated(true);
+      if (Array.isArray(parsed.executionLogs) && parsed.executionLogs.length > 0) {
+        setExecutionLogs(parsed.executionLogs as RoutineExecutionResult[]);
+      }
+      if (Array.isArray(parsed.artifacts) && parsed.artifacts.length > 0) {
+        setArtifacts(parsed.artifacts as Artifact[]);
+      }
+      if (parsed.aiClone) {
+        setAiClone(parsed.aiClone as AICloneProfile);
+      }
+      if (parsed.orgKnowledge) {
+        setOrgKnowledge(parsed.orgKnowledge as OrgKnowledgeBase);
+      }
+      if (parsed.integrations) {
+        setIntegrations(parsed.integrations as ChannelIntegrations);
+      }
+      if (parsed.onboardingData) {
+        setOnboardingData(parsed.onboardingData as OnboardingFormValues);
+      }
+      if (Array.isArray(parsed.pendingApprovals)) {
+        setPendingApprovals(parsed.pendingApprovals as PendingApproval[]);
+      }
+      if (typeof parsed.approvalGateEnabled === "boolean") {
+        setApprovalGateEnabled(parsed.approvalGateEnabled);
+      }
     }
   }, []);
 
-  // 2. Persist state changes to localStorage after hydration
+  // 1. Initial hydration from SQLite workspace API, falling back to localStorage
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/workspace");
+        if (res.ok) {
+          const data = (await res.json()) as {
+            workspaces?: WorkspaceSummary[];
+            state?: Record<string, unknown> | null;
+          };
+          if (active && Array.isArray(data.workspaces)) {
+            setWorkspaces(data.workspaces);
+          }
+          if (active && data.state) {
+            applyWorkspaceSnapshot(data.state);
+            setIsHydrated(true);
+            return;
+          }
+        }
+      } catch {
+        // Fallback to localStorage below
+      }
+
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved && active) {
+          const parsed = JSON.parse(saved) as Record<string, unknown>;
+          applyWorkspaceSnapshot(parsed);
+        }
+      } catch (err) {
+        console.warn("Failed to load startup state from localStorage, using defaults:", err);
+      } finally {
+        if (active) setIsHydrated(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [applyWorkspaceSnapshot]);
+
+  // 2. Persist state changes to localStorage and debounced SQLite workspace API
   useEffect(() => {
     if (!isHydrated) return;
+    const payload = {
+      project,
+      milestones,
+      tasks,
+      agents,
+      executionLogs,
+      artifacts,
+      aiClone,
+      orgKnowledge,
+      integrations,
+      onboardingData,
+      pendingApprovals,
+      approvalGateEnabled,
+      savedAt: new Date().toISOString(),
+    };
+
     try {
-      const payload = {
-        project,
-        milestones,
-        tasks,
-        agents,
-        executionLogs,
-        artifacts,
-        aiClone,
-        orgKnowledge,
-        integrations,
-        onboardingData,
-        savedAt: new Date().toISOString(),
-      };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch (err) {
       console.error("Failed to save startup state to localStorage:", err);
     }
+
+    const timer = setTimeout(() => {
+      fetch("/api/workspace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: project.id, state: payload, setActive: true }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { workspaces?: WorkspaceSummary[] } | null) => {
+          if (data && Array.isArray(data.workspaces)) {
+            setWorkspaces(data.workspaces);
+          }
+        })
+        .catch(() => {});
+    }, 600);
+
+    return () => clearTimeout(timer);
   }, [
     project,
     milestones,
@@ -201,30 +278,44 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
     orgKnowledge,
     integrations,
     onboardingData,
+    pendingApprovals,
+    approvalGateEnabled,
     isHydrated,
   ]);
 
-  // Keep derived progress and metrics in sync whenever the task collection changes.
+  // Keep derived progress and metrics in sync whenever tasks, artifacts, or financials change.
   useEffect(() => {
     if (!isHydrated) return;
+
+    setMilestones((currentMilestones) => {
+      const { milestones: updatedMilestones } = calculateDynamicMetrics(
+        project,
+        tasks,
+        currentMilestones,
+        artifacts
+      );
+      return updatedMilestones;
+    });
 
     setProject((currentProject) => {
       const { project: updatedProject } = calculateDynamicMetrics(
         currentProject,
         tasks,
-        milestones
+        [],
+        artifacts
       );
       return updatedProject;
     });
-    setMilestones((currentMilestones) => {
-      const { milestones: updatedMilestones } = calculateDynamicMetrics(
-        project,
-        tasks,
-        currentMilestones
-      );
-      return updatedMilestones;
-    });
-  }, [tasks, isHydrated]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    tasks,
+    artifacts.length,
+    project.metrics.interviewsCompleted,
+    project.metrics.waitlistCount,
+    project.metrics.mvpProgress,
+    project.financials?.monthlyRevenue,
+    isHydrated,
+  ]);
 
   // Toggle task status
   const toggleTaskStatus = useCallback((taskId: string) => {
@@ -491,7 +582,19 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
     );
   }, []);
 
-  // Run autonomous standing routine and synthesize complete Artifact
+  const applyGeneratedRoadmap = useCallback(
+    (newMilestones: Milestone[], newTasks: Task[]) => {
+      if (newMilestones.length > 0) {
+        setMilestones(newMilestones);
+      }
+      if (newTasks.length > 0) {
+        setTasks(newTasks);
+      }
+    },
+    []
+  );
+
+  // Run autonomous standing routine via /api/routines/run and synthesize complete Artifact
   const runStandingRoutine = useCallback(
     async (routineId: string): Promise<RoutineExecutionResult> => {
       let foundAgent: Agent | undefined;
@@ -524,245 +627,395 @@ export const StartupProvider: React.FC<{ children: ReactNode }> = ({
         )
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 800));
-
       const now = new Date();
       const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-      let headline = "";
-      let summary = "";
-      let artifactContent = "";
-      let artifactCategory: Artifact["category"] = "strategy";
-      const deliverablesCreated: string[] = [];
-      const tasksAdded: string[] = [];
-      const logSteps: RoutineExecutionStep[] = [];
-
-      const targetAudience = project.targetMarket || "target customers";
-      const startupName = project.name || "Startup";
-
-      if (foundRoutine.actionType === "interview_generator") {
-        headline = `Mom Test Customer Discovery Guide for ${startupName}`;
-        summary = `Synthesized 5 unbiased discovery questions specifically designed for ${targetAudience}. Focused on extracting real past behaviors without pitching the solution prematurely.`;
-        artifactCategory = "discovery";
-        const newDeliverable = `Mom Test Discovery Questionnaire for ${targetAudience}`;
-        deliverablesCreated.push(newDeliverable);
-
-        setMilestones((prev) =>
-          prev.map((m) =>
-            m.month === 1
-              ? { ...m, keyDeliverables: [...m.keyDeliverables, newDeliverable] }
-              : m
-          )
-        );
-
-        const newTaskTitle = `Conduct 3 Mom Test interviews with ${targetAudience} using Scout's guide`;
-        tasksAdded.push(newTaskTitle);
-        addTask({
-          milestoneId: "m-1",
-          title: newTaskTitle,
-          description: `Ask: "What do you currently spend in time or money to solve ${project.tagline}?" and observe friction points.`,
-          status: "todo",
-          priority: "urgent",
-          category: "validation",
-          dueDate: "This Week",
-          estimatedHours: 2.0,
-          aiCoFounderTip: "Never ask 'Do you think this is a good idea?' Instead ask 'When was the last time this problem occurred?'",
+      try {
+        const res = await fetch("/api/routines/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            routine: foundRoutine,
+            agent: {
+              id: foundAgent.id,
+              displayName: foundAgent.displayName,
+              role: foundAgent.role,
+              systemPrompt: foundAgent.systemPrompt,
+            },
+            project,
+            milestones,
+            tasks,
+            aiClone,
+            orgKnowledge,
+            preferredProvider: integrations.preferredLlmProvider,
+          }),
         });
 
-        artifactContent = `# Mom Test Discovery Guide: ${startupName}
+        if (!res.ok) {
+          throw new Error(`Routine execution failed (${res.status})`);
+        }
 
-### Target Audience: ${targetAudience}
-*Generated by Scout • Standing Job Execution*
+        const payload = (await res.json()) as {
+          mode?: string;
+          model?: string;
+          sources?: Array<{ title: string; url: string }>;
+          result: {
+            headline: string;
+            summary: string;
+            artifactTitle: string;
+            artifactCategory: Artifact["category"];
+            artifactContent: string;
+            deliverableTitle: string;
+            deliverableMonths: number[];
+            suggestedTasks: Array<{
+              milestoneMonth: number;
+              title: string;
+              description: string;
+              priority: Task["priority"];
+              category: Task["category"];
+              dueDate: string;
+              estimatedHours: number;
+              aiCoFounderTip: string;
+            }>;
+            logSteps: RoutineExecutionStep[];
+          };
+        };
 
-1. **"Walk me through the last time your team had to manage ${project.tagline}."**
-2. **"What have you tried or purchased to solve this in the past 60 days?"**
-3. **"Who else in your organization got pulled into that problem?"**
-4. **"What did that workaround cost you in either engineering hours or budget?"**
-5. **"If we solve this with a 14-day prototype, can we set up a follow-up test with your team?"**
-`;
+        const data = payload.result;
+        const deliverablesCreated: string[] = [];
+        const tasksAdded: string[] = [];
 
-        logSteps.push(
-          { step: "Target Persona Modeling", timestamp: timeStr, detail: `Loaded ICP parameters: ${targetAudience}.` },
-          { step: "Hypothesis Inversion", timestamp: timeStr, detail: `Inverted "${project.tagline}" into non-leading behavioral discovery questions.` },
-          { step: "Artifact Deployment", timestamp: timeStr, detail: "Generated questionnaire & injected into Month 1 deliverables." }
-        );
-      } else if (foundRoutine.actionType === "outbound_sequence") {
-        headline = `Cold Discovery Outbound Sequence for ${startupName}`;
-        summary = `Created 3 high-converting cold outbound templates tailored to ${targetAudience}. Features a 2-sentence value hook and low-friction 15-minute discovery call ask.`;
-        artifactCategory = "growth";
-        const newDeliverable = `Cold Outbound Multi-Touch Sequence for ${targetAudience}`;
-        deliverablesCreated.push(newDeliverable);
+        if (data.deliverableTitle) {
+          deliverablesCreated.push(data.deliverableTitle);
+          const targetMonths =
+            Array.isArray(data.deliverableMonths) && data.deliverableMonths.length > 0
+              ? data.deliverableMonths
+              : [1];
+          setMilestones((prev) =>
+            prev.map((m) =>
+              targetMonths.includes(m.month)
+                ? { ...m, keyDeliverables: [...m.keyDeliverables, data.deliverableTitle] }
+                : m
+            )
+          );
+        }
 
-        setMilestones((prev) =>
-          prev.map((m) =>
-            m.month === 1 || m.month === 2
-              ? { ...m, keyDeliverables: [...m.keyDeliverables, newDeliverable] }
-              : m
-          )
-        );
+        for (const t of data.suggestedTasks ?? []) {
+          if (approvalGateEnabled) {
+            setPendingApprovals((prev) => [
+              {
+                id: `apr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                sourceName: foundRoutine!.name,
+                agentName: foundAgent!.displayName,
+                agentAvatar: foundAgent!.avatar,
+                kind: foundRoutine!.actionType === "scope_reduction" ? "scope_cut" : "task",
+                title: t.title,
+                detail: t.description,
+                milestoneMonth: t.milestoneMonth || 1,
+                priority: t.priority,
+                category: t.category,
+                createdAt: `Today at ${timeStr}`,
+                status: "pending",
+              },
+              ...prev,
+            ]);
+            tasksAdded.push(`[Awaiting Approval] ${t.title}`);
+          } else {
+            tasksAdded.push(t.title);
+            addTask({
+              milestoneId: `m-${t.milestoneMonth || 1}`,
+              title: t.title,
+              description: t.description,
+              status: "todo",
+              priority: t.priority,
+              category: t.category,
+              dueDate: t.dueDate,
+              estimatedHours: t.estimatedHours,
+              aiCoFounderTip: t.aiCoFounderTip,
+            });
+          }
+        }
 
-        const newTaskTitle = `Dispatch 15 personalized cold messages using Pulse's outbound pack`;
-        tasksAdded.push(newTaskTitle);
-        addTask({
-          milestoneId: "m-1",
-          title: newTaskTitle,
-          description: `Target verified ${targetAudience} on LinkedIn with zero-pitch problem inquiry.`,
-          status: "todo",
-          priority: "high",
-          category: "marketing",
-          dueDate: "Tomorrow",
-          estimatedHours: 1.5,
-          aiCoFounderTip: "Personalize the first 8 words with a specific observation about their company.",
+        if (foundRoutine.actionType === "scope_reduction") {
+          setProject((prev) => ({
+            ...prev,
+            readinessScore: Math.min(99, prev.readinessScore + 5),
+          }));
+        } else if (foundRoutine.actionType === "triage_briefing") {
+          setProject((prev) => ({
+            ...prev,
+            updatedAt: new Date().toISOString().split("T")[0],
+          }));
+        }
+
+        const sourcesFooter =
+          payload.sources && payload.sources.length > 0
+            ? `\n\n### Grounded Sources\n${payload.sources
+                .map((s) => `- [${s.title}](${s.url})`)
+                .join("\n")}`
+            : "";
+
+        const fullArtifactContent = `${data.artifactContent}${sourcesFooter}`;
+
+        addArtifact({
+          title: data.artifactTitle || data.headline,
+          subtitle: `Generated by ${foundAgent.displayName} (${payload.model || "AI"})`,
+          category: data.artifactCategory || "strategy",
+          authorAgentId: foundAgent.id,
+          authorAgentName: foundAgent.displayName,
+          authorAvatar: foundAgent.avatar,
+          format: "markdown",
+          content: fullArtifactContent,
+          summary: data.summary,
+          tags: [foundAgent.department, "Standing Routine", payload.mode || "ai"],
+          wordCount: fullArtifactContent.split(/\s+/).length,
         });
 
-        artifactContent = `# 3-Touch Cold Discovery Sequence: ${startupName}
-*Target Market: ${targetAudience} • Synthesized by Pulse*
+        const result: RoutineExecutionResult = {
+          id: `exec-${Date.now()}`,
+          routineId,
+          agentId: foundAgent.id,
+          agentName: foundAgent.displayName,
+          agentAvatar: foundAgent.avatar,
+          executedAt: `Today at ${timeStr}`,
+          headline: data.headline,
+          summary: data.summary,
+          deliverablesCreated,
+          tasksAdded,
+          logSteps: data.logSteps ?? [],
+        };
 
-### Touch 1 (Day 1 - Zero-Pitch Research Inquiry)
-"Hey {FirstName} — noticed you lead {Area} at {Company}. We're assembling a benchmark on how teams handle ${project.tagline}. Not selling anything—just doing 15-minute perspective calls with 5 founders this week. Open to sharing your perspective?"
+        setExecutionLogs((prev) => [result, ...prev]);
 
-### Touch 2 (Day 4 - Nuance Follow-up)
-"Hey {FirstName} — spoke with another leader yesterday who flagged that {Nuance} was their biggest roadblock. Curious if that matches your team's experience?"
+        if (integrations.telegramEnabled && integrations.telegramBotToken && integrations.telegramChatId) {
+          fetch("/api/integrations/test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              channel: "telegram",
+              telegramBotToken: integrations.telegramBotToken,
+              telegramChatId: integrations.telegramChatId,
+              message: `⚡ ${foundAgent.displayName} completed "${data.headline}" for ${project.name}:\n${data.summary}`,
+            }),
+          }).catch(() => {});
+        }
 
-### Touch 3 (Day 8 - Breakaway Close)
-"Hey {FirstName} — closing our cohort this Friday. Happy to send over the synthesized findings document once complete. Wish you a great sprint!"
-`;
-
-        logSteps.push(
-          { step: "Channel Optimization", timestamp: timeStr, detail: "Analyzed cold outreach open and reply benchmarks." },
-          { step: "Hook Crafting", timestamp: timeStr, detail: `Drafted 3-part sequence anchored on: "${project.tagline}".` },
-          { step: "Deliverable Sync", timestamp: timeStr, detail: "Injected sequence template and created outbound sprint task." }
-        );
-      } else if (foundRoutine.actionType === "scope_reduction") {
-        headline = `MVP Minimal-Loop De-risking Audit`;
-        summary = `Audited planned feature backlog. Identified non-essential capabilities that would delay launch by 4 weeks. Recommended building strictly the core loop.`;
-        artifactCategory = "architecture";
-        const newDeliverable = `Nexus Ruthless MVP Scope Specification (14-Day Delivery Loop)`;
-        deliverablesCreated.push(newDeliverable);
-
-        setMilestones((prev) =>
-          prev.map((m) =>
-            m.month === 2
-              ? { ...m, keyDeliverables: [...m.keyDeliverables, newDeliverable] }
-              : m
+        return result;
+      } finally {
+        setAgents((prev) =>
+          prev.map((a) =>
+            a.id === foundAgent!.id
+              ? {
+                  ...a,
+                  status: "idle",
+                  routines: a.routines.map((r) =>
+                    r.id === routineId
+                      ? { ...r, status: "completed", lastRun: `Today at ${timeStr}` }
+                      : r
+                  ),
+                }
+              : a
           )
-        );
-
-        const newTaskTitle = `Strip secondary settings and defer custom team roles until after 10 paid pilots`;
-        tasksAdded.push(newTaskTitle);
-        addTask({
-          milestoneId: "m-2",
-          title: newTaskTitle,
-          description: `Keep the MVP interface limited strictly to the primary outcome promise.`,
-          status: "todo",
-          priority: "high",
-          category: "product",
-          dueDate: "This Sprint",
-          estimatedHours: 1.0,
-          aiCoFounderTip: "Every feature you don't build is a feature you don't have to debug.",
-        });
-
-        setProject((prev) => ({
-          ...prev,
-          readinessScore: Math.min(99, prev.readinessScore + 5),
-        }));
-
-        artifactContent = `# MVP Scope Reduction Specification: ${startupName}
-*Nexus Product Architecture Audit*
-
-### Features Stripped:
-- ❌ Custom Team Permissions (Build single-user access only)
-- ❌ Social Authentication Integrations (Use Magic Link only)
-- ❌ Granular Dark/Light Theme Settings (Opinionated Navy design only)
-
-### The Single Atomic Loop:
-Input (${project.tagline}) ➔ Autonomous Processing ➔ Instant Executable Output.
-`;
-
-        logSteps.push(
-          { step: "Backlog Complexity Analysis", timestamp: timeStr, detail: "Identified high-effort low-validation feature branches." },
-          { step: "Core Loop Isolation", timestamp: timeStr, detail: "Cut scope down to essential 1-person task resolution." },
-          { step: "Sprint Compression", timestamp: timeStr, detail: "Shortened launch timeline and boosted readiness score." }
-        );
-      } else {
-        headline = `Executive Sprint Triage & Focus Briefing`;
-        summary = `Audited execution metrics for ${startupName}. Found ${project.metrics.tasksRemainingThisWeek} pending tasks. Prioritized immediate milestone focus.`;
-        artifactCategory = "strategy";
-        const newDeliverable = `Daily Strategic Triage Briefing (${timeStr})`;
-        deliverablesCreated.push(newDeliverable);
-
-        setProject((prev) => ({
-          ...prev,
-          currentWeeklyGoal: `Focus 100% on active milestone deliverables for ${startupName}`,
-          updatedAt: new Date().toISOString().split("T")[0],
-        }));
-
-        artifactContent = `# Daily Executive Triage Briefing: ${startupName}
-*Generated by Alex Vanguard • ${timeStr}*
-
-- **Active Goal**: ${project.currentWeeklyGoal}
-- **Sprint Status**: Readiness Score ${project.readinessScore}/100
-- **Action**: Execute remaining sprint tasks before introducing new feature ideas.
-`;
-
-        logSteps.push(
-          { step: "Telemetry Sweep", timestamp: timeStr, detail: `Examined task statuses and current velocity.` },
-          { step: "Risk Assessment", timestamp: timeStr, detail: "Cleared low-priority distractions." },
-          { step: "Weekly Target Alignment", timestamp: timeStr, detail: "Updated active weekly sprint target." }
         );
       }
+    },
+    [agents, project, milestones, tasks, aiClone, orgKnowledge, integrations, approvalGateEnabled, addTask, addArtifact]
+  );
 
-      // Add to Artifacts Hub
-      addArtifact({
-        title: headline,
-        subtitle: `Generated by ${foundAgent.displayName} on standing schedule`,
-        category: artifactCategory,
-        authorAgentId: foundAgent.id,
-        authorAgentName: foundAgent.displayName,
-        authorAvatar: foundAgent.avatar,
-        format: "markdown",
-        content: artifactContent,
-        summary,
-        tags: [foundAgent.department, "Standing Routine", "Automated"],
-        wordCount: artifactContent.split(/\s+/).length,
+  const toggleApprovalGate = useCallback(() => {
+    setApprovalGateEnabled((prev) => !prev);
+  }, []);
+
+  const resolveApproval = useCallback(
+    (approvalId: string, decision: "approved" | "rejected") => {
+      const target = pendingApprovals.find((p) => p.id === approvalId);
+      if (!target || target.status !== "pending") return;
+
+      if (decision === "approved") {
+        if (target.kind === "deliverable") {
+          addMilestoneDeliverable(`m-${target.milestoneMonth || 1}`, target.title);
+        } else {
+          addTask({
+            milestoneId: `m-${target.milestoneMonth || 1}`,
+            title: target.title,
+            description: target.detail,
+            status: "todo",
+            priority: target.priority ?? "high",
+            category: target.category ?? "validation",
+            dueDate: "This Sprint",
+          });
+        }
+      }
+
+      setPendingApprovals((prev) =>
+        prev.map((item) => (item.id === approvalId ? { ...item, status: decision } : item))
+      );
+    },
+    [pendingApprovals, addMilestoneDeliverable, addTask]
+  );
+
+  const executeSkill = useCallback(
+    async (skill: Skill, targetUrl?: string) => {
+      const res = await fetch("/api/skills/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          skill,
+          targetUrl: targetUrl?.trim() || undefined,
+          project,
+          milestones,
+          tasks,
+          aiClone,
+          orgKnowledge,
+          preferredProvider: integrations.preferredLlmProvider,
+        }),
       });
 
-      const result: RoutineExecutionResult = {
-        id: `exec-${Date.now()}`,
-        routineId,
-        agentId: foundAgent.id,
-        agentName: foundAgent.displayName,
-        agentAvatar: foundAgent.avatar,
-        executedAt: `Today at ${timeStr}`,
-        headline,
-        summary,
-        deliverablesCreated,
-        tasksAdded,
-        logSteps,
+      if (!res.ok) {
+        throw new Error(`Skill execution failed (${res.status})`);
+      }
+
+      const payload = (await res.json()) as {
+        mode: string;
+        model: string;
+        sources?: Array<{ title: string; url: string }>;
+        result: {
+          output: string;
+          deliverableTitle: string;
+          milestoneMonth: number;
+          suggestedTask?: {
+            title: string;
+            description: string;
+            priority: Task["priority"];
+            category: Task["category"];
+            dueDate: string;
+          };
+        };
       };
 
-      setAgents((prev) =>
-        prev.map((a) =>
-          a.id === foundAgent!.id
-            ? {
-                ...a,
-                status: "idle",
-                routines: a.routines.map((r) =>
-                  r.id === routineId
-                    ? { ...r, status: "completed", lastRun: `Today at ${timeStr}` }
-                    : r
-                ),
-              }
-            : a
-        )
-      );
+      const { result } = payload;
+      const monthId = `m-${result.milestoneMonth || 1}`;
+      if (result.deliverableTitle) {
+        addMilestoneDeliverable(monthId, result.deliverableTitle);
+      }
 
-      setExecutionLogs((prev) => [result, ...prev]);
+      if (result.suggestedTask) {
+        if (approvalGateEnabled) {
+          setPendingApprovals((prev) => [
+            {
+              id: `apr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              sourceName: skill.displayName,
+              agentName: skill.assignedAgent,
+              agentAvatar: skill.icon,
+              kind: "task",
+              title: result.suggestedTask!.title,
+              detail: result.suggestedTask!.description,
+              milestoneMonth: result.milestoneMonth || 1,
+              priority: result.suggestedTask!.priority,
+              category: result.suggestedTask!.category,
+              createdAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              status: "pending",
+            },
+            ...prev,
+          ]);
+        } else {
+          addTask({
+            milestoneId: monthId,
+            title: result.suggestedTask.title,
+            description: result.suggestedTask.description,
+            status: "todo",
+            priority: result.suggestedTask.priority,
+            category: result.suggestedTask.category,
+            dueDate: result.suggestedTask.dueDate,
+          });
+        }
+      }
 
-      return result;
+      addArtifact({
+        title: result.deliverableTitle || skill.displayName,
+        subtitle: `Skill: ${skill.name} (${payload.model})`,
+        category:
+          skill.category === "research" || skill.category === "analysis"
+            ? "discovery"
+            : skill.category === "growth" || skill.category === "writing"
+            ? "growth"
+            : "strategy",
+        authorAgentId: skill.id,
+        authorAgentName: skill.assignedAgent,
+        authorAvatar: skill.icon,
+        format: skill.outputFormat,
+        content: result.output,
+        summary: `Executed ${skill.displayName} for ${project.name}.`,
+        tags: [skill.category, skill.name, payload.mode],
+        wordCount: result.output.split(/\s+/).length,
+      });
+
+      return {
+        output: result.output,
+        mode: payload.mode,
+        model: payload.model,
+        sources: payload.sources,
+      };
     },
-    [agents, project, addTask, addArtifact]
+    [
+      project,
+      milestones,
+      tasks,
+      aiClone,
+      orgKnowledge,
+      integrations.preferredLlmProvider,
+      approvalGateEnabled,
+      addMilestoneDeliverable,
+      addTask,
+      addArtifact,
+    ]
   );
+
+  const switchWorkspace = useCallback(
+    async (workspaceId: string) => {
+      const res = await fetch(`/api/workspace?id=${encodeURIComponent(workspaceId)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        workspaces?: WorkspaceSummary[];
+        state?: Record<string, unknown> | null;
+      };
+      if (Array.isArray(data.workspaces)) {
+        setWorkspaces(data.workspaces);
+      }
+      if (data.state) {
+        applyWorkspaceSnapshot(data.state);
+      }
+    },
+    [applyWorkspaceSnapshot]
+  );
+
+  const createNewWorkspace = useCallback(async (name?: string) => {
+    const newId = `sp-${Date.now()}`;
+    const cleanName = name?.trim() || "New Venture";
+    const dateNow = new Date().toISOString().split("T")[0];
+    const freshProject: StartupProject = {
+      ...initialStartupProject,
+      id: newId,
+      name: cleanName,
+      tagline: "Validating core customer pain and willingness-to-pay",
+      stage: "ideation",
+      progressPercent: 10,
+      readinessScore: 35,
+      createdAt: dateNow,
+      updatedAt: dateNow,
+      metrics: {
+        interviewsCompleted: 0,
+        waitlistCount: 0,
+        mvpProgress: 10,
+        tasksRemainingThisWeek: initialTasks.length,
+      },
+    };
+    setProject(freshProject);
+    setMilestones(initialMilestones);
+    setTasks(initialTasks);
+    setPendingApprovals([]);
+    setExecutionLogs(initialExecutionLogs);
+  }, []);
 
   // Reset to Demo Data
   const resetToDemo = useCallback(() => {
@@ -916,14 +1169,23 @@ ${project.blockers.map((b) => `- **${b.severity.toUpperCase()}**: ${b.title}\n  
         orgKnowledge,
         integrations,
         onboardingData,
+        workspaces,
+        pendingApprovals,
+        approvalGateEnabled,
         isHydrated,
         createProjectFromOnboarding,
+        applyGeneratedRoadmap,
+        switchWorkspace,
+        createNewWorkspace,
         toggleTaskStatus,
         addTask,
         deleteTask,
         addMilestoneDeliverable,
         updateProject,
         runStandingRoutine,
+        executeSkill,
+        toggleApprovalGate,
+        resolveApproval,
         toggleAgentEnabled,
         addCustomAgent,
         addArtifact,

@@ -37,6 +37,7 @@ export const KnowledgeCenter: React.FC = () => {
   const [activeTab, setActiveTab] = useState<"ai-clone" | "org" | "integrations">("ai-clone");
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [telegramStatus, setTelegramStatus] = useState<string | null>(null);
+  const [discordStatus, setDiscordStatus] = useState<string | null>(null);
 
   // AI Clone form state
   const [cloneForm, setCloneForm] = useState<AICloneProfile>(aiClone);
@@ -76,17 +77,59 @@ export const KnowledgeCenter: React.FC = () => {
     setTimeout(() => setSaveSuccess(false), 2500);
   };
 
-  const testTelegramPing = () => {
+  const testTelegramPing = async () => {
     if (!intForm.telegramBotToken || !intForm.telegramChatId) {
-      setTelegramStatus("Please enter both Bot Token and Chat ID to simulate connection.");
+      setTelegramStatus("Please enter both Bot Token and Chat ID to test live delivery.");
       return;
     }
-    setTelegramStatus("Sending test dispatch to Telegram...");
-    setTimeout(() => {
-      setTelegramStatus(
-        `✓ Success! Test alert dispatched to Telegram Chat ID [${intForm.telegramChatId}]: "⚡ AI Co-Founder Alert: Nexus completed MVP Scope Reduction for ${project.name}."`
-      );
-    }, 1000);
+    setTelegramStatus("Sending live test dispatch to Telegram...");
+    try {
+      const res = await fetch("/api/integrations/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: "telegram",
+          telegramBotToken: intForm.telegramBotToken,
+          telegramChatId: intForm.telegramChatId,
+          message: `⚡ AI Co-Founder Alert: Live bridge verified for ${project.name}.`,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; detail?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        setTelegramStatus(`✗ Failed: ${data.error || "Check bot token and chat ID."}`);
+        return;
+      }
+      setTelegramStatus(`✓ ${data.detail || "Test alert delivered to Telegram."}`);
+    } catch {
+      setTelegramStatus("✗ Network error while testing Telegram bridge.");
+    }
+  };
+
+  const testDiscordPing = async () => {
+    if (!intForm.discordWebhookUrl) {
+      setDiscordStatus("Please enter a Discord Webhook URL to test live delivery.");
+      return;
+    }
+    setDiscordStatus("Sending live test dispatch to Discord...");
+    try {
+      const res = await fetch("/api/integrations/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: "discord",
+          discordWebhookUrl: intForm.discordWebhookUrl,
+          message: `⚡ AI Co-Founder Alert: Discord webhook verified for ${project.name}.`,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; detail?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        setDiscordStatus(`✗ Failed: ${data.error || "Check Discord webhook URL."}`);
+        return;
+      }
+      setDiscordStatus(`✓ ${data.detail || "Test alert delivered to Discord."}`);
+    } catch {
+      setDiscordStatus("✗ Network error while testing Discord webhook.");
+    }
   };
 
   return (
@@ -619,6 +662,61 @@ export const KnowledgeCenter: React.FC = () => {
               </div>
             </div>
 
+            {/* Discord Webhook */}
+            <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
+                    💬
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Discord Webhook Dispatch</h3>
+                    <p className="text-xs text-slate-400">Stream routine deliverables and approval alerts to your team channel</p>
+                  </div>
+                </div>
+
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={intForm.discordEnabled}
+                    onChange={(e) => setIntForm({ ...intForm, discordEnabled: e.target.checked })}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500"></div>
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  Discord Webhook URL
+                </label>
+                <input
+                  type="url"
+                  value={intForm.discordWebhookUrl}
+                  onChange={(e) => setIntForm({ ...intForm, discordWebhookUrl: e.target.value })}
+                  placeholder="https://discord.com/api/webhooks/..."
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-navy-900 border border-slate-700 text-white font-mono"
+                />
+              </div>
+
+              <div className="pt-1 flex items-center justify-between">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={testDiscordPing}
+                  leftIcon={<Send className="w-3.5 h-3.5" />}
+                >
+                  Test Discord Ping
+                </Button>
+                {discordStatus && (
+                  <span className="text-xs text-indigo-300 font-mono animate-fade-in">
+                    {discordStatus}
+                  </span>
+                )}
+              </div>
+            </div>
+
             {/* Preferred LLM Provider */}
             <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-3">
               <h3 className="text-xs font-bold text-white flex items-center gap-2">
@@ -631,9 +729,9 @@ export const KnowledgeCenter: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                 {[
-                  { id: "gemini", name: "Google Gemini 1.5", badge: "Fast & High Token Limit" },
-                  { id: "anthropic", name: "Claude 3.5 Haiku / Sonnet", badge: "Agent SDK Optimized" },
-                  { id: "openai", name: "OpenAI GPT-4o Mini", badge: "Direct Reasoning" },
+                  { id: "gemini", name: "Google Gemini 4 Hydrogen / Neon", badge: "Interactions API + Search Grounding" },
+                  { id: "anthropic", name: "Claude 3.5 Haiku / Sonnet", badge: "Anthropic Messages API" },
+                  { id: "openai", name: "OpenAI GPT-4o Mini", badge: "Chat Completions API" },
                 ].map((item) => (
                   <div
                     key={item.id}

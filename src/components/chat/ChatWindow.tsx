@@ -2,7 +2,6 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { ChatMessage } from "./ChatMessage";
 import { initialChatMessages, MockChatMessage } from "@/lib/mock-data";
@@ -10,21 +9,62 @@ import { useStartup } from "@/context/StartupContext";
 import {
   Send,
   Sparkles,
-  BotMessageSquare,
-  HelpCircle,
-  RefreshCw,
-  Info,
+  Globe,
+  RotateCcw,
+  Users,
 } from "lucide-react";
 
+const CHAT_STORAGE_KEY = "ai_cofounder_chat_v1";
+
+function getSuggestedAction(agentId: string): MockChatMessage["suggestedAction"] {
+  if (agentId === "scout-validation") {
+    return { label: "Run Scout Discovery Routine", route: "/agents" };
+  }
+  if (agentId === "pulse-growth") {
+    return { label: "View Growth Routines", route: "/agents" };
+  }
+  if (agentId === "nexus-product") {
+    return { label: "Run Scope Reduction Audit", route: "/agents" };
+  }
+  return { label: "Open Founder Dashboard", route: "/dashboard" };
+}
+
 export const ChatWindow: React.FC = () => {
-  const { project, milestones, tasks, agents } = useStartup();
+  const { project, milestones, tasks, agents, aiClone, orgKnowledge, integrations, isHydrated } =
+    useStartup();
   const [messages, setMessages] = useState<MockChatMessage[]>(initialChatMessages);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState<string>("vanguard-strategy");
+  const [useSearch, setUseSearch] = useState<boolean>(false);
+  const [councilMode, setCouncilMode] = useState<boolean>(false);
+  const [interactionIdsByAgent, setInteractionIdsByAgent] = useState<Record<string, string>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const activeAgent = agents.find((a) => a.id === selectedAgentId) || agents[0];
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(CHAT_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed);
+        }
+      }
+    } catch {
+      // Ignore invalid stored chat history
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    try {
+      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages.slice(-40)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [messages, isHydrated]);
 
   const presetQuestionsByAgent: Record<string, string[]> = {
     "vanguard-strategy": [
@@ -55,83 +95,195 @@ export const ChatWindow: React.FC = () => {
     `Review our 90-day execution milestone velocity.`,
   ];
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
-  const handleSend = (textToSend?: string) => {
-    const userQuery = textToSend || input;
-    if (!userQuery.trim()) return;
+  const handleResetChat = () => {
+    setMessages(initialChatMessages);
+    setInteractionIdsByAgent({});
+    try {
+      localStorage.removeItem(CHAT_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  };
 
+  const handleSend = async (textToSend?: string) => {
+    const userQuery = (textToSend || input).trim();
+    if (!userQuery || isTyping) return;
+
+    const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userMsg: MockChatMessage = {
       id: `msg-${Date.now()}`,
       sender: "user",
-      text: userQuery.trim(),
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      text: userQuery,
+      timestamp: nowTime,
     };
+
+    const historySnapshot = messages.slice(-10).map((m) => ({
+      role: m.sender === "user" ? ("user" as const) : ("assistant" as const),
+      text: m.text,
+    }));
+
+    const aiMsgId = `ai-msg-${Date.now() + 1}`;
+    const shouldStream = !councilMode && integrations.preferredLlmProvider === "gemini";
 
     setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInput("");
     setIsTyping(true);
 
-    // Send to /api/chat with fallback
-    fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: userQuery.trim(),
-        agentId: selectedAgentId,
-        projectName: project.name,
-        targetMarket: project.targetMarket,
-        stage: project.stage,
-      }),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("API call returned non-200");
-        const data = await res.json();
-        return data.message as string;
-      })
-      .catch(() => {
-        // Fallback to contextual heuristic persona response
-        if (selectedAgentId === "scout-validation") {
-          return `[Scout • Customer Discovery]\n\nWhen speaking with ${project.targetMarket} regarding "${project.tagline}":\n\n1. Never pitch the solution upfront. Say: "We're researching how teams handle this today."\n2. Ask: "When was the last time this problem occurred?"\n3. "What have you already tried or purchased to solve it?"\n\nIf they haven't spent real time or money in the last 60 days, it is a low-urgency pain.`;
-        } else if (selectedAgentId === "pulse-growth") {
-          return `[Pulse • Growth & Outbound]\n\nFor ${project.name} targeting ${project.targetMarket}:\n\nSubject: Quick question about ${project.targetMarket.split(" ")[0] || "operations"}\n\n"Hey {Name} - noticed you lead {Area} at {Company}. We're building a lightweight framework for ${project.tagline}.\n\nNot pitching anything—just doing 15-min discovery with 5 founders this week to see how you solve this currently. Open to sharing your perspective?"\n\nThis simple zero-pitch angle converts cold leads at 28-34%.`;
-        } else if (selectedAgentId === "nexus-product") {
-          return `[Nexus • Product & Architecture]\n\nRuthless MVP Rule for ${project.name}:\n\nYour MVP must do ONE thing so well that users tolerate the lack of everything else. Strip custom settings, multi-user permissions, and billing tier toggles.\n\nDeliverable goal: A single happy path where ${project.targetMarket} achieves value in under 3 minutes.`;
-        } else {
-          return `[Alex Vanguard • Chief of Staff]\n\nStrategic perspective on "${userQuery.trim()}" for ${project.name}:\n\n1. Alignment: Verify this directly satisfies an active Month ${milestones.find(m => m.status === 'in_progress')?.month || 1} deliverable.\n2. Leverage: Don't spend more than 2 hours without external market validation.\n3. Standing Agent dispatch: Check our autonomous agents roster for specialized routines.`;
+    const requestBody = {
+      message: userQuery,
+      agentId: selectedAgentId,
+      agentDisplayName: activeAgent?.displayName,
+      agentRole: activeAgent?.role,
+      systemPrompt: activeAgent?.systemPrompt,
+      project,
+      projectName: project.name,
+      targetMarket: project.targetMarket,
+      stage: project.stage,
+      aiClone,
+      orgKnowledge,
+      milestones,
+      tasks,
+      history: historySnapshot,
+      previousInteractionId: interactionIdsByAgent[selectedAgentId],
+      preferredProvider: integrations.preferredLlmProvider,
+      useSearch: useSearch || selectedAgentId === "scout-validation",
+      stream: shouldStream,
+      council: councilMode,
+    };
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!res.ok) throw new Error("API call returned non-200");
+
+      const contentType = res.headers.get("content-type") || "";
+      if (contentType.includes("text/event-stream") && res.body) {
+        const placeholderMsg: MockChatMessage = {
+          id: aiMsgId,
+          sender: "ai",
+          text: "",
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          agentName: activeAgent?.displayName || "AI Co-Founder",
+          suggestedAction: getSuggestedAction(selectedAgentId),
+        };
+        setMessages((prev) => [...prev, placeholderMsg]);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const blocks = buffer.split("\n\n");
+          buffer = blocks.pop() ?? "";
+
+          for (const block of blocks) {
+            const lines = block.split("\n");
+            let eventName = "message";
+            let dataStr = "";
+            for (const line of lines) {
+              if (line.startsWith("event:")) eventName = line.slice(6).trim();
+              if (line.startsWith("data:")) dataStr += line.slice(5).trim();
+            }
+            if (!dataStr) continue;
+
+            try {
+              const payload = JSON.parse(dataStr) as Record<string, unknown>;
+              if (eventName === "delta" && typeof payload.delta === "string") {
+                const deltaText = payload.delta;
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === aiMsgId ? { ...m, text: m.text + deltaText } : m))
+                );
+              } else if (eventName === "thought" && typeof payload.delta === "string") {
+                const thoughtDelta = payload.delta;
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === aiMsgId
+                      ? { ...m, thoughtSummary: (m.thoughtSummary || "") + thoughtDelta }
+                      : m
+                  )
+                );
+              } else if (eventName === "sources" && Array.isArray(payload.sources)) {
+                const sources = payload.sources as Array<{ title: string; url: string }>;
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === aiMsgId ? { ...m, sources } : m))
+                );
+              } else if (eventName === "done") {
+                const model = typeof payload.model === "string" ? payload.model : undefined;
+                const interactionId =
+                  typeof payload.interactionId === "string" ? payload.interactionId : undefined;
+                if (interactionId) {
+                  setInteractionIdsByAgent((prev) => ({
+                    ...prev,
+                    [selectedAgentId]: interactionId,
+                  }));
+                }
+                if (model) {
+                  setMessages((prev) =>
+                    prev.map((m) => (m.id === aiMsgId ? { ...m, model } : m))
+                  );
+                }
+              }
+            } catch {
+              // Ignore malformed SSE chunk
+            }
+          }
         }
-      })
-      .then((replyText) => {
-        let suggestedAction: MockChatMessage["suggestedAction"] = undefined;
-        if (selectedAgentId === "scout-validation") {
-          suggestedAction = { label: "Run Scout Discovery Routine", route: "/agents" };
-        } else if (selectedAgentId === "pulse-growth") {
-          suggestedAction = { label: "View Growth Routines", route: "/agents" };
-        } else if (selectedAgentId === "nexus-product") {
-          suggestedAction = { label: "Run Scope Reduction Audit", route: "/agents" };
-        } else {
-          suggestedAction = { label: "Open Founder Dashboard", route: "/dashboard" };
+      } else {
+        const data = (await res.json()) as {
+          message: string;
+          model?: string;
+          agent?: string;
+          interactionId?: string;
+          thoughtSummary?: string;
+          sources?: Array<{ title: string; url: string }>;
+        };
+
+        if (data.interactionId) {
+          setInteractionIdsByAgent((prev) => ({
+            ...prev,
+            [selectedAgentId]: data.interactionId!,
+          }));
         }
 
         const aiMsg: MockChatMessage = {
-          id: `ai-msg-${Date.now()}`,
+          id: aiMsgId,
           sender: "ai",
-          text: replyText,
+          text: data.message,
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          suggestedAction,
+          agentName: data.agent || activeAgent?.displayName,
+          model: data.model,
+          thoughtSummary: data.thoughtSummary,
+          sources: data.sources,
+          suggestedAction: getSuggestedAction(selectedAgentId),
         };
-
         setMessages((prev) => [...prev, aiMsg]);
-      })
-      .finally(() => {
-        setIsTyping(false);
-      });
+      }
+    } catch {
+      const fallbackMsg: MockChatMessage = {
+        id: aiMsgId,
+        sender: "ai",
+        text: `[${activeAgent?.displayName || "Alex Vanguard"}] Could not reach /api/chat. Verify your server is running and try again.`,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        agentName: activeAgent?.displayName,
+        model: "offline-fallback",
+        suggestedAction: getSuggestedAction(selectedAgentId),
+      };
+      setMessages((prev) => [...prev, fallbackMsg]);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   return (
@@ -159,14 +311,53 @@ export const ChatWindow: React.FC = () => {
           </div>
         </div>
 
-        {/* Link to Autonomous Roster */}
-        <Link
-          href="/agents"
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-slate-800 text-xs text-brand-cyan border border-slate-700/60 transition-colors self-start sm:self-center"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>All Autonomous Agents</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+          <button
+            type="button"
+            onClick={() => setCouncilMode((v) => !v)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border transition-colors ${
+              councilMode
+                ? "bg-brand-violet/20 text-brand-violet border-brand-violet/40"
+                : "bg-navy-900 text-slate-400 hover:text-white border-slate-700/60"
+            }`}
+            title="Run Alex Vanguard, Scout, and Nexus simultaneously on one decision"
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Council {councilMode ? "On" : "Off"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setUseSearch((v) => !v)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border transition-colors ${
+              useSearch
+                ? "bg-brand-cyan/15 text-brand-cyan border-brand-cyan/40"
+                : "bg-navy-900 text-slate-400 hover:text-white border-slate-700/60"
+            }`}
+            title="Enable Google Search Grounding for live market & competitor facts"
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>Web Grounding {useSearch ? "On" : "Off"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleResetChat}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-slate-800 text-xs text-slate-400 hover:text-white border border-slate-700/60 transition-colors"
+            title="Reset conversation thread"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+
+          <Link
+            href="/agents"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-slate-800 text-xs text-brand-cyan border border-slate-700/60 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>All Autonomous Agents</span>
+          </Link>
+        </div>
       </div>
 
       {/* Agent Switcher Bar */}
@@ -215,7 +406,7 @@ export const ChatWindow: React.FC = () => {
         {isTyping && (
           <div className="flex items-center gap-2 text-xs text-brand-cyan">
             <Sparkles className="w-4 h-4 animate-spin" />
-            <span>AI Co-Founder is analyzing your startup context...</span>
+            <span>{activeAgent?.displayName || "AI Co-Founder"} is synthesizing with your KB & AI-Clone rules...</span>
           </div>
         )}
 
@@ -242,7 +433,7 @@ export const ChatWindow: React.FC = () => {
             type="submit"
             size="md"
             variant="primary"
-            disabled={!input.trim()}
+            disabled={!input.trim() || isTyping}
             rightIcon={<Send className="w-4 h-4" />}
           >
             Send
@@ -250,7 +441,8 @@ export const ChatWindow: React.FC = () => {
         </form>
 
         <p className="mt-2 text-[10px] text-slate-400 text-center">
-          Advice is tailored for early-stage B2B/B2C SaaS validation. Backend LLM connectors configurable via <code className="text-slate-300 font-mono">.env.local</code>.
+          Grounded in your Org KB, Founder AI-Clone rules, and active 90-day milestones. Provider:{" "}
+          <code className="text-slate-300 font-mono">{integrations.preferredLlmProvider}</code>.
         </p>
       </div>
     </div>

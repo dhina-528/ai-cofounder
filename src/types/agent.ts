@@ -42,6 +42,21 @@ export interface RoutineExecutionStep {
   detail: string;
 }
 
+export interface PendingApproval {
+  id: string;
+  sourceName: string;
+  agentName: string;
+  agentAvatar: string;
+  kind: 'task' | 'deliverable' | 'scope_cut';
+  title: string;
+  detail: string;
+  milestoneMonth: number;
+  priority?: 'urgent' | 'high' | 'medium' | 'low';
+  category?: 'product' | 'validation' | 'marketing' | 'tech' | 'fundraising';
+  createdAt: string;
+  status: 'pending' | 'approved' | 'rejected';
+}
+
 export interface RoutineExecutionResult {
   id: string;
   routineId: string;

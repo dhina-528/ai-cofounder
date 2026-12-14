@@ -7,6 +7,10 @@ export interface MockChatMessage {
   sender: 'ai' | 'user';
   text: string;
   timestamp: string;
+  agentName?: string;
+  model?: string;
+  thoughtSummary?: string;
+  sources?: Array<{ title: string; url: string }>;
   suggestedAction?: {
     label: string;
     route?: string;

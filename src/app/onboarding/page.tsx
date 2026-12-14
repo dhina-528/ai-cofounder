@@ -25,9 +25,11 @@ import {
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { createProjectFromOnboarding } = useStartup();
+  const { createProjectFromOnboarding, applyGeneratedRoadmap, integrations } = useStartup();
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [generatedRoadmap, setGeneratedRoadmap] = useState<Milestone[] | null>(null);
+  const [websiteUrl, setWebsiteUrl] = useState<string>("");
+  const [isGenerating, setIsGenerating] = useState<boolean>(false);
 
   const [formData, setFormData] = useState<OnboardingFormValues>({
     name: "",
@@ -47,17 +49,48 @@ export default function OnboardingPage() {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleNext = (e: React.FormEvent) => {
+  const handleNext = async (e: React.FormEvent) => {
     e.preventDefault();
     if (currentStep < 3) {
       setCurrentStep(currentStep + 1);
-    } else {
-      // Step 3 submission -> generate and save project to central StartupContext
-      createProjectFromOnboarding(formData);
-      const roadmap = generateRoadmapFromOnboarding(formData);
-      setGeneratedRoadmap(roadmap);
-      setCurrentStep(4);
+      return;
     }
+
+    createProjectFromOnboarding(formData);
+    setIsGenerating(true);
+
+    try {
+      const res = await fetch("/api/onboarding/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          values: formData,
+          websiteUrl: websiteUrl.trim() || undefined,
+          preferredProvider: integrations.preferredLlmProvider,
+        }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          milestones?: Milestone[];
+          tasks?: import("@/types/task").Task[];
+        };
+        if (Array.isArray(data.milestones) && data.milestones.length > 0) {
+          applyGeneratedRoadmap(data.milestones, data.tasks ?? []);
+          setGeneratedRoadmap(data.milestones);
+          setCurrentStep(4);
+          return;
+        }
+      }
+    } catch {
+      // Fall back to deterministic roadmap generator
+    } finally {
+      setIsGenerating(false);
+    }
+
+    const roadmap = generateRoadmapFromOnboarding(formData);
+    setGeneratedRoadmap(roadmap);
+    setCurrentStep(4);
   };
 
   return (
@@ -146,6 +179,19 @@ export default function OnboardingPage() {
                     value={formData.tagline}
                     onChange={handleChange}
                     placeholder="e.g. Automated SOC2 compliance auditing for seed-stage SaaS"
+                    className="w-full px-4 py-2.5 text-xs sm:text-sm rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Existing Website / Landing Page URL <span className="text-slate-500 font-normal">(optional — AI reads context)</span>
+                  </label>
+                  <input
+                    type="url"
+                    value={websiteUrl}
+                    onChange={(e) => setWebsiteUrl(e.target.value)}
+                    placeholder="https://yourstartup.com"
                     className="w-full px-4 py-2.5 text-xs sm:text-sm rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
                   />
                 </div>
@@ -313,10 +359,11 @@ export default function OnboardingPage() {
                 <Button
                   type="submit"
                   variant="glow"
-                  leftIcon={<Sparkles className="w-4 h-4" />}
+                  disabled={isGenerating}
+                  leftIcon={<Sparkles className={`w-4 h-4 ${isGenerating ? "animate-spin" : ""}`} />}
                   rightIcon={<Rocket className="w-4 h-4" />}
                 >
-                  Synthesize 90-Day Plan
+                  {isGenerating ? "Synthesizing Plan..." : "Synthesize 90-Day Plan"}
                 </Button>
               </div>
             </form>

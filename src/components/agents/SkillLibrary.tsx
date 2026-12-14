@@ -18,11 +18,13 @@ import {
 } from "lucide-react";
 
 export const SkillLibrary: React.FC = () => {
-  const { project, addTask, addMilestoneDeliverable } = useStartup();
+  const { project, executeSkill } = useStartup();
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [activeSkillModal, setActiveSkillModal] = useState<Skill | null>(null);
+  const [targetUrl, setTargetUrl] = useState<string>("");
   const [isExecuting, setIsExecuting] = useState(false);
   const [executionOutput, setExecutionOutput] = useState<string | null>(null);
+  const [executionMeta, setExecutionMeta] = useState<string | null>(null);
 
   const categories = [
     { id: "all", label: "All Skills" },
@@ -41,35 +43,17 @@ export const SkillLibrary: React.FC = () => {
   const handleExecuteSkill = async (skill: Skill) => {
     setIsExecuting(true);
     setExecutionOutput(null);
+    setExecutionMeta(null);
 
-    await new Promise((r) => setTimeout(r, 900));
-
-    let output = "";
-    if (skill.id === "seo-audit") {
-      output = `[SEO & Content Audit Score: 88/100]\n\nTarget Page: Landing Hero for "${project.name}"\n\n• H1 Structure: PASS (Clear execution promise)\n• Value Hook: PASS ("${project.tagline}")\n• Actionable Fix: Add proof badge next to waitlist input to increase conversion by ~4.2%.\n\nDeliverable injected into Month 1 roadmap.`;
-      addMilestoneDeliverable("m-1", `SEO & Content Audit: 88/100 for ${project.name}`);
-    } else if (skill.id === "article-writing") {
-      output = `[Thought-Leadership Article Draft Synthesized]\n\nTitle: Why ${project.targetMarket} Are Ditching Manual Workflows for Automated Execution\n\n1. The Problem: Founders spend 14+ hours per week cutting decks manually.\n2. The Solution: How ${project.name} turns unstructured raw hypotheses into 90-day execution.\n3. The Wedge: Low-overhead, autonomous co-founder operations.\n\nWord count: 1,420 words. Formatted in GitHub markdown.`;
-      addMilestoneDeliverable("m-1", `Thought-Leadership Article Draft (1,420 words)`);
-      addTask({
-        milestoneId: "m-1",
-        title: `Publish thought-leadership article to LinkedIn and founder communities`,
-        description: `Use synthesized draft to drive first 100 waitlist clicks.`,
-        status: "todo",
-        priority: "high",
-        category: "marketing",
-        dueDate: "This Sprint",
-      });
-    } else if (skill.id === "financial-yesterday") {
-      output = `[Daily Financial & Stripe Health Triage]\n\n• Active Monetization Hypothesis: ${project.name} Beta Pricing\n• Target Pricing: Pilot Tier ($99–$199/mo)\n• 90-Day Revenue Target: Initial 10 paid design partners\n• Gateway Readiness: Test webhooks verified. Ready for live self-serve pilot onboarding.`;
-      addMilestoneDeliverable("m-3", `Financial Health & Stripe Gateway Checklist`);
-    } else {
-      output = `[${skill.displayName} Execution Complete]\n\nSynthesized actionable recommendations for ${project.name} targeting ${project.targetMarket}. Injected into sprint deliverables.`;
-      addMilestoneDeliverable("m-1", `${skill.displayName} Deliverable`);
+    try {
+      const res = await executeSkill(skill, targetUrl);
+      setExecutionOutput(res.output);
+      setExecutionMeta(`Mode: ${res.mode} • Model: ${res.model}`);
+    } catch {
+      setExecutionOutput("Failed to execute skill via /api/skills/run. Check server logs.");
+    } finally {
+      setIsExecuting(false);
     }
-
-    setExecutionOutput(output);
-    setIsExecuting(false);
   };
 
   return (
@@ -192,14 +176,34 @@ export const SkillLibrary: React.FC = () => {
               </p>
             </div>
 
+            {(activeSkillModal.id === "seo-audit" || activeSkillModal.id === "research-serp") && (
+              <div className="space-y-1.5 text-xs">
+                <label className="font-bold uppercase tracking-wider text-slate-400 block">
+                  Optional Target URL to Inspect
+                </label>
+                <input
+                  type="url"
+                  value={targetUrl}
+                  onChange={(e) => setTargetUrl(e.target.value)}
+                  placeholder="https://yourstartup.com"
+                  className="w-full px-3 py-2 rounded-xl bg-navy-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+                />
+              </div>
+            )}
+
             {/* Execution Result Box */}
             {executionOutput && (
               <div className="space-y-2 text-xs">
-                <h4 className="font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Execution Output Artifact</span>
-                </h4>
-                <pre className="text-emerald-300 bg-navy-950 p-3 rounded-xl border border-emerald-500/30 whitespace-pre-wrap leading-relaxed font-sans text-xs">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Execution Output Artifact</span>
+                  </h4>
+                  {executionMeta && (
+                    <span className="text-[10px] font-mono text-slate-400">{executionMeta}</span>
+                  )}
+                </div>
+                <pre className="text-emerald-300 bg-navy-950 p-3 rounded-xl border border-emerald-500/30 whitespace-pre-wrap leading-relaxed font-sans text-xs max-h-60 overflow-y-auto">
                   {executionOutput}
                 </pre>
               </div>
