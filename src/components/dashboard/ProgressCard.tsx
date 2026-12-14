@@ -18,6 +18,11 @@ import {
   Check,
   RotateCcw,
   Trash2,
+  Brain,
+  ShieldAlert,
+  DollarSign,
+  Compass,
+  RotateCw,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -26,7 +31,18 @@ interface ProgressCardProps {
 }
 
 export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
-  const { updateProject, addBlocker, toggleBlockerResolved, deleteBlocker } = useStartup();
+  const {
+    updateProject,
+    addBlocker,
+    toggleBlockerResolved,
+    deleteBlocker,
+    intelligenceReport = null,
+    isGeneratingIntelligence = false,
+    generateIntelligence,
+  } = useStartup();
+
+  const [focusAreaInput, setFocusAreaInput] = useState("");
+  const [intelligenceError, setIntelligenceError] = useState<string | null>(null);
 
   const [isEditingInterviews, setIsEditingInterviews] = useState(false);
   const [interviewsInput, setInterviewsInput] = useState(
@@ -103,6 +119,20 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
     setBlockerSeverity("medium");
     setBlockerAction("");
     setIsAddingBlocker(false);
+  };
+
+  const handleGenerateIntelligence = async () => {
+    if (!generateIntelligence) return;
+    setIntelligenceError(null);
+    try {
+      await generateIntelligence(focusAreaInput.trim() || undefined);
+    } catch (err) {
+      setIntelligenceError(
+        err instanceof Error
+          ? err.message
+          : "Failed to generate startup intelligence report."
+      );
+    }
   };
   return (
     <div className="space-y-6">
@@ -571,6 +601,192 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                 </div>
               );
             })}
+          </div>
+        )}
+      </GlassCard>
+
+      {/* Startup Intelligence (SWOT, Positioning, Pricing & Risks) */}
+      <GlassCard className="p-5 bg-navy-900/70 border-slate-800 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Brain className="w-4 h-4 text-brand-violet" />
+            <h3 className="text-sm font-bold text-white">
+              Startup Intelligence (SWOT, Positioning, Pricing &amp; Risks)
+            </h3>
+            {intelligenceReport && (
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase ${
+                  intelligenceReport.mode === "live"
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                    : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                }`}
+              >
+                {intelligenceReport.mode}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input
+              type="text"
+              aria-label="Optional intelligence focus area"
+              placeholder="Focus area (optional, e.g. B2B pricing)"
+              value={focusAreaInput}
+              onChange={(e) => setFocusAreaInput(e.target.value)}
+              className="px-3 py-1.5 text-xs rounded-lg bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              disabled={isGeneratingIntelligence}
+              onClick={() => void handleGenerateIntelligence()}
+              leftIcon={
+                isGeneratingIntelligence ? (
+                  <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )
+              }
+            >
+              {isGeneratingIntelligence ? "Generating..." : "Generate Intelligence"}
+            </Button>
+          </div>
+        </div>
+
+        {intelligenceError && (
+          <p role="alert" className="text-xs text-rose-400">
+            {intelligenceError}
+          </p>
+        )}
+
+        {!intelligenceReport ? (
+          <div className="p-6 text-center text-xs text-slate-400 rounded-xl border border-dashed border-slate-800">
+            Synthesize a structured SWOT analysis, market positioning wedge, pricing strategy, and prioritized risk/opportunity matrix from your live workspace data.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Provider: {intelligenceReport.provider}</span>
+              <span>
+                Generated {new Date(intelligenceReport.generatedAt).toLocaleString()}
+              </span>
+            </div>
+
+            {/* 4-Quadrant SWOT */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[
+                {
+                  title: "Strengths",
+                  items: intelligenceReport.swot.strengths,
+                  accent: "border-emerald-500/30 text-emerald-300",
+                },
+                {
+                  title: "Weaknesses",
+                  items: intelligenceReport.swot.weaknesses,
+                  accent: "border-amber-500/30 text-amber-300",
+                },
+                {
+                  title: "Opportunities",
+                  items: intelligenceReport.swot.opportunities,
+                  accent: "border-cyan-500/30 text-cyan-300",
+                },
+                {
+                  title: "Threats",
+                  items: intelligenceReport.swot.threats,
+                  accent: "border-rose-500/30 text-rose-300",
+                },
+              ].map((quadrant) => (
+                <div
+                  key={quadrant.title}
+                  className={`p-3.5 rounded-xl bg-navy-950/80 border ${quadrant.accent.split(" ")[0]} space-y-2`}
+                >
+                  <h4
+                    className={`text-xs font-bold uppercase tracking-wider ${
+                      quadrant.accent.split(" ")[1]
+                    }`}
+                  >
+                    {quadrant.title}
+                  </h4>
+                  <ul className="space-y-1.5 text-xs text-slate-300 list-disc list-inside">
+                    {quadrant.items.map((item, idx) => (
+                      <li key={idx} className="leading-relaxed">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+
+            {/* Market Positioning & Pricing Strategy */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl bg-navy-950/80 border border-slate-800 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-brand-cyan uppercase tracking-wider">
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>Market Positioning</span>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {intelligenceReport.marketPositioning}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-navy-950/80 border border-slate-800 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 uppercase tracking-wider">
+                  <DollarSign className="w-3.5 h-3.5" />
+                  <span>Pricing Strategy</span>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {intelligenceReport.pricingStrategy}
+                </p>
+              </div>
+            </div>
+
+            {/* Risk & Opportunity Matrix */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300 uppercase tracking-wider">
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                <span>Risk &amp; Opportunity Matrix</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {intelligenceReport.riskOpportunityMatrix.map((entry, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-xl bg-navy-950/70 border border-slate-800 space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-semibold text-white">
+                        {entry.item}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                            entry.type === "opportunity"
+                              ? "bg-cyan-500/15 text-cyan-300"
+                              : "bg-rose-500/15 text-rose-300"
+                          }`}
+                        >
+                          {entry.type}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                            entry.severity === "high"
+                              ? "bg-rose-500/20 text-rose-300"
+                              : entry.severity === "medium"
+                              ? "bg-amber-500/20 text-amber-300"
+                              : "bg-slate-700 text-slate-300"
+                          }`}
+                        >
+                          {entry.severity}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      {entry.mitigationOrAction}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </GlassCard>

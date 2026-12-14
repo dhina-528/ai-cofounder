@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
+import {
+  getBlockingDependencies,
+  hasCircularDependency,
+} from "@/lib/ai/adaptive-planner";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { taskUpdateSchema } from "@/lib/validation";
 import { serializeWorkspaceState, syncWorkspaceProgress } from "@/lib/workspace-serializer";
+import type { TaskStatus } from "@/types/task";
 
 export async function PATCH(
   request: Request,
@@ -30,10 +35,17 @@ export async function PATCH(
     );
   }
 
-  const existingTask = await prisma.task.findFirst({
-    where: { id: taskId, workspaceId },
-    select: { id: true },
+  const workspaceTasks = await prisma.task.findMany({
+    where: { workspaceId },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      dependsOnTaskIds: true,
+    },
   });
+
+  const existingTask = workspaceTasks.find((t) => t.id === taskId);
   if (!existingTask) {
     return NextResponse.json({ error: "Task not found." }, { status: 404 });
   }
@@ -52,6 +64,56 @@ export async function PATCH(
     }
   }
 
+  let normalizedDeps: string[] | undefined;
+  if (data.dependsOnTaskIds !== undefined) {
+    normalizedDeps = Array.from(
+      new Set(data.dependsOnTaskIds.map((id) => id.trim()).filter(Boolean))
+    );
+
+    const workspaceTaskIds = new Set(workspaceTasks.map((t) => t.id));
+    const unknownDep = normalizedDeps.find((depId) => !workspaceTaskIds.has(depId));
+    if (unknownDep) {
+      return NextResponse.json(
+        { error: `Dependency task "${unknownDep}" was not found in this workspace.` },
+        { status: 400 }
+      );
+    }
+
+    if (hasCircularDependency(workspaceTasks, taskId, normalizedDeps)) {
+      return NextResponse.json(
+        { error: "Circular task dependency detected." },
+        { status: 400 }
+      );
+    }
+  }
+
+  const effectiveDeps = normalizedDeps ?? existingTask.dependsOnTaskIds ?? [];
+  if (data.status === "completed" && effectiveDeps.length > 0) {
+    const typedWorkspaceTasks = workspaceTasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      status: (t.status === "completed" || t.status === "in_progress"
+        ? t.status
+        : "todo") as TaskStatus,
+    }));
+    const blockingTasks = getBlockingDependencies(typedWorkspaceTasks, {
+      dependsOnTaskIds: effectiveDeps,
+    });
+    if (blockingTasks.length > 0) {
+      return NextResponse.json(
+        {
+          error: "Task is blocked by incomplete dependencies.",
+          blockingTasks: blockingTasks.map((t) => ({
+            id: t.id,
+            title: t.title,
+            status: t.status,
+          })),
+        },
+        { status: 409 }
+      );
+    }
+  }
+
   const result = await prisma.$transaction(async (tx) => {
     await tx.task.update({
       where: { id: taskId },
@@ -66,6 +128,7 @@ export async function PATCH(
         ...(data.estimatedHours !== undefined && { estimatedHours: data.estimatedHours }),
         ...(data.aiCoFounderTip !== undefined && { aiCoFounderTip: data.aiCoFounderTip }),
         ...(data.assignedTo !== undefined && { assignedTo: data.assignedTo }),
+        ...(normalizedDeps !== undefined && { dependsOnTaskIds: normalizedDeps }),
       },
     });
 

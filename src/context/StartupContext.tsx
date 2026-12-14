@@ -10,14 +10,19 @@ import React, {
   ReactNode,
 } from "react";
 import { SessionProvider, useSession } from "next-auth/react";
-import { Blocker, StartupProject, OnboardingFormValues } from "@/types/startup";
+import {
+  Blocker,
+  StartupIntelligenceReport,
+  StartupProject,
+  OnboardingFormValues,
+} from "@/types/startup";
 import { Milestone } from "@/types/milestone";
 import { Task } from "@/types/task";
 import {
   Agent,
+  PendingActionItem,
   StandingRoutine,
   RoutineExecutionResult,
-  RoutineExecutionStep,
 } from "@/types/agent";
 import { Artifact } from "@/types/artifact";
 import {
@@ -41,6 +46,17 @@ import { generateRoadmapFromOnboarding } from "@/lib/planner";
 import { buildTasksCsv } from "@/lib/csv";
 import { downloadBlobFile, sanitizeFilename } from "@/lib/download";
 import { localImportSchema, onboardingSchema } from "@/lib/validation";
+import {
+  executeAgentRoutine,
+  executeSkill,
+  generateStartupIntelligence,
+} from "@/lib/ai/agent-runner";
+import {
+  computeAdaptiveReschedule,
+  getBlockingDependencies,
+  hasCircularDependency,
+} from "@/lib/ai/adaptive-planner";
+import { skillCatalog } from "@/lib/skills";
 
 const STORAGE_KEY = "ai_cofounder_data_v2";
 const ACTIVE_WORKSPACE_KEY = "ai_cofounder_active_workspace_id";
@@ -75,6 +91,31 @@ interface SerializedWorkspaceState {
   integrations?: Partial<ChannelIntegrations>;
   onboardingData?: OnboardingFormValues | null;
   readinessBonus?: number;
+  pendingActions?: PendingActionItem[];
+}
+
+class ApiError extends Error {
+  status: number;
+  data?: unknown;
+
+  constructor(message: string, status: number, data?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.data = data;
+  }
+}
+
+function normalizeAdjustmentsSummary(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.filter(
+      (item): item is string => typeof item === "string" && item.trim().length > 0
+    );
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    return [raw.trim()];
+  }
+  return [];
 }
 
 let idCounter = 0;
@@ -97,15 +138,22 @@ async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
+    let errBody: unknown = undefined;
     try {
-      const errBody = await res.json();
-      if (typeof errBody?.error === "string" && errBody.error.trim()) {
-        message = errBody.error;
+      errBody = await res.json();
+      if (
+        errBody &&
+        typeof errBody === "object" &&
+        "error" in errBody &&
+        typeof (errBody as { error?: unknown }).error === "string" &&
+        (errBody as { error: string }).error.trim()
+      ) {
+        message = (errBody as { error: string }).error;
       }
     } catch {
       // ignore non-JSON error body
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status, errBody);
   }
 
   return (await res.json()) as T;
@@ -317,6 +365,9 @@ export interface StartupContextType {
   orgKnowledge: OrgKnowledgeBase;
   integrations: ChannelIntegrations;
   onboardingData: OnboardingFormValues | null;
+  pendingActions: PendingActionItem[];
+  intelligenceReport: StartupIntelligenceReport | null;
+  isGeneratingIntelligence: boolean;
   isHydrated: boolean;
   isAuthenticated: boolean;
   user: SessionUserSummary | null;
@@ -328,10 +379,18 @@ export interface StartupContextType {
   importLegacyLocalData: () => Promise<void>;
   dismissLegacyLocalData: () => void;
   createProjectFromOnboarding: (data: OnboardingFormValues) => StartupProject;
-  toggleTaskStatus: (taskId: string) => void;
+  toggleTaskStatus: (taskId: string) => Promise<{ ok: boolean; error?: string }>;
+  updateTaskDependencies: (
+    taskId: string,
+    dependsOnTaskIds: string[]
+  ) => Promise<{ ok: boolean; error?: string }>;
   addTask: (newTask: Omit<Task, "id">) => void;
   deleteTask: (taskId: string) => void;
   addMilestoneDeliverable: (milestoneId: string, deliverable: string) => void;
+  runAdaptiveReschedule: () => Promise<{
+    adjustmentsSummary: string[];
+    delayedCount: number;
+  }>;
   updateProject: (updates: Partial<StartupProject>) => void;
   addBlocker: (
     title: string,
@@ -341,6 +400,19 @@ export interface StartupContextType {
   toggleBlockerResolved: (blockerId: string) => void;
   deleteBlocker: (blockerId: string) => void;
   runStandingRoutine: (routineId: string) => Promise<RoutineExecutionResult>;
+  runSkill: (skillId: string) => Promise<{
+    mode: "live" | "fallback";
+    provider: string;
+    artifact: Artifact;
+    executionLog: RoutineExecutionResult;
+  }>;
+  generateIntelligence: (
+    focusArea?: string
+  ) => Promise<StartupIntelligenceReport | null>;
+  resolvePendingAction: (
+    actionId: string,
+    decision: "approve" | "reject"
+  ) => Promise<void>;
   toggleAgentEnabled: (agentId: string) => void;
   addCustomAgent: (newAgent: Omit<Agent, "id" | "status">) => Agent;
   addArtifact: (newArtifact: Omit<Artifact, "id" | "createdAt">) => Artifact;
@@ -372,7 +444,9 @@ export function recalculateMilestones(
       mPercent === 100
         ? "completed"
         : mPercent > 0
-        ? "in_progress"
+        ? m.status === "delayed"
+          ? "delayed"
+          : "in_progress"
         : m.status === "completed"
         ? "in_progress"
         : m.status;
@@ -480,6 +554,11 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   );
   const [onboardingData, setOnboardingData] =
     useState<OnboardingFormValues | null>(null);
+  const [pendingActions, setPendingActions] = useState<PendingActionItem[]>([]);
+  const [intelligenceReport, setIntelligenceReport] =
+    useState<StartupIntelligenceReport | null>(null);
+  const [isGeneratingIntelligence, setIsGeneratingIntelligence] =
+    useState<boolean>(false);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
 
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
@@ -507,6 +586,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   orgKnowledgeRef.current = orgKnowledge;
   const integrationsRef = useRef(integrations);
   integrationsRef.current = integrations;
+  const pendingActionsRef = useRef(pendingActions);
+  pendingActionsRef.current = pendingActions;
   const activeWorkspaceIdRef = useRef(activeWorkspaceId);
   activeWorkspaceIdRef.current = activeWorkspaceId;
   const isAuthenticatedRef = useRef(isAuthenticated);
@@ -530,6 +611,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     setOrgKnowledge(state.orgKnowledge ?? initialOrgKnowledge);
     setIntegrations(sanitizeIntegrationsForState(state.integrations));
     setOnboardingData(state.onboardingData ?? null);
+    setPendingActions(Array.isArray(state.pendingActions) ? state.pendingActions : []);
+    setIntelligenceReport(null);
   }, []);
 
   const refreshWorkspaceList = useCallback(async (): Promise<WorkspaceSummary[]> => {
@@ -580,6 +663,9 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             setOrgKnowledge(parsed.orgKnowledge ?? initialOrgKnowledge);
             setIntegrations(sanitizeIntegrationsForState(parsed.integrations));
             setOnboardingData(parsed.onboardingData ?? null);
+            setPendingActions(
+              Array.isArray(parsed.pendingActions) ? parsed.pendingActions : []
+            );
             readinessBonusRef.current =
               typeof parsed.readinessBonus === "number" ? parsed.readinessBonus : 0;
             appliedScopeBonusRoutineIdsRef.current = new Set(
@@ -655,6 +741,16 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         if (detail.state) {
           applyWorkspaceState(detail.state);
         }
+        try {
+          const paRes = await apiRequest<{ pendingActions?: PendingActionItem[] }>(
+            `/api/workspaces/${targetId}/pending-actions`
+          );
+          if (!cancelled && Array.isArray(paRes.pendingActions)) {
+            setPendingActions(paRes.pendingActions);
+          }
+        } catch {
+          // rely on pendingActions included in workspace detail state
+        }
       } catch (err) {
         console.error("Failed to hydrate authenticated workspace:", err);
       } finally {
@@ -684,6 +780,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         orgKnowledge,
         integrations: sanitizeIntegrationsForState(integrations),
         onboardingData,
+        pendingActions,
         readinessBonus: readinessBonusRef.current,
         appliedScopeBonusRoutineIds: Array.from(
           appliedScopeBonusRoutineIdsRef.current
@@ -705,6 +802,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     orgKnowledge,
     integrations,
     onboardingData,
+    pendingActions,
     isHydrated,
     sessionStatus,
   ]);
@@ -729,6 +827,16 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         localStorage.setItem(ACTIVE_WORKSPACE_KEY, workspaceId);
         setActiveWorkspaceId(workspaceId);
         applyWorkspaceState(detail.state);
+        try {
+          const paRes = await apiRequest<{ pendingActions?: PendingActionItem[] }>(
+            `/api/workspaces/${workspaceId}/pending-actions`
+          );
+          if (Array.isArray(paRes.pendingActions)) {
+            setPendingActions(paRes.pendingActions);
+          }
+        } catch {
+          // rely on pendingActions included in workspace detail state
+        }
       }
     },
     [applyWorkspaceState]
@@ -782,32 +890,133 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     }
   }, []);
 
-  // Toggle task status
-  const toggleTaskStatus = useCallback((taskId: string) => {
-    const prevTasks = tasksRef.current;
-    const target = prevTasks.find((t) => t.id === taskId);
-    if (!target) return;
+  // Toggle task status (enforcing dependency blocking)
+  const toggleTaskStatus = useCallback(
+    async (taskId: string): Promise<{ ok: boolean; error?: string }> => {
+      const prevTasks = tasksRef.current;
+      const target = prevTasks.find((t) => t.id === taskId);
+      if (!target) {
+        return { ok: false, error: "Task not found." };
+      }
 
-    const nextStatus: Task["status"] =
-      target.status === "completed" ? "todo" : "completed";
+      const nextStatus: Task["status"] =
+        target.status === "completed" ? "todo" : "completed";
 
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === taskId ? { ...task, status: nextStatus } : task
-      )
-    );
+      if (nextStatus === "completed") {
+        const blocking = getBlockingDependencies(prevTasks, target);
+        if (blocking.length > 0) {
+          const blockerTitles = blocking.map((b) => `"${b.title}"`).join(", ");
+          return {
+            ok: false,
+            error: `Blocked by incomplete prerequisite(s): ${blockerTitles}`,
+          };
+        }
+      }
 
-    const workspaceId = activeWorkspaceIdRef.current;
-    if (isAuthenticatedRef.current && workspaceId) {
-      void apiRequest(`/api/workspaces/${workspaceId}/tasks/${taskId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: nextStatus }),
-      }).catch((err) => {
-        console.error("Failed to toggle task status on server:", err);
-        setTasks(prevTasks);
-      });
-    }
-  }, []);
+      setTasks((prev) =>
+        prev.map((task) =>
+          task.id === taskId ? { ...task, status: nextStatus } : task
+        )
+      );
+
+      const workspaceId = activeWorkspaceIdRef.current;
+      if (isAuthenticatedRef.current && workspaceId) {
+        try {
+          const res = await apiRequest<{
+            task?: Task;
+            state?: SerializedWorkspaceState;
+          }>(`/api/workspaces/${workspaceId}/tasks/${taskId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: nextStatus }),
+          });
+          if (res.state) {
+            applyWorkspaceState(res.state);
+          } else if (res.task) {
+            setTasks((prev) =>
+              prev.map((t) => (t.id === taskId ? { ...t, ...res.task } : t))
+            );
+          }
+        } catch (err) {
+          console.error("Failed to toggle task status on server:", err);
+          setTasks(prevTasks);
+          const errorMessage =
+            err instanceof ApiError && err.status === 409
+              ? err.message
+              : err instanceof Error
+              ? err.message
+              : "Failed to update task status.";
+          return { ok: false, error: errorMessage };
+        }
+      }
+
+      return { ok: true };
+    },
+    [applyWorkspaceState]
+  );
+
+  // Update task dependencies (enforcing cycle detection)
+  const updateTaskDependencies = useCallback(
+    async (
+      taskId: string,
+      dependsOnTaskIds: string[]
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const prevTasks = tasksRef.current;
+      const target = prevTasks.find((t) => t.id === taskId);
+      if (!target) {
+        return { ok: false, error: "Task not found." };
+      }
+
+      const cleanDeps = Array.from(
+        new Set(dependsOnTaskIds.map((id) => id.trim()).filter(Boolean))
+      );
+
+      if (hasCircularDependency(prevTasks, taskId, cleanDeps)) {
+        return {
+          ok: false,
+          error: "Cannot add dependency: circular prerequisite chain detected.",
+        };
+      }
+
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === taskId ? { ...t, dependsOnTaskIds: cleanDeps } : t
+        )
+      );
+
+      const workspaceId = activeWorkspaceIdRef.current;
+      if (isAuthenticatedRef.current && workspaceId) {
+        try {
+          const res = await apiRequest<{
+            task?: Task;
+            state?: SerializedWorkspaceState;
+          }>(`/api/workspaces/${workspaceId}/tasks/${taskId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ dependsOnTaskIds: cleanDeps }),
+          });
+          if (res.state) {
+            applyWorkspaceState(res.state);
+          } else if (res.task) {
+            setTasks((prev) =>
+              prev.map((t) => (t.id === taskId ? { ...t, ...res.task } : t))
+            );
+          }
+        } catch (err) {
+          console.error("Failed to update task dependencies on server:", err);
+          setTasks(prevTasks);
+          return {
+            ok: false,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Failed to update task dependencies.",
+          };
+        }
+      }
+
+      return { ok: true };
+    },
+    [applyWorkspaceState]
+  );
 
   // Add task
   const addTask = useCallback((newTaskData: Omit<Task, "id">) => {
@@ -816,6 +1025,9 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     const newTask: Task = {
       ...newTaskData,
       id: tempId,
+      ...(newTaskData.dependsOnTaskIds
+        ? { dependsOnTaskIds: newTaskData.dependsOnTaskIds }
+        : {}),
     };
 
     setTasks((prev) => [newTask, ...prev]);
@@ -835,6 +1047,9 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           estimatedHours: newTaskData.estimatedHours,
           aiCoFounderTip: newTaskData.aiCoFounderTip || undefined,
           assignedTo: newTaskData.assignedTo || undefined,
+          ...(newTaskData.dependsOnTaskIds?.length
+            ? { dependsOnTaskIds: newTaskData.dependsOnTaskIds }
+            : {}),
         }),
       })
         .then((res) => {
@@ -1418,6 +1633,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       setOnboardingData(data);
       setArtifacts([]);
       setExecutionLogs([]);
+      setPendingActions([]);
+      setIntelligenceReport(null);
       setAgents((prev) =>
         prev.map((a) => ({
           ...a,
@@ -1507,13 +1724,13 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     }
   }, []);
 
-  // Run autonomous standing routine and synthesize complete Artifact
+  // Run autonomous standing routine via backend API (authenticated) or agent-runner fallback (demo mode)
   const runStandingRoutine = useCallback(
     async (routineId: string): Promise<RoutineExecutionResult> => {
       let foundAgent: Agent | undefined;
       let foundRoutine: StandingRoutine | undefined;
 
-      for (const a of agents) {
+      for (const a of agentsRef.current) {
         const r = a.routines.find((item) => item.id === routineId);
         if (r) {
           foundAgent = a;
@@ -1532,6 +1749,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         );
       }
 
+      const prevRoutineStatus = foundRoutine.status;
       setAgents((prev) =>
         prev.map((a) =>
           a.id === foundAgent!.id
@@ -1546,415 +1764,445 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         )
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      const workspaceId = activeWorkspaceIdRef.current;
+      if (isAuthenticatedRef.current && workspaceId) {
+        try {
+          const res = await apiRequest<{
+            mode: "live" | "fallback";
+            provider: string;
+            executionLog: RoutineExecutionResult;
+            artifact?: Artifact;
+            tasksCreated?: Task[];
+            pendingAction?: PendingActionItem | null;
+            state?: SerializedWorkspaceState;
+          }>(`/api/workspaces/${workspaceId}/agents/${foundAgent.id}/run`, {
+            method: "POST",
+            body: JSON.stringify({
+              agentId: foundAgent.id,
+              routineId,
+              preferredProvider: integrationsRef.current.preferredLlmProvider,
+            }),
+          });
 
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-
-      let headline = "";
-      let summary = "";
-      let artifactContent = "";
-      let artifactCategory: Artifact["category"] = "strategy";
-      const deliverablesCreated: string[] = [];
-      const tasksAdded: string[] = [];
-      const logSteps: RoutineExecutionStep[] = [];
-
-      const targetAudience = project.targetMarket || "target customers";
-      const startupName = project.name || "Startup";
-
-      const month1Id = milestones.find((m) => m.month === 1)?.id ?? "m-1";
-      const month2Id = milestones.find((m) => m.month === 2)?.id ?? "m-2";
-      const month3Id = milestones.find((m) => m.month === 3)?.id ?? "m-3";
-
-      if (foundRoutine.actionType === "interview_generator") {
-        headline = `Mom Test Customer Discovery Guide for ${startupName}`;
-        summary = `Synthesized 5 unbiased discovery questions specifically designed for ${targetAudience}. Focused on extracting real past behaviors without pitching the solution prematurely.`;
-        artifactCategory = "discovery";
-        const newDeliverable = `Mom Test Discovery Questionnaire for ${targetAudience}`;
-        deliverablesCreated.push(newDeliverable);
-        addMilestoneDeliverable(month1Id, newDeliverable);
-
-        const newTaskTitle = `Conduct 3 Mom Test interviews with ${targetAudience} using Scout's guide`;
-        tasksAdded.push(newTaskTitle);
-        addTask({
-          milestoneId: month1Id,
-          title: newTaskTitle,
-          description: `Ask: "What do you currently spend in time or money to solve ${project.tagline}?" and observe friction points.`,
-          status: "todo",
-          priority: "urgent",
-          category: "validation",
-          dueDate: "This Week",
-          estimatedHours: 2.0,
-          aiCoFounderTip:
-            "Never ask 'Do you think this is a good idea?' Instead ask 'When was the last time this problem occurred?'",
-        });
-
-        artifactContent = `# Mom Test Discovery Guide: ${startupName}
-
-### Target Audience: ${targetAudience}
-*Generated by Scout • Standing Job Execution*
-
-1. **"Walk me through the last time your team had to manage ${project.tagline}."**
-2. **"What have you tried or purchased to solve this in the past 60 days?"**
-3. **"Who else in your organization got pulled into that problem?"**
-4. **"What did that workaround cost you in either engineering hours or budget?"**
-5. **"If we solve this with a 14-day prototype, can we set up a follow-up test with your team?"**
-`;
-
-        logSteps.push(
-          {
-            step: "Target Persona Modeling",
-            timestamp: timeStr,
-            detail: `Loaded ICP parameters: ${targetAudience}.`,
-          },
-          {
-            step: "Hypothesis Inversion",
-            timestamp: timeStr,
-            detail: `Inverted "${project.tagline}" into non-leading behavioral discovery questions.`,
-          },
-          {
-            step: "Artifact Deployment",
-            timestamp: timeStr,
-            detail: "Generated questionnaire & injected into Month 1 deliverables.",
+          if (res.state) {
+            applyWorkspaceState(res.state);
+          } else {
+            if (res.artifact) {
+              setArtifacts((prev) => [res.artifact!, ...prev]);
+            }
+            if (res.pendingAction) {
+              setPendingActions((prev) => [res.pendingAction!, ...prev]);
+            }
+            if (res.executionLog) {
+              setExecutionLogs((prev) => [res.executionLog, ...prev]);
+            }
+            setAgents((prev) =>
+              prev.map((a) =>
+                a.id === foundAgent!.id
+                  ? {
+                      ...a,
+                      status: "idle",
+                      routines: a.routines.map((r) =>
+                        r.id === routineId ? { ...r, status: "completed" } : r
+                      ),
+                    }
+                  : a
+              )
+            );
           }
-        );
-      } else if (foundRoutine.actionType === "outbound_sequence") {
-        headline = `Cold Discovery Outbound Sequence for ${startupName}`;
-        summary = `Created 3 high-converting cold outbound templates tailored to ${targetAudience}. Features a 2-sentence value hook and low-friction 15-minute discovery call ask.`;
-        artifactCategory = "growth";
-        const newDeliverable = `Cold Outbound Multi-Touch Sequence for ${targetAudience}`;
-        deliverablesCreated.push(newDeliverable);
-        addMilestoneDeliverable(month1Id, newDeliverable);
 
-        const newTaskTitle = `Dispatch 15 personalized cold messages using Pulse's outbound pack`;
-        tasksAdded.push(newTaskTitle);
-        addTask({
-          milestoneId: month1Id,
-          title: newTaskTitle,
-          description: `Target verified ${targetAudience} on LinkedIn with zero-pitch problem inquiry.`,
-          status: "todo",
-          priority: "high",
-          category: "marketing",
-          dueDate: "Tomorrow",
-          estimatedHours: 1.5,
-          aiCoFounderTip:
-            "Personalize the first 8 words with a specific observation about their company.",
-        });
-
-        artifactContent = `# 3-Touch Cold Discovery Sequence: ${startupName}
-*Target Market: ${targetAudience} • Synthesized by Pulse*
-
-### Touch 1 (Day 1 - Zero-Pitch Research Inquiry)
-"Hey {FirstName} — noticed you lead {Area} at {Company}. We're assembling a benchmark on how teams handle ${project.tagline}. Not selling anything—just doing 15-minute perspective calls with 5 founders this week. Open to sharing your perspective?"
-
-### Touch 2 (Day 4 - Nuance Follow-up)
-"Hey {FirstName} — spoke with another leader yesterday who flagged that {Nuance} was their biggest roadblock. Curious if that matches your team's experience?"
-
-### Touch 3 (Day 8 - Breakaway Close)
-"Hey {FirstName} — closing our cohort this Friday. Happy to send over the synthesized findings document once complete. Wish you a great sprint!"
-`;
-
-        logSteps.push(
-          {
-            step: "Channel Optimization",
-            timestamp: timeStr,
-            detail: "Analyzed cold outreach open and reply benchmarks.",
-          },
-          {
-            step: "Hook Crafting",
-            timestamp: timeStr,
-            detail: `Drafted 3-part sequence anchored on: "${project.tagline}".`,
-          },
-          {
-            step: "Deliverable Sync",
-            timestamp: timeStr,
-            detail: "Injected sequence template and created outbound sprint task.",
-          }
-        );
-      } else if (foundRoutine.actionType === "competitive_sweep") {
-        headline = `Competitive Workaround & Pricing Sweep for ${startupName}`;
-        summary = `Mapped incumbent alternatives, manual spreadsheet workarounds, and seat pricing anchors for ${targetAudience}. Isolated a defensible speed-to-value wedge.`;
-        artifactCategory = "discovery";
-        const newDeliverable = `Competitive Pricing & Wedge Matrix for ${startupName}`;
-        deliverablesCreated.push(newDeliverable);
-        addMilestoneDeliverable(month1Id, newDeliverable);
-
-        const newTaskTitle = `Validate pricing anchor against top 2 incumbent workarounds with ${targetAudience}`;
-        tasksAdded.push(newTaskTitle);
-        addTask({
-          milestoneId: month1Id,
-          title: newTaskTitle,
-          description: `Compare ${startupName} against manual workarounds and incumbent pricing tiers during upcoming discovery calls.`,
-          status: "todo",
-          priority: "high",
-          category: "validation",
-          dueDate: "This Week",
-          estimatedHours: 1.5,
-          aiCoFounderTip:
-            "Price against the cost of the manual workaround (hours x hourly rate), not against software competitors.",
-        });
-
-        const competitorRows =
-          orgKnowledge.competitors.length > 0
-            ? orgKnowledge.competitors
-                .map(
-                  (c) => `| **${c.name}** | ${c.weakness} | ${c.ourAdvantage} |`
-                )
-                .join("\n")
-            : `| **Spreadsheets / Manual Ops** | High manual effort, zero automation | Automated single-loop workflow |\n| **Legacy Incumbents** | Bloated setup & slow time-to-value | <60s onboarding for ${targetAudience} |`;
-
-        artifactContent = `# Competitive Workaround & Pricing Sweep: ${startupName}
-*Target Market: ${targetAudience} • Synthesized by ${foundAgent.displayName}*
-
-### Alternative Landscape & Defensible Wedge
-| Alternative | Primary Weakness | ${startupName} Advantage |
-|---|---|---|
-${competitorRows}
-
-### Pricing Anchor Guidance
-- **Anchor on time saved**: Quantify weekly hours lost to "${project.tagline}" workarounds before quoting price.
-- **Pilot offer**: Start with a time-boxed paid design-partner tier rather than an open-ended free plan.
-`;
-
-        logSteps.push(
-          {
-            step: "Competitor Footprint Scan",
-            timestamp: timeStr,
-            detail: `Audited existing alternatives for ${targetAudience}.`,
-          },
-          {
-            step: "Pricing & Friction Audit",
-            timestamp: timeStr,
-            detail: "Benchmarked manual workaround costs vs software seat tiers.",
-          },
-          {
-            step: "Wedge Synthesis",
-            timestamp: timeStr,
-            detail: "Generated competitive matrix & added validation task.",
-          }
-        );
-      } else if (foundRoutine.actionType === "launch_playbook") {
-        headline = `Viral Waitlist & Community Launch Playbook for ${startupName}`;
-        summary = `Constructed a multi-channel launch sequence across Product Hunt, founder communities, and LinkedIn tailored to ${targetAudience}.`;
-        artifactCategory = "growth";
-        const newDeliverable = `Multi-Channel Launch Playbook for ${startupName}`;
-        deliverablesCreated.push(newDeliverable);
-        addMilestoneDeliverable(month3Id, newDeliverable);
-
-        const newTaskTitle = `Prepare launch assets and line up 15 early supporters for ${startupName} launch day`;
-        tasksAdded.push(newTaskTitle);
-        addTask({
-          milestoneId: month3Id,
-          title: newTaskTitle,
-          description: `Finalize 60-second demo video, founder story post, and community outreach list targeting ${targetAudience}.`,
-          status: "todo",
-          priority: "high",
-          category: "marketing",
-          dueDate: "Next Sprint",
-          estimatedHours: 2.5,
-          aiCoFounderTip:
-            "Lead with the concrete before/after workflow transformation rather than feature bullet lists.",
-        });
-
-        artifactContent = `# Community & Product Hunt Launch Playbook: ${startupName}
-*Target Market: ${targetAudience} • Synthesized by ${foundAgent.displayName}*
-
-### 1. Core Launch Hook
-> **"${project.tagline}"** — built specifically for ${targetAudience}.
-
-### 2. Channel Execution Sequence
-- **T-7 Days (Warm Cohort)**: DM 15 discovery contacts and waitlist subscribers with early-access preview.
-- **Launch Day (Product Hunt & X/LinkedIn)**: Publish founder problem-story post + 60-second unedited workflow demo.
-- **T+2 Days (Conversion Follow-Up)**: Send personal onboarding invite to every signup who hit activation step 1.
-`;
-
-        logSteps.push(
-          {
-            step: "Channel Readiness Audit",
-            timestamp: timeStr,
-            detail: `Evaluated distribution channels for ${targetAudience}.`,
-          },
-          {
-            step: "Launch Hook Sequencing",
-            timestamp: timeStr,
-            detail: `Anchored launch messaging on "${project.tagline}".`,
-          },
-          {
-            step: "Playbook Deployment",
-            timestamp: timeStr,
-            detail:
-              "Injected launch deliverable into Month 3 and scheduled prep task.",
-          }
-        );
-      } else if (foundRoutine.actionType === "scope_reduction") {
-        headline = `MVP Minimal-Loop De-risking Audit`;
-        summary = `Audited planned feature backlog. Identified non-essential capabilities that would delay launch by 4 weeks. Recommended building strictly the core loop.`;
-        artifactCategory = "architecture";
-        const newDeliverable = `Nexus Ruthless MVP Scope Specification (14-Day Delivery Loop)`;
-        deliverablesCreated.push(newDeliverable);
-        addMilestoneDeliverable(month2Id, newDeliverable);
-
-        const bonusResult = applyScopeReductionBonus(
-          readinessBonusRef.current,
-          appliedScopeBonusRoutineIdsRef.current,
-          foundRoutine.id
-        );
-        readinessBonusRef.current = bonusResult.nextBonus;
-
-        const newTaskTitle = `Strip secondary settings and defer custom team roles until after 10 paid pilots`;
-        tasksAdded.push(newTaskTitle);
-        addTask({
-          milestoneId: month2Id,
-          title: newTaskTitle,
-          description: `Keep the MVP interface limited strictly to the primary outcome promise.`,
-          status: "todo",
-          priority: "high",
-          category: "product",
-          dueDate: "This Sprint",
-          estimatedHours: 1.0,
-          aiCoFounderTip:
-            "Every feature you don't build is a feature you don't have to debug.",
-        });
-
-        if (bonusResult.applied) {
-          setProject((prev) =>
-            recalculateProjectMetrics(
-              prev,
-              tasksRef.current,
-              readinessBonusRef.current
+          return res.executionLog;
+        } catch (err) {
+          setAgents((prev) =>
+            prev.map((a) =>
+              a.id === foundAgent!.id
+                ? {
+                    ...a,
+                    status: "idle",
+                    routines: a.routines.map((r) =>
+                      r.id === routineId ? { ...r, status: prevRoutineStatus } : r
+                    ),
+                  }
+                : a
             )
           );
+          throw err;
         }
-
-        artifactContent = `# MVP Scope Reduction Specification: ${startupName}
-*Nexus Product Architecture Audit*
-
-### Features Stripped:
-- ❌ Custom Team Permissions (Build single-user access only)
-- ❌ Social Authentication Integrations (Use Magic Link only)
-- ❌ Granular Dark/Light Theme Settings (Opinionated Navy design only)
-
-### The Single Atomic Loop:
-Input (${project.tagline}) ➔ Autonomous Processing ➔ Instant Executable Output.
-`;
-
-        logSteps.push(
-          {
-            step: "Backlog Complexity Analysis",
-            timestamp: timeStr,
-            detail: "Identified high-effort low-validation feature branches.",
-          },
-          {
-            step: "Core Loop Isolation",
-            timestamp: timeStr,
-            detail: "Cut scope down to essential 1-person task resolution.",
-          },
-          {
-            step: "Sprint Compression",
-            timestamp: timeStr,
-            detail: "Shortened launch timeline and boosted readiness score.",
-          }
-        );
-      } else {
-        headline = `Executive Sprint Triage & Focus Briefing`;
-        summary = `Audited execution metrics for ${startupName}. Found ${project.metrics.tasksRemainingThisWeek} pending tasks. Prioritized immediate milestone focus.`;
-        artifactCategory = "strategy";
-        const newDeliverable = `Daily Strategic Triage Briefing (${timeStr})`;
-        deliverablesCreated.push(newDeliverable);
-
-        updateProject({
-          currentWeeklyGoal: `Focus 100% on active milestone deliverables for ${startupName}`,
-        });
-
-        artifactContent = `# Daily Executive Triage Briefing: ${startupName}
-*Generated by Alex Vanguard • ${timeStr}*
-
-- **Active Goal**: ${project.currentWeeklyGoal}
-- **Sprint Status**: Readiness Score ${project.readinessScore}/100
-- **Action**: Execute remaining sprint tasks before introducing new feature ideas.
-`;
-
-        logSteps.push(
-          {
-            step: "Telemetry Sweep",
-            timestamp: timeStr,
-            detail: "Examined task statuses and current velocity.",
-          },
-          {
-            step: "Risk Assessment",
-            timestamp: timeStr,
-            detail: "Cleared low-priority distractions.",
-          },
-          {
-            step: "Weekly Target Alignment",
-            timestamp: timeStr,
-            detail: "Updated active weekly sprint target.",
-          }
-        );
       }
 
-      // Add to Artifacts Hub
-      addArtifact({
-        title: headline,
-        subtitle: `Generated by ${foundAgent.displayName} on standing schedule`,
-        category: artifactCategory,
-        authorAgentId: foundAgent.id,
-        authorAgentName: foundAgent.displayName,
-        authorAvatar: foundAgent.avatar,
-        format: "markdown",
-        content: artifactContent,
-        summary,
-        tags: [foundAgent.department, "Standing Routine", "Automated"],
-        wordCount: artifactContent.split(/\s+/).length,
-      });
+      try {
+        const output = await executeAgentRoutine({
+          project: projectRef.current,
+          milestones: milestonesRef.current,
+          tasks: tasksRef.current,
+          blockers: projectRef.current.blockers,
+          aiClone: aiCloneRef.current,
+          orgKnowledge: orgKnowledgeRef.current,
+          preferredProvider: "local_heuristic",
+          agent: foundAgent,
+          routine: foundRoutine,
+        });
 
-      const result: RoutineExecutionResult = {
-        id: createUniqueId("exec"),
-        routineId,
-        agentId: foundAgent.id,
-        agentName: foundAgent.displayName,
-        agentAvatar: foundAgent.avatar,
-        executedAt: `Today at ${timeStr}`,
-        headline,
-        summary,
-        deliverablesCreated,
-        tasksAdded,
-        logSteps,
-      };
+        const deliverablesCreated: string[] = [];
+        if (output.deliverable) {
+          const targetMilestone =
+            milestonesRef.current.find(
+              (m) => m.month === output.deliverable!.milestoneMonth
+            ) ?? milestonesRef.current[0];
+          if (targetMilestone) {
+            addMilestoneDeliverable(
+              targetMilestone.id,
+              output.deliverable.deliverable
+            );
+          }
+          deliverablesCreated.push(output.deliverable.deliverable);
+        }
 
-      setAgents((prev) =>
-        prev.map((a) =>
-          a.id === foundAgent!.id
-            ? {
-                ...a,
-                status: "idle",
-                routines: a.routines.map((r) =>
-                  r.id === routineId
-                    ? { ...r, status: "completed", lastRun: `Today at ${timeStr}` }
-                    : r
-                ),
-              }
-            : a
-        )
-      );
+        const tasksAdded: string[] = [];
+        for (const taskDraft of output.tasks) {
+          tasksAdded.push(taskDraft.title);
+          addTask({
+            milestoneId: taskDraft.milestoneId,
+            title: taskDraft.title,
+            description: taskDraft.description,
+            status: "todo",
+            priority: taskDraft.priority,
+            category: taskDraft.category,
+            dueDate: taskDraft.dueDate,
+            estimatedHours: taskDraft.estimatedHours,
+            aiCoFounderTip: taskDraft.aiCoFounderTip,
+          });
+        }
 
-      setExecutionLogs((prev) => [result, ...prev]);
+        if (output.applyScopeReductionBonus) {
+          const bonusResult = applyScopeReductionBonus(
+            readinessBonusRef.current,
+            appliedScopeBonusRoutineIdsRef.current,
+            foundRoutine.id
+          );
+          readinessBonusRef.current = bonusResult.nextBonus;
+          if (bonusResult.applied) {
+            setProject((prev) =>
+              recalculateProjectMetrics(
+                prev,
+                tasksRef.current,
+                readinessBonusRef.current
+              )
+            );
+          }
+        }
 
-      return result;
+        if (output.weeklyGoal) {
+          updateProject({ currentWeeklyGoal: output.weeklyGoal });
+        }
+
+        addArtifact(output.artifact);
+
+        if (
+          output.outboundSummary &&
+          (integrationsRef.current.telegramEnabled ||
+            integrationsRef.current.discordEnabled)
+        ) {
+          const demoPendingAction: PendingActionItem = {
+            id: createUniqueId("pa"),
+            workspaceId: projectRef.current.id || "demo",
+            agentId: foundAgent.id,
+            actionType: "channel_dispatch",
+            title: output.outboundSummary.title,
+            description: output.outboundSummary.description,
+            payload: output.outboundSummary.channelPayload,
+            status: "pending",
+            requestedAt: new Date().toISOString(),
+          };
+          setPendingActions((prev) => [demoPendingAction, ...prev]);
+        }
+
+        const timeStr = new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+
+        const result: RoutineExecutionResult = {
+          id: createUniqueId("exec"),
+          routineId,
+          agentId: foundAgent.id,
+          agentName: foundAgent.displayName,
+          agentAvatar: foundAgent.avatar,
+          executedAt: `Today at ${timeStr}`,
+          headline: output.headline,
+          summary: output.summary,
+          deliverablesCreated,
+          tasksAdded,
+          logSteps: output.logSteps,
+        };
+
+        setAgents((prev) =>
+          prev.map((a) =>
+            a.id === foundAgent!.id
+              ? {
+                  ...a,
+                  status: "idle",
+                  routines: a.routines.map((r) =>
+                    r.id === routineId
+                      ? { ...r, status: "completed", lastRun: `Today at ${timeStr}` }
+                      : r
+                  ),
+                }
+              : a
+          )
+        );
+
+        setExecutionLogs((prev) => [result, ...prev]);
+
+        return result;
+      } catch (err) {
+        setAgents((prev) =>
+          prev.map((a) =>
+            a.id === foundAgent!.id
+              ? {
+                  ...a,
+                  status: "idle",
+                  routines: a.routines.map((r) =>
+                    r.id === routineId ? { ...r, status: prevRoutineStatus } : r
+                  ),
+                }
+              : a
+          )
+        );
+        throw err;
+      }
     },
     [
-      agents,
-      project,
-      milestones,
-      orgKnowledge,
+      applyWorkspaceState,
       addTask,
       addArtifact,
       addMilestoneDeliverable,
       updateProject,
     ]
+  );
+
+  // Execute specialized skill via backend API or client fallback runner
+  const runSkill = useCallback(
+    async (
+      skillId: string
+    ): Promise<{
+      mode: "live" | "fallback";
+      provider: string;
+      artifact: Artifact;
+      executionLog: RoutineExecutionResult;
+    }> => {
+      const skill = skillCatalog.find((s) => s.id === skillId);
+      if (!skill) {
+        throw new Error(`Skill ${skillId} not found`);
+      }
+
+      const workspaceId = activeWorkspaceIdRef.current;
+      if (isAuthenticatedRef.current && workspaceId) {
+        const res = await apiRequest<{
+          mode: "live" | "fallback";
+          provider: string;
+          artifact: Artifact;
+          executionLog: RoutineExecutionResult;
+          state?: SerializedWorkspaceState;
+        }>(`/api/workspaces/${workspaceId}/skills/${skillId}/run`, {
+          method: "POST",
+          body: JSON.stringify({
+            skillId,
+            preferredProvider: integrationsRef.current.preferredLlmProvider,
+          }),
+        });
+
+        if (res.state) {
+          applyWorkspaceState(res.state);
+        } else {
+          setArtifacts((prev) => [res.artifact, ...prev]);
+          setExecutionLogs((prev) => [res.executionLog, ...prev]);
+        }
+
+        return {
+          mode: res.mode,
+          provider: res.provider,
+          artifact: res.artifact,
+          executionLog: res.executionLog,
+        };
+      }
+
+      const matchedAgent = agentsRef.current.find((a) =>
+        skill.assignedAgent.toLowerCase().includes(a.displayName.split(" ")[0].toLowerCase())
+      );
+
+      const output = await executeSkill({
+        project: projectRef.current,
+        milestones: milestonesRef.current,
+        tasks: tasksRef.current,
+        blockers: projectRef.current.blockers,
+        aiClone: aiCloneRef.current,
+        orgKnowledge: orgKnowledgeRef.current,
+        preferredProvider: "local_heuristic",
+        skill,
+        agent: matchedAgent,
+      });
+
+      if (output.deliverable) {
+        const targetMilestone =
+          milestonesRef.current.find(
+            (m) => m.month === output.deliverable!.milestoneMonth
+          ) ?? milestonesRef.current[0];
+        if (targetMilestone) {
+          addMilestoneDeliverable(
+            targetMilestone.id,
+            output.deliverable.deliverable
+          );
+        }
+      }
+
+      if (output.task) {
+        addTask({
+          milestoneId: output.task.milestoneId,
+          title: output.task.title,
+          description: output.task.description,
+          status: "todo",
+          priority: output.task.priority,
+          category: output.task.category,
+          dueDate: output.task.dueDate,
+          estimatedHours: output.task.estimatedHours,
+          aiCoFounderTip: output.task.aiCoFounderTip,
+        });
+      }
+
+      const createdArtifact = addArtifact(output.artifact);
+      const timeStr = new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      const createdLog: RoutineExecutionResult = {
+        ...output.executionLog,
+        id: output.executionLog.id ?? createUniqueId("exec"),
+        executedAt: output.executionLog.executedAt ?? `Today at ${timeStr}`,
+      };
+      setExecutionLogs((prev) => [createdLog, ...prev]);
+
+      return {
+        mode: output.mode,
+        provider: output.provider,
+        artifact: createdArtifact,
+        executionLog: createdLog,
+      };
+    },
+    [applyWorkspaceState, addMilestoneDeliverable, addTask, addArtifact]
+  );
+
+  // Generate Startup Intelligence Report (SWOT, positioning, pricing, risk matrix)
+  const generateIntelligence = useCallback(
+    async (focusArea?: string): Promise<StartupIntelligenceReport | null> => {
+      setIsGeneratingIntelligence(true);
+      try {
+        const workspaceId = activeWorkspaceIdRef.current;
+        if (isAuthenticatedRef.current && workspaceId) {
+          const res = await apiRequest<{ report: StartupIntelligenceReport }>(
+            `/api/workspaces/${workspaceId}/intelligence`,
+            {
+              method: "POST",
+              body: JSON.stringify({
+                ...(focusArea?.trim() ? { focusArea: focusArea.trim() } : {}),
+                preferredProvider: integrationsRef.current.preferredLlmProvider,
+              }),
+            }
+          );
+          setIntelligenceReport(res.report);
+          return res.report;
+        }
+
+        const report = await generateStartupIntelligence({
+          project: projectRef.current,
+          milestones: milestonesRef.current,
+          tasks: tasksRef.current,
+          blockers: projectRef.current.blockers,
+          aiClone: aiCloneRef.current,
+          orgKnowledge: orgKnowledgeRef.current,
+          preferredProvider: "local_heuristic",
+          focusArea,
+        });
+        setIntelligenceReport(report);
+        return report;
+      } finally {
+        setIsGeneratingIntelligence(false);
+      }
+    },
+    []
+  );
+
+  // Adaptive Roadmap Reschedule
+  const runAdaptiveReschedule = useCallback(async (): Promise<{
+    adjustmentsSummary: string[];
+    delayedCount: number;
+  }> => {
+    const workspaceId = activeWorkspaceIdRef.current;
+    if (isAuthenticatedRef.current && workspaceId) {
+      const res = await apiRequest<{
+        adjustmentsSummary: string[] | string;
+        delayedCount: number;
+        state?: SerializedWorkspaceState;
+      }>(`/api/workspaces/${workspaceId}/planner/reschedule`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      if (res.state) {
+        applyWorkspaceState(res.state);
+      }
+      return {
+        adjustmentsSummary: normalizeAdjustmentsSummary(res.adjustmentsSummary),
+        delayedCount: typeof res.delayedCount === "number" ? res.delayedCount : 0,
+      };
+    }
+
+    const result = computeAdaptiveReschedule(
+      milestonesRef.current,
+      tasksRef.current,
+      projectRef.current.blockers
+    );
+    setMilestones(result.milestones);
+    return {
+      adjustmentsSummary: normalizeAdjustmentsSummary(result.adjustmentsSummary),
+      delayedCount: result.delayedCount,
+    };
+  }, [applyWorkspaceState]);
+
+  // Resolve HITL Pending Action (approve or reject)
+  const resolvePendingAction = useCallback(
+    async (actionId: string, decision: "approve" | "reject"): Promise<void> => {
+      const prevActions = pendingActionsRef.current;
+      const nextStatus: PendingActionItem["status"] =
+        decision === "approve" ? "approved" : "rejected";
+      const resolvedAt = new Date().toISOString();
+
+      setPendingActions((prev) =>
+        prev.map((pa) =>
+          pa.id === actionId ? { ...pa, status: nextStatus, resolvedAt } : pa
+        )
+      );
+
+      const workspaceId = activeWorkspaceIdRef.current;
+      if (isAuthenticatedRef.current && workspaceId) {
+        try {
+          const res = await apiRequest<{
+            pendingAction?: PendingActionItem;
+          }>(`/api/workspaces/${workspaceId}/pending-actions/${actionId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ decision, action: decision }),
+          });
+          if (res.pendingAction) {
+            setPendingActions((prev) =>
+              prev.map((pa) => (pa.id === actionId ? res.pendingAction! : pa))
+            );
+          }
+        } catch (err) {
+          setPendingActions(prevActions);
+          throw err;
+        }
+      }
+    },
+    []
   );
 
   // Reset to Demo Data (Live Demo Mode only)
@@ -1972,6 +2220,8 @@ Input (${project.tagline}) ➔ Autonomous Processing ➔ Instant Executable Outp
     setOrgKnowledge(initialOrgKnowledge);
     setIntegrations(initialChannelIntegrations);
     setOnboardingData(null);
+    setPendingActions([]);
+    setIntelligenceReport(null);
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch (e) {
@@ -2119,6 +2369,9 @@ ${
         orgKnowledge,
         integrations,
         onboardingData,
+        pendingActions,
+        intelligenceReport,
+        isGeneratingIntelligence,
         isHydrated,
         isAuthenticated,
         user,
@@ -2131,14 +2384,19 @@ ${
         dismissLegacyLocalData,
         createProjectFromOnboarding,
         toggleTaskStatus,
+        updateTaskDependencies,
         addTask,
         deleteTask,
         addMilestoneDeliverable,
+        runAdaptiveReschedule,
         updateProject,
         addBlocker,
         toggleBlockerResolved,
         deleteBlocker,
         runStandingRoutine,
+        runSkill,
+        generateIntelligence,
+        resolvePendingAction,
         toggleAgentEnabled,
         addCustomAgent,
         addArtifact,

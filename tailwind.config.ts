@@ -74,6 +74,8 @@ const config: Config = {
         "pulse-subtle": "pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite",
         "marquee-slow": "marquee-scroll 48s linear infinite",
         "fw-drift": "fw-drift 80s linear infinite",
+        "fade-in": "fadeIn 0.2s ease-out forwards",
+        fadeIn: "fadeIn 0.2s ease-out forwards",
       },
       keyframes: {
         "marquee-scroll": {
@@ -83,6 +85,10 @@ const config: Config = {
         "fw-drift": {
           "0%": { transform: "translateX(0)" },
           "100%": { transform: "translateX(-50%)" },
+        },
+        fadeIn: {
+          "0%": { opacity: "0", transform: "translateY(4px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
         },
       },
     },

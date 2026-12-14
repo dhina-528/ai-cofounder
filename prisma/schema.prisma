@@ -152,9 +152,10 @@ model Task {
   category       String   @default("product")
   dueDate        String
   estimatedHours Float?
-  aiCoFounderTip String?  @db.Text
-  assignedTo     String?
-  createdAt      DateTime @default(now())
+  aiCoFounderTip   String?  @db.Text
+  assignedTo       String?
+  dependsOnTaskIds String[] @default([])
+  createdAt        DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

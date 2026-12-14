@@ -366,3 +366,236 @@ export async function generateStructuredWithRouting<TSchema extends z.ZodTypeAny
     attempts
   );
 }
+
+// --- Compatibility Failover API (Phase 2 Agent Runner & Streaming Chat) ---
+
+export type LlmProvider = "gemini" | "openai" | "anthropic";
+export type PreferredLlmProvider = LlmProvider | "google" | "local_heuristic" | "auto";
+
+export const DEFAULT_PROVIDER_ORDER: readonly LlmProvider[] = [
+  "gemini",
+  "openai",
+  "anthropic",
+];
+
+export const DEFAULT_MODEL_BY_PROVIDER: Record<LlmProvider, string> = {
+  gemini: "gemini-2.5-flash",
+  openai: "gpt-4o-mini",
+  anthropic: "claude-3-5-haiku-latest",
+};
+
+const PROVIDER_TIMEOUT_MS = 15000;
+
+export interface ProviderFailureDetail {
+  provider: LlmProvider;
+  error: string;
+}
+
+export type StructuredGenerationResult<T> =
+  | { ok: true; data: T; provider: LlmProvider; modelId: string }
+  | { ok: false; reason: string; errors?: ProviderFailureDetail[] };
+
+export type TextGenerationResult =
+  | { ok: true; text: string; provider: LlmProvider; modelId: string }
+  | { ok: false; reason: string; errors?: ProviderFailureDetail[] };
+
+export type TextStreamResult =
+  | {
+      ok: true;
+      result: ReturnType<typeof streamText>;
+      provider: LlmProvider;
+      modelId: string;
+    }
+  | { ok: false; reason: string; errors?: ProviderFailureDetail[] };
+
+export function hasAnyLlmKey(): boolean {
+  return getProviderStatus().anyConfigured;
+}
+
+export function getOrderedProviders(
+  preferred?: PreferredLlmProvider | string | null
+): LlmProvider[] {
+  if (preferred === "local_heuristic") return [];
+  const normalized = normalizeProviderName(preferred ?? undefined);
+  if (normalized) {
+    const legacy = toLegacyProviderName(normalized);
+    return [legacy, ...DEFAULT_PROVIDER_ORDER.filter((p) => p !== legacy)];
+  }
+  return [...DEFAULT_PROVIDER_ORDER];
+}
+
+const ANTHROPIC_HINTS: Array<[RegExp, string]> = [
+  [/claude[\s-]*3\.7/i, "claude-3-7-sonnet-20250219"],
+  [/claude[\s-]*3\.5[\s-]*sonnet/i, "claude-3-5-sonnet-20241022"],
+  [/claude[\s-]*3\.5[\s-]*haiku/i, "claude-3-5-haiku-latest"],
+];
+
+const OPENAI_HINTS: Array<[RegExp, string]> = [
+  [/gpt-4o-mini/i, "gpt-4o-mini"],
+  [/gpt-4o/i, "gpt-4o"],
+];
+
+const GEMINI_HINTS: Array<[RegExp, string]> = [
+  [/gemini[\s-]*2\.5[\s-]*pro/i, "gemini-2.5-pro"],
+  [/gemini[\s-]*2\.5[\s-]*flash/i, "gemini-2.5-flash"],
+  [/gemini[\s-]*2\.0[\s-]*flash/i, "gemini-2.0-flash"],
+];
+
+export function resolveModelIdForProvider(
+  provider: LlmProvider,
+  agentModelHint?: string | null
+): string {
+  const hint = agentModelHint?.trim() ?? "";
+  if (hint) {
+    const rules =
+      provider === "anthropic"
+        ? ANTHROPIC_HINTS
+        : provider === "openai"
+        ? OPENAI_HINTS
+        : GEMINI_HINTS;
+    for (const [pattern, modelId] of rules) {
+      if (pattern.test(hint)) return modelId;
+    }
+  }
+  return DEFAULT_MODEL_BY_PROVIDER[provider];
+}
+
+function toCanonical(provider: LlmProvider): CanonicalAiProvider {
+  return provider === "gemini" ? "google" : provider;
+}
+
+export async function generateStructuredWithFailover<T extends z.ZodTypeAny>(options: {
+  schema: T;
+  system: string;
+  prompt: string;
+  preferredProvider?: PreferredLlmProvider | string | null;
+  agentModel?: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
+}): Promise<StructuredGenerationResult<z.infer<T>>> {
+  const ordered = getOrderedProviders(options.preferredProvider);
+  if (ordered.length === 0) return { ok: false, reason: "local_heuristic_selected" };
+  const available = ordered.filter((p) => getServerApiKey(toCanonical(p)) !== null);
+  if (available.length === 0) return { ok: false, reason: "no_api_keys_configured" };
+
+  const errors: ProviderFailureDetail[] = [];
+  const timeoutMs = options.timeoutMs ?? PROVIDER_TIMEOUT_MS;
+
+  for (const provider of available) {
+    const modelId = resolveModelIdForProvider(provider, options.agentModel);
+    try {
+      const resolved = buildLanguageModel(toCanonical(provider), modelId);
+      const response = await generateText({
+        model: resolved.model,
+        system: options.system,
+        prompt: options.prompt,
+        output: Output.object({ schema: options.schema }),
+        temperature: options.temperature ?? 0.4,
+        maxOutputTokens: options.maxOutputTokens ?? 2500,
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(timeoutMs),
+      });
+      const parsed = options.schema.safeParse(response.output);
+      if (parsed.success) {
+        return { ok: true, data: parsed.data, provider, modelId };
+      }
+      errors.push({ provider, error: "Structured output failed validation." });
+    } catch (error) {
+      errors.push({
+        provider,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { ok: false, reason: "all_providers_failed", errors };
+}
+
+export async function generateTextWithFailover(options: {
+  system: string;
+  prompt?: string;
+  messages?: ModelMessage[];
+  preferredProvider?: PreferredLlmProvider | string | null;
+  agentModel?: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
+}): Promise<TextGenerationResult> {
+  const ordered = getOrderedProviders(options.preferredProvider);
+  if (ordered.length === 0) return { ok: false, reason: "local_heuristic_selected" };
+  const available = ordered.filter((p) => getServerApiKey(toCanonical(p)) !== null);
+  if (available.length === 0) return { ok: false, reason: "no_api_keys_configured" };
+
+  const errors: ProviderFailureDetail[] = [];
+  const timeoutMs = options.timeoutMs ?? PROVIDER_TIMEOUT_MS;
+
+  for (const provider of available) {
+    const modelId = resolveModelIdForProvider(provider, options.agentModel);
+    try {
+      const resolved = buildLanguageModel(toCanonical(provider), modelId);
+      const baseCall = {
+        model: resolved.model,
+        system: options.system,
+        temperature: options.temperature ?? 0.7,
+        maxOutputTokens: options.maxOutputTokens ?? 1200,
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(timeoutMs),
+      };
+      const response = options.messages
+        ? await generateText({ ...baseCall, messages: options.messages })
+        : await generateText({ ...baseCall, prompt: options.prompt ?? "" });
+      const text = response.text?.trim();
+      if (text) return { ok: true, text, provider, modelId };
+      errors.push({ provider, error: "Generated text response was empty." });
+    } catch (error) {
+      errors.push({
+        provider,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { ok: false, reason: "all_providers_failed", errors };
+}
+
+export function streamTextWithFailover(options: {
+  system: string;
+  prompt?: string;
+  messages?: ModelMessage[];
+  preferredProvider?: PreferredLlmProvider | string | null;
+  agentModel?: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
+}): TextStreamResult {
+  const ordered = getOrderedProviders(options.preferredProvider);
+  if (ordered.length === 0) return { ok: false, reason: "local_heuristic_selected" };
+  const available = ordered.filter((p) => getServerApiKey(toCanonical(p)) !== null);
+  if (available.length === 0) return { ok: false, reason: "no_api_keys_configured" };
+
+  const errors: ProviderFailureDetail[] = [];
+  const timeoutMs = options.timeoutMs ?? PROVIDER_TIMEOUT_MS;
+
+  for (const provider of available) {
+    const modelId = resolveModelIdForProvider(provider, options.agentModel);
+    try {
+      const resolved = buildLanguageModel(toCanonical(provider), modelId);
+      const baseCall = {
+        model: resolved.model,
+        system: options.system,
+        temperature: options.temperature ?? 0.7,
+        maxOutputTokens: options.maxOutputTokens ?? 1200,
+        abortSignal: AbortSignal.timeout(timeoutMs),
+      };
+      const result = options.messages
+        ? streamText({ ...baseCall, messages: options.messages })
+        : streamText({ ...baseCall, prompt: options.prompt ?? "" });
+      return { ok: true, result, provider, modelId };
+    } catch (error) {
+      errors.push({
+        provider,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { ok: false, reason: "all_providers_failed", errors };
+}

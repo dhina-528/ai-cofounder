@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -34,6 +34,32 @@ export const Navbar: React.FC<NavbarProps> = ({
   const pathname = usePathname();
   const isHome = pathname === "/";
   const { isAuthenticated, user } = useStartup();
+  const headerRef = useRef<HTMLElement>(null);
+  const toggleButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+        toggleButtonRef.current?.focus();
+      }
+    };
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleMouseDown);
+    };
+  }, [mobileMenuOpen]);
 
   const homeAnchors = [
     { label: "Relationship", href: "#relationship" },
@@ -53,7 +79,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/85 backdrop-blur-xl">
+    <header ref={headerRef} className="sticky top-0 z-40 w-full border-b border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/85 backdrop-blur-xl">
       <div className="max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12 h-[70px] flex items-center justify-between gap-4">
         {/* Editorial Brand Wordmark (protected from overlap) */}
         <Link href="/" className="inline-flex items-center gap-3 shrink-0 group">
@@ -193,6 +219,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Mobile Menu Toggle */}
         <button
+          ref={toggleButtonRef}
           type="button"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           className="lg:hidden p-2 text-[#928a79] hover:text-[#fbf7ef] focus:outline-none"
