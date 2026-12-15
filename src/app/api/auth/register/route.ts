@@ -2,12 +2,44 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/validation";
 import { initialAgents } from "@/lib/agent-data";
 import { initialAiClone, initialOrgKnowledge } from "@/lib/mock-knowledge";
 import { generateRoadmapFromOnboarding } from "@/lib/planner";
 
+const REGISTER_WINDOW_MS = 15 * 60_000;
+const REGISTER_IP_MAX = 10;
+const REGISTER_EMAIL_MAX = 5;
+
+function rateLimitExceededResponse(resetAt: Date) {
+  const retryAfterSec = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000));
+  return NextResponse.json(
+    {
+      error: "Too many registration attempts. Please wait before trying again.",
+      resetAt: resetAt.toISOString(),
+    },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(retryAfterSec),
+        "X-RateLimit-Remaining": "0",
+      },
+    }
+  );
+}
+
 export async function POST(request: Request) {
+  const clientIp = getClientIp(request);
+  const ipRate = await checkRateLimit(
+    `register:ip:${clientIp}`,
+    REGISTER_IP_MAX,
+    REGISTER_WINDOW_MS
+  );
+  if (!ipRate.allowed) {
+    return rateLimitExceededResponse(ipRate.resetAt);
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -39,11 +71,22 @@ export async function POST(request: Request) {
   }
 
   const { name, email, password, role } = parsed.data;
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const emailRate = await checkRateLimit(
+    `register:email:${normalizedEmail}`,
+    REGISTER_EMAIL_MAX,
+    REGISTER_WINDOW_MS
+  );
+  if (!emailRate.allowed) {
+    return rateLimitExceededResponse(emailRate.resetAt);
+  }
+
   const founderRole = role?.trim() || "Founder";
 
   try {
     const existingUser = await prisma.user.findUnique({
-      where: { email },
+      where: { email: normalizedEmail },
       select: { id: true },
     });
 
@@ -73,7 +116,7 @@ export async function POST(request: Request) {
       const user = await tx.user.create({
         data: {
           name,
-          email,
+          email: normalizedEmail,
           passwordHash,
         },
         select: {

@@ -5,9 +5,9 @@ import {
   dispatchTelegramMessage,
   validateDiscordWebhookUrl,
 } from "@/lib/channels/dispatcher";
-import { decryptSecret } from "@/lib/crypto";
+import { safeDecryptSecret } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
-import { channelTestSchema } from "@/lib/validation";
+import { channelTestSchema, validateTelegramBotToken } from "@/lib/validation";
 
 export async function POST(
   request: Request,
@@ -43,9 +43,8 @@ export async function POST(
   if (channel === "telegram") {
     let botToken = parsed.data.telegramBotToken?.trim() ?? "";
     if (!botToken && integration?.telegramBotTokenEncrypted) {
-      try {
-        botToken = decryptSecret(integration.telegramBotTokenEncrypted);
-      } catch {
+      const decrypted = safeDecryptSecret(integration.telegramBotTokenEncrypted);
+      if (decrypted === null) {
         return NextResponse.json(
           {
             ok: false,
@@ -55,6 +54,7 @@ export async function POST(
           { status: 400 }
         );
       }
+      botToken = decrypted;
     }
 
     const chatId =
@@ -63,6 +63,13 @@ export async function POST(
     if (!botToken || !chatId) {
       return NextResponse.json(
         { ok: false, error: "Telegram bot token and chat ID are not configured." },
+        { status: 400 }
+      );
+    }
+
+    if (!validateTelegramBotToken(botToken)) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid Telegram bot token format." },
         { status: 400 }
       );
     }
@@ -85,9 +92,8 @@ export async function POST(
 
   let webhookUrl = parsed.data.discordWebhookUrl?.trim() ?? "";
   if (!webhookUrl && integration?.discordWebhookUrlEncrypted) {
-    try {
-      webhookUrl = decryptSecret(integration.discordWebhookUrlEncrypted);
-    } catch {
+    const decrypted = safeDecryptSecret(integration.discordWebhookUrlEncrypted);
+    if (decrypted === null) {
       return NextResponse.json(
         {
           ok: false,
@@ -97,6 +103,7 @@ export async function POST(
         { status: 400 }
       );
     }
+    webhookUrl = decrypted;
   }
 
   if (!webhookUrl) {

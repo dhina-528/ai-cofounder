@@ -10,6 +10,7 @@ import {
   maskChannelIntegration,
 } from "@/lib/integrations/channels";
 import { recordAuditEvent } from "@/lib/security/audit";
+import { validateIntegrationSecretAndConfig } from "@/lib/validation";
 
 const connectExternalSchema = z.object({
   provider: z.nativeEnum(IntegrationProvider),
@@ -169,9 +170,18 @@ export async function POST(
     );
   }
 
+  const credentialCheck = validateIntegrationSecretAndConfig(
+    parsed.data.provider,
+    parsed.data.secret,
+    parsed.data.config
+  );
+  if (!credentialCheck.ok) {
+    return NextResponse.json({ error: credentialCheck.error }, { status: 400 });
+  }
+
   let encryptedSecret: string;
   try {
-    encryptedSecret = encryptSecret(parsed.data.secret.trim());
+    encryptedSecret = encryptSecret(credentialCheck.secret);
   } catch (err) {
     return NextResponse.json(
       {

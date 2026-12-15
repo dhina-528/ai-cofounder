@@ -268,7 +268,7 @@ export const discordWebhookUrlSchema = z
     try {
       const parsed = new URL(val);
       if (parsed.protocol !== "https:") return false;
-      if (parsed.username || parsed.password) return false;
+      if (parsed.username || parsed.password || parsed.port || parsed.hash) return false;
       const host = parsed.hostname.toLowerCase();
       if (host !== "discord.com" && host !== "discordapp.com") return false;
       return /^\/api\/webhooks\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(parsed.pathname);
@@ -276,6 +276,119 @@ export const discordWebhookUrlSchema = z
       return false;
     }
   }, "Must be an HTTPS discord.com or discordapp.com /api/webhooks/... URL");
+
+export const telegramBotTokenSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^\d{5,16}:[A-Za-z0-9_-]{20,120}$/,
+    "Invalid Telegram bot token format."
+  );
+
+export const telegramChatIdSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^(?:-?\d{1,20}|@[A-Za-z0-9_]{5,32})$/,
+    "Invalid Telegram chat ID format."
+  );
+
+export const slackWebhookUrlSchema = z
+  .string()
+  .trim()
+  .url("Valid HTTPS Slack webhook URL is required")
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol !== "https:") return false;
+      if (parsed.username || parsed.password || parsed.port || parsed.hash) return false;
+      if (parsed.hostname.toLowerCase() !== "hooks.slack.com") return false;
+      return /^\/services\/[A-Za-z0-9]+\/[A-Za-z0-9]+\/[A-Za-z0-9_-]+$/.test(
+        parsed.pathname
+      );
+    } catch {
+      return false;
+    }
+  }, "Must be an HTTPS hooks.slack.com/services/... webhook URL");
+
+export function validateDiscordWebhookUrl(url: string): boolean {
+  return discordWebhookUrlSchema.safeParse(url).success;
+}
+
+export function validateTelegramBotToken(token: string): boolean {
+  return telegramBotTokenSchema.safeParse(token).success;
+}
+
+export function validateTelegramChatId(chatId: string): boolean {
+  return telegramChatIdSchema.safeParse(chatId).success;
+}
+
+export function validateSlackWebhookUrl(url: string): boolean {
+  return slackWebhookUrlSchema.safeParse(url).success;
+}
+
+export function validateIntegrationSecretAndConfig(
+  provider: string,
+  secret: string,
+  config: Record<string, string> = {}
+): { ok: true; secret: string } | { ok: false; error: string } {
+  const trimmedSecret = secret.trim();
+
+  if (provider === "DISCORD") {
+    const res = discordWebhookUrlSchema.safeParse(trimmedSecret);
+    return res.success
+      ? { ok: true, secret: res.data }
+      : { ok: false, error: res.error.issues[0]?.message ?? "Invalid Discord webhook URL." };
+  }
+
+  if (provider === "TELEGRAM") {
+    const tokenRes = telegramBotTokenSchema.safeParse(trimmedSecret);
+    if (!tokenRes.success) {
+      return {
+        ok: false,
+        error: tokenRes.error.issues[0]?.message ?? "Invalid Telegram bot token format.",
+      };
+    }
+    if (config.chatId?.trim()) {
+      const chatRes = telegramChatIdSchema.safeParse(config.chatId.trim());
+      if (!chatRes.success) {
+        return {
+          ok: false,
+          error: chatRes.error.issues[0]?.message ?? "Invalid Telegram chat ID format.",
+        };
+      }
+    }
+    return { ok: true, secret: tokenRes.data };
+  }
+
+  if (provider === "SLACK") {
+    const res = slackWebhookUrlSchema.safeParse(trimmedSecret);
+    return res.success
+      ? { ok: true, secret: res.data }
+      : { ok: false, error: res.error.issues[0]?.message ?? "Invalid Slack webhook URL." };
+  }
+
+  if (trimmedSecret.length < 8 || /[\s\r\n]/.test(trimmedSecret)) {
+    return {
+      ok: false,
+      error: "Integration credential must be at least 8 non-whitespace characters.",
+    };
+  }
+
+  if (provider === "EMAIL") {
+    if (config.from?.trim() && !z.string().email().safeParse(config.from.trim()).success) {
+      return { ok: false, error: "Invalid sender email address in integration config." };
+    }
+    if (
+      config.defaultTo?.trim() &&
+      !z.string().email().safeParse(config.defaultTo.trim()).success
+    ) {
+      return { ok: false, error: "Invalid default recipient email address in integration config." };
+    }
+  }
+
+  return { ok: true, secret: trimmedSecret };
+}
 
 export const routineRunSchema = z.object({
   agentId: z.string().trim().min(1, "Agent ID is required").max(100),
@@ -310,7 +423,23 @@ export const pendingActionResolveSchema = z.object({
 export const channelTestSchema = z.object({
   channel: z.enum(["telegram", "discord"]),
   message: z.string().trim().min(1).max(2000).optional(),
-  telegramBotToken: z.string().trim().max(300).optional(),
-  telegramChatId: z.string().trim().max(100).optional(),
+  telegramBotToken: z
+    .string()
+    .trim()
+    .max(300)
+    .refine(
+      (val) => val === "" || validateTelegramBotToken(val),
+      "Invalid Telegram bot token format."
+    )
+    .optional(),
+  telegramChatId: z
+    .string()
+    .trim()
+    .max(100)
+    .refine(
+      (val) => val === "" || validateTelegramChatId(val),
+      "Invalid Telegram chat ID format."
+    )
+    .optional(),
   discordWebhookUrl: discordWebhookUrlSchema.optional(),
 });

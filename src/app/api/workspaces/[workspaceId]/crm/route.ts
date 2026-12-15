@@ -65,6 +65,20 @@ export async function POST(
         { status: 400 }
       );
     }
+    const linkedFeatureId = parsed.data.linkedFeatureId?.trim() || null;
+    if (linkedFeatureId) {
+      const ownedFeature = await prisma.productFeature.findFirst({
+        where: { id: linkedFeatureId, workspaceId },
+        select: { id: true },
+      });
+      if (!ownedFeature) {
+        return NextResponse.json(
+          { error: "Linked product feature not found in this workspace." },
+          { status: 404 }
+        );
+      }
+    }
+
     const item = await prisma.customerFeedback.create({
       data: {
         workspaceId,
@@ -73,7 +87,7 @@ export async function POST(
         content: parsed.data.content.trim(),
         sentiment: parsed.data.sentiment,
         category: parsed.data.category,
-        linkedFeatureId: parsed.data.linkedFeatureId ?? null,
+        linkedFeatureId,
       },
     });
     return NextResponse.json({ feedback: item }, { status: 201 });

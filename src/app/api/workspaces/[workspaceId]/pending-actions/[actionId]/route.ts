@@ -5,7 +5,7 @@ import {
   dispatchTelegramMessage,
   type ChannelDispatchResult,
 } from "@/lib/channels/dispatcher";
-import { decryptSecret } from "@/lib/crypto";
+import { safeDecryptSecret } from "@/lib/crypto";
 import { sendDiscordWebhook, sendTelegramMessage } from "@/lib/integrations/channels";
 import { prisma } from "@/lib/prisma";
 import { pendingActionResolveSchema } from "@/lib/validation";
@@ -194,31 +194,17 @@ export async function PATCH(
         integration.telegramBotTokenEncrypted &&
         integration.telegramChatId
       ) {
-        try {
-          const botToken = decryptSecret(integration.telegramBotTokenEncrypted);
-          dispatchResults.telegram = botToken
-            ? await dispatchTelegramMessage(botToken, integration.telegramChatId, messageText)
-            : { ok: false, error: "Telegram bot token could not be decrypted." };
-        } catch (err) {
-          dispatchResults.telegram = {
-            ok: false,
-            error: err instanceof Error ? err.message : "Failed to decrypt Telegram bot token.",
-          };
-        }
+        const botToken = safeDecryptSecret(integration.telegramBotTokenEncrypted);
+        dispatchResults.telegram = botToken
+          ? await dispatchTelegramMessage(botToken, integration.telegramChatId, messageText)
+          : { ok: false, error: "Telegram bot token could not be decrypted." };
       }
 
       if (integration?.discordEnabled && integration.discordWebhookUrlEncrypted) {
-        try {
-          const webhookUrl = decryptSecret(integration.discordWebhookUrlEncrypted);
-          dispatchResults.discord = webhookUrl
-            ? await dispatchDiscordMessage(webhookUrl, messageText)
-            : { ok: false, error: "Discord webhook URL could not be decrypted." };
-        } catch (err) {
-          dispatchResults.discord = {
-            ok: false,
-            error: err instanceof Error ? err.message : "Failed to decrypt Discord webhook URL.",
-          };
-        }
+        const webhookUrl = safeDecryptSecret(integration.discordWebhookUrlEncrypted);
+        dispatchResults.discord = webhookUrl
+          ? await dispatchDiscordMessage(webhookUrl, messageText)
+          : { ok: false, error: "Discord webhook URL could not be decrypted." };
       }
     }
   }

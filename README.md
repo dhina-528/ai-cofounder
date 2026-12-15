@@ -2,295 +2,290 @@
 
   <img src="./public/images/logo.svg" alt="AI Co-Founder Logo" width="80" height="80" />
 
-  # AI Co-Founder
-  ### *From Raw Startup Hypothesis to Flawless 90-Day Execution*
+  # CoFounder.AI
+  ### *From Raw Startup Hypothesis to Validated 90-Day Execution*
 
   <p align="center">
-    <b>Empowering solo founders and early-stage builders with an autonomous executive suite: strategic roadmapping, customer validation, ruthless scope reduction, and distribution playbooks.</b>
+    <b>An AI executive partner and 6-agent specialist squad for solo founders, startups, and small businesses: strategic roadmapping, customer discovery, ruthless scope reduction, unit economics, and human-in-the-loop execution.</b>
   </p>
 
   <p align="center">
     <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js_15-black?style=for-the-badge&logo=next.js&logoColor=white" alt="Next.js 15" /></a>
     <a href="https://react.dev/"><img src="https://img.shields.io/badge/React_19-20232a?style=for-the-badge&logo=react&logoColor=61dafb" alt="React 19" /></a>
     <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-007acc?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" /></a>
+    <a href="https://www.prisma.io/"><img src="https://img.shields.io/badge/Prisma_6-2D3748?style=for-the-badge&logo=prisma&logoColor=white" alt="Prisma 6" /></a>
     <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/Tailwind_CSS_v3-38bdf8?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" /></a>
-    <a href="https://ai.google.dev/"><img src="https://img.shields.io/badge/Google_Gemini-8E75B2?style=for-the-badge&logo=google-gemini&logoColor=white" alt="Google Gemini" /></a>
+    <a href="https://sdk.vercel.ai/"><img src="https://img.shields.io/badge/Vercel_AI_SDK-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel AI SDK" /></a>
   </p>
 
   <br />
 
-  <img src="./public/images/hero-dashboard.webp" alt="AI Co-Founder Dashboard Preview" width="100%" style="border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);" />
+  <img src="./public/images/hero-dashboard.webp" alt="CoFounder.AI Dashboard Preview" width="100%" style="border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);" />
 
 </div>
 
 ---
 
-## 💡 The Problem & The Vision
+## The Problem & Vision
 
-> **90% of early-stage startups fail not from poor code, but from building things nobody wants, falling into scope creep, and losing sprint discipline.**
+> **90% of early-stage ventures fail not from poor code, but from building things nobody wants, falling into scope creep, and losing execution discipline.**
 
-Solo founders often juggle four executive roles simultaneously: *Chief Executive*, *Head of Customer Discovery*, *Technical Lead*, and *Growth Marketer*. Context switching causes paralysis.
-
-**AI Co-Founder** solves this by providing a complete, synchronized AI executive suite that doesn't just chat—it **plans, prioritizes, challenges assumptions, drafts deliverables, and keeps you accountable.**
+Solo founders juggle strategy, customer discovery, product architecture, growth, finance, and compliance at once. **CoFounder.AI** pairs a persistent AI co-founder with a coordinated 6-agent specialist squad that plans, prioritizes, challenges assumptions, drafts deliverables, tracks runway, and queues external actions for founder approval.
 
 ---
 
-## ✨ Key Features & Capabilities
+## Architecture Overview
 
+```text
+                ┌───────────────────────────────────────────────────────────┐
+                │            Founder Intake, AI-Clone & Org Memory          │
+                └─────────────────────────────┬─────────────────────────────┘
+                                              │
+                                              ▼
+                ┌───────────────────────────────────────────────────────────┐
+                │          Dynamic 90-Day Execution & Health Engine         │
+                │   5-Pillar Readiness · Runway Diagnosis · Task Graph      │
+                └─────────────────────────────┬─────────────────────────────┘
+                                              │
+       ┌──────────────┬──────────────┬────────┴───────┬──────────────┬──────────────┐
+       ▼              ▼              ▼                ▼              ▼              ▼
+  ⚡ ALEX         🔍 SCOUT       🚀 PULSE         🛠️ NEXUS       💰 FINN        ⚖️ LEGALIS
+  Strategy &      Discovery &    Marketing &      Product &      Finance &      Legal &
+  Operations      Research       Growth           Architecture   Runway         Compliance
+       │              │              │                │              │              │
+       └──────────────┴──────────────┴────────┬───────┴──────────────┴──────────────┘
+                                              │
+                                              ▼
+                ┌───────────────────────────────────────────────────────────┐
+                │     Artifacts Vault · HITL Approval Queue · Automations   │
+                │   Markdown PRDs · Telegram/Discord/Email · Usage Ledger   │
+                └───────────────────────────────────────────────────────────┘
 ```
-                  ┌─────────────────────────────────────────────────────────┐
-                  │                 Founder Vision & Intake                 │
-                  └────────────────────────────┬────────────────────────────┘
-                                               │
-                                               ▼
-                         ┌───────────────────────────────────────────┐
-                         │   Dynamic 90-Day Execution Engine         │
-                         │   (M1: Validate ➔ M2: MVP ➔ M3: Launch)   │
-                         └─────────────────────┬─────────────────────┘
-                                               │
-               ┌───────────────────────┬───────┴────────┬──────────────────────┐
-               ▼                       ▼                ▼                      ▼
-     ⚡ Alex Vanguard            🔍 Scout          🚀 Pulse               🛠️ Nexus
-     (Chief of Staff)          (Discovery)       (Growth & Sales)       (Tech Architect)
-     • Daily Sprint Triage     • Mom Test Scripts• Cold Outreach        • Scope Cutter
-     • Readiness Calibration   • Competitor Intel• Waitlist Playbooks   • Single-Loop MVP
-               │                       │                │                      │
-               └───────────────────────┴───────┬────────┴──────────────────────┘
-                                               │
-                                               ▼
-                      ┌─────────────────────────────────────────────────┐
-                      │    Living Artifacts Vault & Knowledge Base      │
-                      │    (PRDs, Discovery Guides, ICPs, Pitch Decks)  │
-                      └─────────────────────────────────────────────────┘
-```
 
-### 🧠 1. Intelligent 4-Step Onboarding Engine
-- **Intake Flow**: Captures target market, problem statement, solution wedge, and immediate runway.
-- **Instant Roadmap Synthesis**: Generates customized 30-60-90 day milestone phases with tangible deliverables and weekly priorities.
+---
 
-### 👥 2. Specialized Multi-Agent Executive Squad
-Interact with focused AI co-founders, each programmed with distinct domain heuristics, communication styles, and operational routines:
+## Key Capabilities
 
-| Agent Persona | Role | Core Responsibility | Signature Routine |
+### 1. Dual-Mode Operation: Instant Demo & Full-Stack Persistence
+- **Demo Mode**: Explore `/dashboard`, `/planner`, `/agents`, `/artifacts`, `/knowledge`, and `/chat` immediately using browser `localStorage` (`ai_cofounder_data_v2`) and deterministic `local_heuristic` responses—no database or API keys required.
+- **Authenticated Workspace Mode**: Sign in via Credentials, Google, or GitHub (`NextAuth v5` + `PrismaAdapter`) to persist multi-workspace state in PostgreSQL, run live multi-provider AI workflows, meter token usage, and import any prior browser demo workspace via `/api/workspaces/import`.
+
+### 2. The 6-Agent Executive Squad & Orchestration
+Each specialist agent has a dedicated persona, permission scope, model tier, and standing routines:
+
+| Agent | Key | Role | Core Focus |
 | :--- | :--- | :--- | :--- |
-| **⚡ Alex Vanguard** | Chief of Staff & Strategy | Sprint discipline, blocker triage, and readiness score audits | Morning Milestone Triage & Blocker Sweep |
-| **🔍 Scout** | Head of Customer Discovery | Behavioral user interviews (*The Mom Test*), pricing validation | Unbiased Customer Interview Scripting |
-| **🚀 Pulse** | Head of Growth & Outbound | High-converting cold outreach, waitlists, and channel launch | Cold Discovery Outreach & Launch Teardowns |
-| **🛠️ Nexus** | Principal Product Architect | Eliminating non-core features, rapid MVP architecture (<14d build) | Ruthless Scope Reduction Audit |
+| **⚡ ALEX** | `ALEX` | Chief Strategy & Operations Officer | Daily founder briefings, 90-day milestones, blocker triage, multi-agent coordination |
+| **🔍 SCOUT** | `SCOUT` | Market Research & Customer Discovery Lead | Mom Test scripts, competitor intelligence, validation experiments |
+| **🚀 PULSE** | `PULSE` | Marketing & Growth Strategist | Positioning, GTM campaigns, cold outreach, launch playbooks *(external sends require HITL approval)* |
+| **🛠️ NEXUS** | `NEXUS` | Product & Technology Architect | Ruthless MVP scope cuts, PRDs, RICE/ICE/MoSCoW prioritization |
+| **💰 FINN** | `FINN` | Finance & Business Strategist | Burn rate, runway estimates, pricing tiers, unit economics |
+| **⚖️ LEGALIS** | `LEGALIS` | Legal & Compliance Research Specialist | Compliance checklists, ToS/Privacy drafts *(with mandatory non-legal-advice disclaimer)* |
 
-### 🗺️ 3. Dynamic 90-Day Milestone Planner
-- Clear phase progression: **Month 1 (Customer Validation)**, **Month 2 (Minimum Viable Prototype)**, **Month 3 (Pilot Onboarding & Launch)**.
-- Filterable execution tasks with priority weights, AI implementation tips, and real-time completion tracking.
+- **Multi-Agent Orchestration**: Run sequential collaborative workflows across selected agents (`POST /api/workspaces/[workspaceId]/agents/orchestrate`) that synthesize findings into a proposed `Decision` and generated `Artifact`s.
+- **Platform Skills & Legacy Catalog**: Execute 10 structured skills (`business-plan`, `pitch-deck-outline`, `competitor-report`, `customer-interview-script`, `landing-page-brief`, `investor-outreach-email`, `pricing-comparison`, `mvp-specification`, `marketing-calendar`, `weekly-startup-report`) plus 6 catalog skills directly into the Artifacts Vault.
 
-### 📑 4. Living Artifacts Vault
-- Auto-generates structured documents in Markdown, checklist, and schema formats.
-- Pre-loaded with essential startup deliverables: **Mom Test Interview Guides**, **MVP Scope Specifications**, **B2B Cold Outreach Blueprints**, and **Competitive Tear-downs**.
+### 3. Command Center, 90-Day Roadmap & Readiness Scoring
+- **5-Pillar Evidence Readiness** (`src/lib/readiness.ts`): Scores Mom-Test Discovery, MVP Core Loop, Waitlist & Outbound, Revenue/Proof Artifacts, and Sprint Discipline (`0–100`).
+- **Runway & Default-Alive Unit Economics** (`RunwayCard`): Calculates net monthly burn, estimated runway months, and breakeven horizon from cash on hand, burn, MRR, and MoM growth.
+- **90-Day Milestone Planner**: Tracks Month 1–3 phases, task dependencies (`TaskDependency`) with cycle detection, blocker impact analysis, and adaptive rescheduling (`/api/workspaces/[workspaceId]/planner/reschedule`).
 
-### 📚 5. Central Knowledge Base & AI-Clone Rules
-- Persists your startup's core context, buyer personas, pricing tiers, and founder decision/veto rules in browser `localStorage`, and injects them into `/api/chat` prompts.
-- Channel integration fields (Telegram/Discord) keep sensitive bot tokens and webhook URLs in React session memory only (excluded from `localStorage` persistence).
+### 4. Ten Integrated Business Operations Modules
+Navigate across all working rooms via the sidebar or **`⌘K` / `Ctrl+K` Command Palette**:
+
+| Module | Route | Purpose |
+| :--- | :--- | :--- |
+| **Overview** | `/dashboard` | Mission control, 5-pillar readiness, runway card, blockers, SWOT intelligence |
+| **Execution Roadmap** | `/planner` | 90-day milestones, task board, dependency graph, adaptive rescheduling |
+| **Autonomous Agents** | `/agents` | Virtual office, agent roster, skills library, terminal, decision feed, HITL approvals, specialist studio |
+| **Deliverables Hub** | `/artifacts` | Filterable Markdown/checklist/JSON/SVG artifacts with safe rendering & export |
+| **AI-Clone & Org** | `/knowledge` | Founder decision principles, veto rules, org KB, memory entries, channel settings |
+| **AI Co-Founder Chat** | `/chat` | Streaming multi-agent chat with tool calls (`createTask`, `saveMemory`, `queueApprovalAction`) |
+| **Intelligence** | `/intelligence` | Structured SWOT, market positioning, competitor intel, and risk/opportunity matrices |
+| **Product Studio** | `/product` | Feature backlog scored with RICE, ICE, and MoSCoW frameworks |
+| **Finance & Runway** | `/finance` | Income/expense ledger, recurring items, budgets, burn & runway analytics |
+| **CRM & Feedback** | `/crm` | Lead pipeline (`NEW` → `WON`/`LOST`) and customer interview/feedback log |
+| **Growth & Fundraise** | `/growth` | Marketing campaigns, pre/post-launch checklists, and investor CRM |
+| **Decisions Log** | `/decisions` | Proposed/approved/rejected strategic decisions with evidence & outcome tracking |
+| **HITL Approvals** | `/approvals` | Human-in-the-loop review queue for outbound Telegram, Discord, Email, and schedule actions |
+| **Automations** | `/automations` | Scheduled agent routines, daily briefings, and proactive overdue/blocker alerts |
+| **Integrations** | `/integrations` | AES-256-GCM encrypted credentials for Telegram, Discord, Email (Resend), GitHub, Slack, Notion, Calendar |
+| **Reports & Cost** | `/reports` | Execution metrics, agent success rates, CRM conversion, and LLM token/USD usage metering |
 
 ---
 
-## 💻 Tech Stack & Architecture
+## Tech Stack & AI Infrastructure
 
-- **Core Framework**: [Next.js 15](https://nextjs.org/) (App Router & Route Handlers)
-- **UI Library**: [React 19](https://react.dev/)
-- **Programming Language**: [TypeScript](https://www.typescriptlang.org/) (Strict typing throughout)
-- **Styling & Theme**: [Tailwind CSS v3](https://tailwindcss.com/) with a bespoke dark navy glassmorphic design system
-- **Icons**: [Lucide React](https://lucide.dev/)
-- **AI Backend**: Multi-provider REST integration (`Gemini 1.5 Flash`, `OpenAI gpt-4o-mini`, `Anthropic claude-3-5-haiku-20241022`) with configurable provider priority, 15s timeouts, cross-provider fallthrough, and built-in `local_heuristic` fallback personas
-- **State Management**: Client-side React Context (`StartupContext`) persisted to `localStorage` (`ai_cofounder_data_v2`); no server database or authentication layer is configured in this prototype
+- **Framework**: [Next.js 15](https://nextjs.org/) (App Router, Route Handlers, Middleware) & [React 19](https://react.dev/)
+- **Language**: [TypeScript 5](https://www.typescriptlang.org/) (`strict: true`)
+- **Database & ORM**: [PostgreSQL 16](https://www.postgresql.org/) & [Prisma 6](https://www.prisma.io/)
+- **Authentication**: [NextAuth v5](https://authjs.dev/) (`@auth/prisma-adapter`, JWT sessions, Credentials + Google/GitHub OAuth, workspace RBAC: `OWNER` / `EDITOR` / `VIEWER`)
+- **AI SDK & Routing**: [Vercel AI SDK](https://sdk.vercel.ai/) (`ai`, `@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`)
+  - Task-tier routing across Google Gemini (`gemini-2.5-flash`, `gemini-2.5-pro`), OpenAI (`gpt-4o-mini`, `gpt-4o`), and Anthropic (`claude-3-5-haiku-latest`, `claude-3-7-sonnet-latest`).
+  - Automatic cross-provider failover, Zod-validated structured outputs, token/cost tracking (`UsageRecord`), and `local_heuristic` fallback.
+- **Security & Reliability**:
+  - AES-256-GCM secret encryption (`src/lib/crypto.ts`) for stored integration tokens/webhooks.
+  - Pluggable rate limiting (`src/lib/rate-limit.ts`): Upstash Redis REST sliding window → PostgreSQL transaction → in-memory fallback.
+  - CSP & security headers (`next.config.ts` & `src/middleware.ts`), `AuditEvent` trail, and `<workspace_context>` prompt-injection delimiters.
+- **Testing**: [Vitest](https://vitest.dev/) + Testing Library (unit & component) and [Playwright](https://playwright.dev/) (E2E).
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```text
 AI_CoFounder/
-├── public/
-│   └── images/
-│       ├── logo.svg                 # Brand vector glyph
-│       ├── hero-dashboard.webp      # Hi-res dashboard preview
-│       └── reflection-bg.webp       # Subtle ambient floor glow
+├── prisma/
+│   ├── schema.prisma                # Full multi-tenant schema (users, workspaces, agents, CRM, finance, etc.)
+│   └── migrations/                  # 0001_init, 0002_phase2_dependencies, 0003_unified_platform
+├── public/images/                   # Brand logo, hero dashboard preview, ambient assets
 ├── src/
+│   ├── auth.ts                      # NextAuth v5 configuration
+│   ├── middleware.ts                # Route protection & security headers
 │   ├── app/
-│   │   ├── layout.tsx               # Root layout & dark theme provider
-│   │   ├── page.tsx                 # High-converting landing & value proposition
-│   │   ├── globals.css              # Custom glassmorphic utilities & animations
-│   │   ├── dashboard/page.tsx       # Founder mission control & readiness scores
-│   │   ├── onboarding/page.tsx      # 4-stage interactive startup intake
-│   │   ├── planner/page.tsx         # 90-day milestone roadmap view
-│   │   ├── agents/page.tsx          # Multi-agent roster & routine execution
-│   │   ├── chat/page.tsx            # Multi-agent strategic advisory war room
-│   │   ├── artifacts/page.tsx       # Generated startup PRDs & deliverables
-│   │   ├── knowledge/page.tsx       # Founder knowledge base & market insights
-│   │   └── api/
-│   │       ├── chat/route.ts        # Multi-provider LLM inference & heuristic router
-│   │       └── health/route.ts      # Platform diagnostic telemetry
-│   ├── components/
-│   │   ├── agents/                  # AgentsHub, AgentRoster, VirtualOffice, AgentTerminal, DecisionFeed, SkillLibrary, ScaffoldAgentModal
-│   │   ├── artifacts/               # ArtifactsHub (markdown viewer & export)
-│   │   ├── chat/                    # ChatWindow, ChatMessage, quick prompt pills
-│   │   ├── dashboard/               # ProgressCard, MilestoneList, TaskList, AgentStatusWidget
-│   │   ├── knowledge/               # KnowledgeCenter (AI-Clone, Org KB, Integrations)
-│   │   ├── landing/                 # HeroSection, FeatureSection, HowItWorks
-│   │   ├── layout/                  # Navbar, Footer, DashboardSidebar
-│   │   ├── planner/                 # RoadmapView, milestone progress bars
-│   │   └── ui/                      # GlassCard, Button, LoadingSpinner
-│   ├── context/
-│   │   └── StartupContext.tsx       # Master client state provider (tasks, agents, logs, localStorage sync)
+│   │   ├── page.tsx                 # Editorial Obsidian-Gold landing page (Tech / SMB modes)
+│   │   ├── login/ & register/       # Authentication pages
+│   │   ├── onboarding/              # 4-step startup intake & 90-day plan synthesizer
+│   │   ├── (workspace)/             # 17 authenticated/demo workspace routes
+│   │   └── api/                     # Auth, AI chat/status, cron, health, and workspace REST APIs
+│   ├── components/                  # UI primitives, landing sections, and workspace modules
+│   ├── context/StartupContext.tsx   # Client state provider + API/localStorage sync
 │   ├── lib/
-│   │   ├── skills/index.ts          # Declarative skill catalog definitions
-│   │   ├── agent-data.ts            # Agent configurations & default routines
-│   │   ├── mock-artifacts.ts        # Default starter deliverables
-│   │   ├── mock-data.ts             # Default starter sprint & chat data
-│   │   ├── mock-knowledge.ts        # Default AI-Clone & org knowledge presets
-│   │   ├── planner.ts               # Dynamic 90-day roadmap generator
-│   │   └── utils.ts                 # Class merging & badge color helpers
-│   └── types/                       # Strictly-typed interfaces
-│       ├── agent.ts                 # Agent, routine, execution log types
-│       ├── artifact.ts              # Artifact categories & formats
-│       ├── knowledge.ts             # Knowledge base & integration models
-│       ├── milestone.ts             # 90-day phases & milestone schema
-│       ├── startup.ts               # Startup project & onboarding schema
-│       └── task.ts                  # Task status & priority definitions
-├── package.json                     # Dependency manifests & scripts
-├── tailwind.config.ts               # Custom cyan/violet color tokens
-└── tsconfig.json                    # Strict TypeScript configuration
+│   │   ├── ai/                      # Providers, failover router, context retrieval, memory, planners
+│   │   ├── agents/                  # 6-agent defaults, executor, multi-agent orchestrator
+│   │   ├── skills/                  # 10 platform skills + legacy skill catalog & executor
+│   │   ├── channels/ & integrations/# Telegram, Discord, Email (Resend) dispatchers
+│   │   ├── finance/                 # Burn, runway, and financial analytics
+│   │   ├── security/                # Audit event logging
+│   │   └── crypto.ts, rate-limit.ts, readiness.ts, validation.ts
+│   └── types/                       # TypeScript domain interfaces
+├── tests/
+│   ├── unit/                        # Vitest unit & API route tests
+│   ├── components/                  # React Testing Library & accessibility tests
+│   └── e2e/                         # Playwright smoke tests
+├── docker-compose.yml               # Local PostgreSQL 16 service
+└── .env.example                     # Environment variable template
 ```
 
 ---
 
-## ⚡ Getting Started
+## Getting Started
 
 ### Prerequisites
-- **Node.js** (v18.18.0 or later recommended)
-- **npm**, **pnpm**, or **yarn**
+- **Node.js** 18.18+ (20+ recommended)
+- **PostgreSQL 16** (or **Docker** to run `docker-compose.yml`)
 
-### 1. Clone & Install
+### 1. Install Dependencies
 
 ```bash
-git clone https://github.com/your-username/AI_CoFounder.git
+git clone <your-repo-url>
 cd AI_CoFounder
 npm install
 ```
 
-### 2. Environment Configuration
+### 2. Configure Environment
 
-Create an optional `.env.local` file in the root directory if you want live LLM responses:
+Copy `.env.example` to `.env.local` and populate the required values:
 
-```env
-# Optional: Configure one or more live LLM providers (priority controlled by preferredProvider)
-GEMINI_API_KEY="your-gemini-api-key-here"
-OPENAI_API_KEY="your-openai-api-key-here"
-ANTHROPIC_API_KEY="your-anthropic-api-key-here"
+```bash
+cp .env.example .env.local
 ```
 
-> ℹ️ *Note: If no API keys are configured (or if `preferredProvider` is set to `local_heuristic`), `/api/chat` runs in **`local_heuristic`** mode using deterministic persona templates.*
+Key variables in `.env.local`:
 
-### 3. Launch Development Server
+```env
+# PostgreSQL (matches docker-compose.yml)
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/ai_cofounder?schema=public"
+
+# NextAuth v5 (generate with: npx auth secret)
+AUTH_SECRET="your-auth-secret"
+AUTH_TRUST_HOST="true"
+
+# Optional OAuth Providers
+AUTH_GOOGLE_ID=""
+AUTH_GOOGLE_SECRET=""
+AUTH_GITHUB_ID=""
+AUTH_GITHUB_SECRET=""
+
+# Optional LLM Providers (server falls back to local_heuristic in demo mode if unset)
+GEMINI_API_KEY=""
+OPENAI_API_KEY=""
+ANTHROPIC_API_KEY=""
+
+# Optional Upstash Redis Rate Limiting (falls back to Postgres / in-memory)
+UPSTASH_REDIS_REST_URL=""
+UPSTASH_REDIS_REST_TOKEN=""
+
+# AES-256-GCM encryption key for integration secrets (32-byte base64 or 64-char hex)
+ENCRYPTION_KEY=""
+
+# Shared secret for /api/cron/run and /api/cron/routines
+CRON_SECRET=""
+```
+
+### 3. Start Database & Run Migrations
+
+```bash
+docker compose up -d
+npm run db:generate
+npm run db:migrate
+```
+
+### 4. Launch Development Server
 
 ```bash
 npm run dev
 ```
 
-Visit [http://localhost:3000](http://localhost:3000) in your browser.
+Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
-## 📡 API Reference
+## Available Scripts
 
-### Chat & Agent Reasoning Endpoint
-Executes inference against specified co-founder agent personas with conversation grounding.
-
-```bash
-POST /api/chat
-```
-
-#### Request Payload:
-```json
-{
-  "message": "We spoke with 4 design partners and 3 requested a self-serve API. Should we pivot our roadmap?",
-  "agentId": "nexus-product",
-  "agentName": "Nexus",
-  "agentRole": "Technical Architect & Ruthless Scope Cutter",
-  "projectName": "CloudLedger",
-  "targetMarket": "B2B SaaS CFOs",
-  "stage": "validation",
-  "preferredProvider": "gemini",
-  "history": [
-    { "sender": "user", "text": "What should we ship first?" },
-    { "sender": "ai", "text": "Focus on a single atomic reconciliation workflow." }
-  ]
-}
-```
-Optional grounding fields `systemPrompt`, `aiCloneRules`, and `orgKnowledge` (`companyIdentity`, `targetAudience`/`targetICP`, `valueProposition`, `pricingTiers`, `brandVoice`) are also accepted.
-
-#### Response Payload (`200 OK`):
-```json
-{
-  "mode": "live_llm",
-  "provider": "gemini",
-  "agent": {
-    "id": "nexus-product",
-    "name": "Nexus",
-    "role": "Technical Architect & Ruthless Scope Cutter"
-  },
-  "message": "Do not pivot to an API yet. Build a single wedge that solves their immediate accounting reconciliation in under 60 seconds manually first..."
-}
-```
-When no provider key is available (or all configured providers fail), `mode` and `provider` return `"local_heuristic"`.
-
-### Health & Telemetry
-```bash
-GET /api/health
-```
-
-Returns process `uptime` (seconds), `timestamp`, service metadata, and `features.llmBackend` (`"configured"` if any of `OPENAI_API_KEY`, `GEMINI_API_KEY`, or `ANTHROPIC_API_KEY` is present, otherwise `"mock_mode"`).
+| Script | Description |
+| :--- | :--- |
+| `npm run dev` | Start the Next.js development server |
+| `npm run build` | Build the production Next.js bundle |
+| `npm run start` | Start the production server |
+| `npm run lint` | Run ESLint checks |
+| `npm test` | Run Vitest unit & component tests |
+| `npm run test:watch` | Run Vitest in watch mode |
+| `npm run test:e2e` | Run Playwright E2E smoke tests |
+| `npm run db:generate` | Generate Prisma Client |
+| `npm run db:migrate` | Deploy Prisma migrations |
 
 ---
 
-## 🎨 Design System
+## Core API Endpoints
 
-The visual identity is engineered for intense, focused building sessions with minimal cognitive fatigue:
+- `GET /api/health` — Service health & timestamp check
+- `GET /api/ai/status` — Configured LLM provider availability (`google`, `openai`, `anthropic`)
+- `POST /api/chat` — Demo/legacy workspace chat with streaming & `local_heuristic` fallback
+- `POST /api/ai/chat` — Authenticated streaming AI co-founder chat with tool-calling (`createTask`, `saveMemory`, `queueApprovalAction`)
+- `GET/POST /api/workspaces` & `POST /api/workspaces/import` — Workspace management & browser-demo import
+- `GET /api/workspaces/[workspaceId]/dashboard` — Aggregated startup health, tasks, milestones, executions, and alerts
+- `POST /api/workspaces/[workspaceId]/agents/[agentId]/run` & `POST .../agents/orchestrate` — Single-agent and multi-agent execution
+- `GET /api/workspaces/[workspaceId]/skills` & `POST .../skills/[skillId]/run` — Platform skill discovery & execution
+- `GET/POST/PATCH/DELETE /api/workspaces/[workspaceId]/approvals` — Human-in-the-loop action review & channel dispatch
+- `POST /api/cron/run` & `POST /api/cron/routines` — Bearer-authenticated (`CRON_SECRET`) scheduled routine & briefing triggers
 
-| Color Palette | Hex Code | Primary Purpose |
+---
+
+## Design System
+
+CoFounder.AI uses an **Editorial Obsidian-Gold** visual system (`tailwind.config.ts`, `src/app/globals.css`):
+
+| Token | Value | Purpose |
 | :--- | :--- | :--- |
-| **Deep Space** | `#060913` | Root canvas background |
-| **Navy Surface** | `#0A0F1D` | Glass cards & elevated panels |
-| **Borders** | `rgba(255,255,255,0.08)` | Ultra-thin 1px separation boundaries |
-| **Electric Cyan** | `#06B6D4` | Primary brand accent & validation metrics |
-| **Deep Violet** | `#8B5CF6` | Secondary accent & strategic copilot status |
-| **Emerald Green** | `#10B981` | Completed tasks & high confidence scores |
+| **Obsidian Canvas** | `#0d0d0b` / `#090907` | Root canvas and deep inset surfaces |
+| **Obsidian Surface** | `#141410` / `#1a1a15` | Elevated cards, drawers, and command palette |
+| **Brushed Gold** | `#c9a84c` / `#e8c97a` | Primary accents, active borders, readiness highlights |
+| **Ivory Typography** | `#fbf7ef` / `#f5f0e8` / `#928a79` | Headlines, body text, and muted metadata |
+| **Font Stack** | `Cormorant Garamond`, `Instrument Sans`, `JetBrains Mono` | Editorial display headings, UI copy, and telemetry |
 
 ---
 
-## 🗺️ Roadmap & Upcoming Milestones
+## License
 
-- [ ] **Multi-Tenant Cloud Sync**: Seamless team collaboration across multiple co-founders.
-- [ ] **Voice-First Customer Discovery**: Automated AI voice agents conducting unbiased user interviews.
-- [ ] **Live CRM & GitHub Webhooks**: Automatically sync roadmap tasks to GitHub Issues and Linear.
-- [ ] **Export to Pitch Deck**: One-click generation of investor-ready pitch decks directly from the Artifacts Vault.
-
----
-
-## 🤝 Contributing
-
-Contributions are warmly welcomed! To get started:
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/EpicFeature`)
-3. Commit your Changes (`git commit -m 'feat: Add EpicFeature'`)
-4. Push to the Branch (`git push origin feature/EpicFeature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-Private repository (`"private": true` in `package.json`). No standalone `LICENSE` file is currently included in this repository.
-
-<div align="center">
-  <br />
-  <sub>Built with ❤️ for solo founders everywhere.</sub>
-</div>
+Private repository (`"private": true` in `package.json`). No standalone `LICENSE` file is currently included.

@@ -97,9 +97,13 @@ export function decryptSecret(payload: string, keyOverride?: string): string {
 }
 
 /**
- * Safe decryption wrapper that returns null if decryption fails or key is absent.
+ * Safe decryption wrapper that returns null if decryption fails, ciphertext is
+ * malformed, or ENCRYPTION_KEY is absent/mismatched.
  */
-export function tryDecryptSecret(payload: string | null | undefined, keyOverride?: string): string | null {
+export function safeDecryptSecret(
+  payload: string | null | undefined,
+  keyOverride?: string
+): string | null {
   if (!payload) {
     return null;
   }
@@ -112,6 +116,9 @@ export function tryDecryptSecret(payload: string | null | undefined, keyOverride
     return null;
   }
 }
+
+/** Backwards-compatible alias for safeDecryptSecret(). */
+export const tryDecryptSecret = safeDecryptSecret;
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
