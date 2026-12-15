@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { executeSkill } from "@/lib/ai/agent-runner";
+import {
+  AiProviderNotConfiguredError,
+  type CanonicalAiProvider,
+} from "@/lib/ai/providers";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { skillCatalog } from "@/lib/skills";
+import { executePlatformSkill } from "@/lib/skills/executor";
+import { getSkillByKey } from "@/lib/skills/registry";
 import { skillRunSchema } from "@/lib/validation";
 import {
   serializeWorkspaceState,
@@ -41,17 +48,17 @@ export async function POST(
     );
   }
 
-  const skill = skillCatalog.find((s) => s.id === skillId || s.name === skillId);
-  if (!skill) {
-    return NextResponse.json({ error: "Skill not found." }, { status: 404 });
-  }
+  const platformRunSkillSchema = z.object({
+    inputs: z.record(z.string(), z.string()).default({}),
+    preferredProvider: z.enum(["google", "openai", "anthropic"]).optional(),
+  });
 
-  let bodyObj: Record<string, unknown> = {};
-  const rawText = await request.text();
-  if (rawText.trim().length > 0) {
+  let rawBodyObj: Record<string, unknown> = {};
+  const rawTextPreview = await request.text();
+  if (rawTextPreview.trim().length > 0) {
     let rawJson: unknown;
     try {
-      rawJson = JSON.parse(rawText);
+      rawJson = JSON.parse(rawTextPreview);
     } catch {
       return NextResponse.json(
         { error: "Request body must be valid JSON." },
@@ -64,8 +71,50 @@ export async function POST(
         { status: 400 }
       );
     }
-    bodyObj = rawJson as Record<string, unknown>;
+    rawBodyObj = rawJson as Record<string, unknown>;
   }
+
+  const platformSkill = getSkillByKey(skillId);
+  const isLegacySkill = skillCatalog.some(
+    (s) => s.id === skillId || s.name === skillId
+  );
+  if (platformSkill && (!isLegacySkill || "inputs" in rawBodyObj)) {
+    const parsedPlatform = platformRunSkillSchema.safeParse(rawBodyObj);
+    if (!parsedPlatform.success) {
+      return NextResponse.json(
+        { error: parsedPlatform.error.issues[0]?.message || "Invalid inputs." },
+        { status: 400 }
+      );
+    }
+    try {
+      const result = await executePlatformSkill({
+        workspaceId,
+        userId: access.user.id,
+        skillKey: platformSkill.key,
+        inputs: parsedPlatform.data.inputs,
+        preferredProvider: parsedPlatform.data.preferredProvider as
+          | CanonicalAiProvider
+          | undefined,
+      });
+      return NextResponse.json(result, { status: 201 });
+    } catch (err) {
+      if (err instanceof AiProviderNotConfiguredError) {
+        return NextResponse.json(
+          { error: err.message, providerConfigured: false },
+          { status: 503 }
+        );
+      }
+      const msg = err instanceof Error ? err.message : "Skill execution failed.";
+      return NextResponse.json({ error: msg }, { status: 500 });
+    }
+  }
+
+  const skill = skillCatalog.find((s) => s.id === skillId || s.name === skillId);
+  if (!skill) {
+    return NextResponse.json({ error: "Skill not found." }, { status: 404 });
+  }
+
+  const bodyObj: Record<string, unknown> = rawBodyObj;
 
   const parsed = skillRunSchema.safeParse({
     ...bodyObj,

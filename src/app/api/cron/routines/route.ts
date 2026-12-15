@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
+import { ExecutionStatus, Prisma } from "@prisma/client";
 import { executeAgentRoutine } from "@/lib/ai/agent-runner";
 import { prisma } from "@/lib/prisma";
 import { loadSerializedWorkspace, syncWorkspaceProgress } from "@/lib/workspace-serializer";
@@ -300,10 +300,130 @@ export async function POST(request: Request) {
     }
   }
 
+  const automationResults: Array<{ routineId: string; status: string; detail?: string }> = [];
+  if (prisma.automationRoutine?.findMany) {
+    const dateKey = nowIso.slice(0, 10);
+    const hourBucket = nowIso.slice(0, 13);
+    const routines = await prisma.automationRoutine.findMany({
+      where: { enabled: true },
+    });
+
+    for (const routine of routines) {
+      const idempotencyKey = `${routine.id}:${hourBucket}`;
+      const existingRun = await prisma.automationRun.findUnique({
+        where: { idempotencyKey },
+      });
+      if (existingRun) {
+        automationResults.push({ routineId: routine.id, status: "skipped_duplicate" });
+        continue;
+      }
+
+      const run = await prisma.automationRun.create({
+        data: {
+          workspaceId: routine.workspaceId,
+          routineId: routine.id,
+          idempotencyKey,
+          status: ExecutionStatus.RUNNING,
+        },
+      });
+
+      try {
+        const [tasks, milestones] = await Promise.all([
+          prisma.task.findMany({ where: { workspaceId: routine.workspaceId } }),
+          prisma.milestone.findMany({ where: { workspaceId: routine.workspaceId } }),
+        ]);
+
+        const overdue = tasks.filter((t) => {
+          const lower = t.status.toLowerCase();
+          if (lower === "completed" || lower === "cancelled") return false;
+          if (!t.dueDate || !/^\d{4}-\d{2}-\d{2}/.test(t.dueDate)) return false;
+          const d = new Date(t.dueDate);
+          return !Number.isNaN(d.getTime()) && d < now;
+        });
+        const blocked = tasks.filter((t) => t.status.toLowerCase() === "blocked");
+        const topPriorities = tasks
+          .filter((t) => {
+            const l = t.status.toLowerCase();
+            return l !== "completed" && l !== "cancelled";
+          })
+          .slice(0, 3)
+          .map((t) => t.title);
+
+        const summary = `Proactive check: ${overdue.length} overdue, ${blocked.length} blocked, ${milestones.length} milestones tracked.`;
+        const nextBestAction = blocked[0]?.title
+          ? `Unblock "${blocked[0].title}"`
+          : topPriorities[0] || "Define today's top milestone task";
+
+        await prisma.dailyBriefing.upsert({
+          where: {
+            workspaceId_dateKey: {
+              workspaceId: routine.workspaceId,
+              dateKey,
+            },
+          },
+          update: {
+            summary,
+            prioritiesJson: topPriorities as Prisma.InputJsonValue,
+            blockersJson: blocked.map((b) => b.title) as Prisma.InputJsonValue,
+            risksJson: overdue.map((o) => `Overdue: ${o.title}`) as Prisma.InputJsonValue,
+            nextBestAction,
+          },
+          create: {
+            workspaceId: routine.workspaceId,
+            dateKey,
+            summary,
+            prioritiesJson: topPriorities as Prisma.InputJsonValue,
+            blockersJson: blocked.map((b) => b.title) as Prisma.InputJsonValue,
+            risksJson: overdue.map((o) => `Overdue: ${o.title}`) as Prisma.InputJsonValue,
+            nextBestAction,
+          },
+        });
+
+        if (overdue.length > 0 || blocked.length > 0) {
+          await prisma.notification.create({
+            data: {
+              workspaceId: routine.workspaceId,
+              type: "proactive_alert",
+              title: `Proactive Alert: ${overdue.length} overdue, ${blocked.length} blocked`,
+              body: summary,
+              link: "/planner",
+            },
+          });
+        }
+
+        await prisma.automationRun.update({
+          where: { id: run.id },
+          data: {
+            status: ExecutionStatus.COMPLETED,
+            summary,
+            completedAt: new Date(),
+          },
+        });
+        await prisma.automationRoutine.update({
+          where: { id: routine.id },
+          data: { lastRunAt: new Date() },
+        });
+        automationResults.push({ routineId: routine.id, status: "completed", detail: summary });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Routine failed";
+        await prisma.automationRun.update({
+          where: { id: run.id },
+          data: {
+            status: ExecutionStatus.FAILED,
+            errorMessage: msg,
+            completedAt: new Date(),
+          },
+        });
+        automationResults.push({ routineId: routine.id, status: "failed", detail: msg });
+      }
+    }
+  }
+
   return NextResponse.json(
     {
       processedCount: results.length,
       results,
+      automationResults,
     },
     { status: 200 }
   );

@@ -9,6 +9,7 @@ import {
   type ModelMessage,
 } from "ai";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
 
 export const aiProviderSchema = z.enum([
   "google",
@@ -598,4 +599,234 @@ export function streamTextWithFailover(options: {
     }
   }
   return { ok: false, reason: "all_providers_failed", errors };
+}
+
+// --- Platform Task-Tier Routing & Usage Metering API ---
+
+export type AIProviderName = CanonicalAiProvider;
+export type AITaskKind =
+  | "chat"
+  | "strategic"
+  | "research"
+  | "analytical"
+  | "creative"
+  | "summarization";
+
+export const AIProviderNotConfiguredError = AiProviderNotConfiguredError;
+
+const TASK_MODEL_ROUTING: Record<AIProviderName, Record<AITaskKind, string>> = {
+  google: {
+    chat: "gemini-2.5-flash",
+    strategic: "gemini-2.5-pro",
+    research: "gemini-2.5-flash",
+    analytical: "gemini-2.5-pro",
+    creative: "gemini-2.5-flash",
+    summarization: "gemini-2.5-flash",
+  },
+  openai: {
+    chat: "gpt-4o-mini",
+    strategic: "gpt-4o",
+    research: "gpt-4o-mini",
+    analytical: "gpt-4o",
+    creative: "gpt-4o-mini",
+    summarization: "gpt-4o-mini",
+  },
+  anthropic: {
+    chat: "claude-3-5-haiku-latest",
+    strategic: "claude-3-7-sonnet-latest",
+    research: "claude-3-5-sonnet-latest",
+    analytical: "claude-3-7-sonnet-latest",
+    creative: "claude-3-5-sonnet-latest",
+    summarization: "claude-3-5-haiku-latest",
+  },
+};
+
+export function resolveLanguageModel(
+  task: AITaskKind = "chat",
+  preferredProvider?: AIProviderName | RequestedAiProvider | null
+): { model: LanguageModel; provider: AIProviderName; modelId: string } {
+  const ordered = resolveProviderOrder(preferredProvider);
+  if (ordered.length === 0) {
+    throw new AiProviderNotConfiguredError(
+      "No AI provider API key is configured on the server."
+    );
+  }
+  const provider = ordered[0];
+  const modelId = TASK_MODEL_ROUTING[provider][task];
+  const resolved = buildLanguageModel(provider, modelId);
+  return { model: resolved.model, provider, modelId: resolved.modelId };
+}
+
+export function estimateTokenCostUsd(
+  provider: AIProviderName,
+  promptTokens: number,
+  completionTokens: number
+): number {
+  const rates: Record<AIProviderName, { inPer1M: number; outPer1M: number }> = {
+    google: { inPer1M: 0.15, outPer1M: 0.6 },
+    openai: { inPer1M: 0.5, outPer1M: 1.5 },
+    anthropic: { inPer1M: 1.0, outPer1M: 5.0 },
+  };
+  const r = rates[provider];
+  return Number(
+    (
+      (promptTokens / 1_000_000) * r.inPer1M +
+      (completionTokens / 1_000_000) * r.outPer1M
+    ).toFixed(6)
+  );
+}
+
+export async function recordUsage(params: {
+  workspaceId: string;
+  userId?: string | null;
+  provider: AIProviderName;
+  model: string;
+  operation: string;
+  promptTokens: number;
+  completionTokens: number;
+}) {
+  try {
+    await prisma.usageRecord?.create({
+      data: {
+        workspaceId: params.workspaceId,
+        userId: params.userId ?? null,
+        provider: params.provider,
+        model: params.model,
+        operation: params.operation,
+        promptTokens: params.promptTokens,
+        completionTokens: params.completionTokens,
+        estimatedCostUsd: estimateTokenCostUsd(
+          params.provider,
+          params.promptTokens,
+          params.completionTokens
+        ),
+      },
+    });
+  } catch (err) {
+    console.error("Failed to record AI usage:", err);
+  }
+}
+
+export async function generateTextAI(params: {
+  workspaceId: string;
+  userId?: string | null;
+  operation: string;
+  task?: AITaskKind;
+  preferredProvider?: AIProviderName | RequestedAiProvider | null;
+  system: string;
+  prompt: string;
+  maxOutputTokens?: number;
+}) {
+  const ordered = resolveProviderOrder(params.preferredProvider);
+  if (ordered.length === 0) {
+    throw new AiProviderNotConfiguredError();
+  }
+
+  let lastError: unknown;
+  for (const provider of ordered) {
+    const modelId = TASK_MODEL_ROUTING[provider][params.task ?? "chat"];
+    try {
+      const { model } = buildLanguageModel(provider, modelId);
+      const result = await generateText({
+        model,
+        system: params.system,
+        prompt: params.prompt,
+        maxOutputTokens: params.maxOutputTokens ?? 1800,
+        abortSignal: AbortSignal.timeout(45_000),
+      });
+      const promptTokens = result.usage?.inputTokens ?? 0;
+      const completionTokens = result.usage?.outputTokens ?? 0;
+      await recordUsage({
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+        provider,
+        model: modelId,
+        operation: params.operation,
+        promptTokens,
+        completionTokens,
+      });
+      return {
+        text: result.text,
+        provider,
+        model: modelId,
+        promptTokens,
+        completionTokens,
+        estimatedCostUsd: estimateTokenCostUsd(provider, promptTokens, completionTokens),
+      };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("All configured AI providers failed.");
+}
+
+export async function generateStructuredAI<T extends z.ZodTypeAny>(params: {
+  workspaceId: string;
+  userId?: string | null;
+  operation: string;
+  task?: AITaskKind;
+  preferredProvider?: AIProviderName | RequestedAiProvider | null;
+  system: string;
+  prompt: string;
+  schema: T;
+}): Promise<{
+  object: z.infer<T>;
+  provider: AIProviderName;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  estimatedCostUsd: number;
+}> {
+  const ordered = resolveProviderOrder(params.preferredProvider);
+  if (ordered.length === 0) {
+    throw new AiProviderNotConfiguredError();
+  }
+
+  let lastError: unknown;
+  for (const provider of ordered) {
+    const modelId = TASK_MODEL_ROUTING[provider][params.task ?? "analytical"];
+    try {
+      const { model } = buildLanguageModel(provider, modelId);
+      const result = await generateText({
+        model,
+        system: params.system,
+        prompt: params.prompt,
+        output: Output.object({ schema: params.schema }),
+        maxOutputTokens: 3200,
+        abortSignal: AbortSignal.timeout(55_000),
+      });
+      const parsed = params.schema.safeParse(result.output);
+      if (!parsed.success) {
+        throw new Error(
+          `Structured AI response failed Zod validation: ${parsed.error.issues[0]?.message ?? "invalid shape"}`
+        );
+      }
+      const promptTokens = result.usage?.inputTokens ?? 0;
+      const completionTokens = result.usage?.outputTokens ?? 0;
+      await recordUsage({
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+        provider,
+        model: modelId,
+        operation: params.operation,
+        promptTokens,
+        completionTokens,
+      });
+      return {
+        object: parsed.data,
+        provider,
+        model: modelId,
+        promptTokens,
+        completionTokens,
+        estimatedCostUsd: estimateTokenCostUsd(provider, promptTokens, completionTokens),
+      };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Structured AI execution failed across all providers.");
 }

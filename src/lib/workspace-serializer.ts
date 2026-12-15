@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { initialAgents } from "@/lib/agent-data";
+import { DEFAULT_AGENT_SEEDS } from "@/lib/agents/defaults";
 import { initialAiClone, initialOrgKnowledge } from "@/lib/mock-knowledge";
 import { generateRoadmapFromOnboarding } from "@/lib/planner";
 import type {
@@ -545,6 +546,22 @@ export async function seedDefaultWorkspaceRelations(
       preferredLlmProvider: "gemini",
     },
   });
+
+  if (tx.agentConfig?.createMany) {
+    await tx.agentConfig.createMany({
+      data: DEFAULT_AGENT_SEEDS.map((seed) => ({
+        workspaceId,
+        agentKey: seed.agentKey,
+        displayName: seed.displayName,
+        role: seed.role,
+        department: seed.department,
+        systemPrompt: seed.systemPrompt,
+        modelPreference: seed.modelPreference,
+        permissionsJson: seed.permissions as Prisma.InputJsonValue,
+      })),
+      skipDuplicates: true,
+    });
+  }
 }
 
 export async function syncWorkspaceProgress(

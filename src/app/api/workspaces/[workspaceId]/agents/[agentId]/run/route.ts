@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { AgentKey, Prisma } from "@prisma/client";
 import { executeAgentRoutine } from "@/lib/ai/agent-runner";
+import { executeAgent } from "@/lib/agents/executor";
+import {
+  AiProviderNotConfiguredError,
+  type CanonicalAiProvider,
+} from "@/lib/ai/providers";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -12,6 +18,11 @@ import {
 } from "@/lib/workspace-serializer";
 
 const optionalRoutineRunSchema = routineRunSchema.partial();
+
+const platformAgentRunSchema = z.object({
+  prompt: z.string().min(3, "Please provide an instruction for the agent.").max(4000),
+  preferredProvider: z.enum(["google", "openai", "anthropic"]).optional(),
+});
 
 export async function POST(
   request: Request,
@@ -59,6 +70,42 @@ export async function POST(
         { error: "Request body must be valid JSON." },
         { status: 400 }
       );
+    }
+
+    const upperKey = agentId.toUpperCase();
+    if (
+      upperKey in AgentKey &&
+      rawJson &&
+      typeof rawJson === "object" &&
+      !Array.isArray(rawJson) &&
+      "prompt" in rawJson
+    ) {
+      const platformParsed = platformAgentRunSchema.safeParse(rawJson);
+      if (!platformParsed.success) {
+        return NextResponse.json(
+          { error: platformParsed.error.issues[0]?.message || "Invalid input." },
+          { status: 400 }
+        );
+      }
+      try {
+        const result = await executeAgent({
+          workspaceId,
+          userId: access.user.id,
+          agentKey: upperKey as AgentKey,
+          prompt: platformParsed.data.prompt,
+          preferredProvider: platformParsed.data.preferredProvider as CanonicalAiProvider | undefined,
+        });
+        return NextResponse.json(result, { status: 201 });
+      } catch (err) {
+        if (err instanceof AiProviderNotConfiguredError) {
+          return NextResponse.json(
+            { error: err.message, providerConfigured: false },
+            { status: 503 }
+          );
+        }
+        const msg = err instanceof Error ? err.message : "Agent execution failed.";
+        return NextResponse.json({ error: msg }, { status: 500 });
+      }
     }
 
     const parsed = optionalRoutineRunSchema.safeParse(rawJson);

@@ -112,3 +112,11 @@ export function tryDecryptSecret(payload: string | null | undefined, keyOverride
     return null;
   }
 }
+
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+export function generateSecureToken(byteLength = 32): string {
+  return randomBytes(byteLength).toString("hex");
+}
