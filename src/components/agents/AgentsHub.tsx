@@ -8,6 +8,7 @@ import { SkillLibrary } from "./SkillLibrary";
 import { AgentTerminal } from "./AgentTerminal";
 import { DecisionFeed } from "./DecisionFeed";
 import { ApprovalQueuePanel } from "./ApprovalQueuePanel";
+import { SpecialistTeamPanel } from "./SpecialistTeamPanel";
 import { useStartup } from "@/context/StartupContext";
 import {
   Users,
@@ -18,9 +19,17 @@ import {
   Sparkles,
   Bot,
   ShieldAlert,
+  Workflow,
 } from "lucide-react";
 
-type HubTab = "overview" | "roster" | "skills" | "terminal" | "telemetry" | "approvals";
+type HubTab =
+  | "overview"
+  | "roster"
+  | "skills"
+  | "terminal"
+  | "telemetry"
+  | "approvals"
+  | "specialists";
 
 const TAB_ORDER: HubTab[] = [
   "overview",
@@ -29,6 +38,7 @@ const TAB_ORDER: HubTab[] = [
   "terminal",
   "telemetry",
   "approvals",
+  "specialists",
 ];
 
 export const AgentsHub: React.FC = () => {
@@ -41,6 +51,7 @@ export const AgentsHub: React.FC = () => {
     terminal: null,
     telemetry: null,
     approvals: null,
+    specialists: null,
   });
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -262,6 +273,27 @@ export const AgentsHub: React.FC = () => {
           <ShieldAlert className="w-4 h-4 text-cyan-400" />
           HITL Approvals & Channels
         </button>
+
+        <button
+          ref={(el) => {
+            tabRefs.current.specialists = el;
+          }}
+          id="agents-tab-specialists"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "specialists"}
+          aria-controls="agents-panel-specialists"
+          tabIndex={activeTab === "specialists" ? 0 : -1}
+          onClick={() => setActiveTab("specialists")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+            activeTab === "specialists"
+              ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-lg shadow-cyan-500/10"
+              : "text-slate-400 hover:text-white hover:bg-navy-900/60 border border-transparent"
+          }`}
+        >
+          <Workflow className="w-4 h-4 text-cyan-400" />
+          6 Specialists & Orchestrator
+        </button>
       </div>
 
       {/* Tab Panels */}
@@ -371,6 +403,17 @@ export const AgentsHub: React.FC = () => {
           className="space-y-6 animate-fadeIn"
         >
           <ApprovalQueuePanel />
+        </div>
+      )}
+
+      {activeTab === "specialists" && (
+        <div
+          role="tabpanel"
+          id="agents-panel-specialists"
+          aria-labelledby="agents-tab-specialists"
+          className="space-y-6 animate-fadeIn"
+        >
+          <SpecialistTeamPanel />
         </div>
       )}
     </div>

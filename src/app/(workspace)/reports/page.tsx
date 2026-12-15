@@ -1,0 +1,153 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { BarChart3 } from "lucide-react";
+import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { useStartup } from "@/context/StartupContext";
+
+interface ReportsPayload {
+  execution: {
+    totalTasks: number;
+    completedTasks: number;
+    completionRate: number;
+    overdueTasks: number;
+    totalMilestones: number;
+    completedMilestones: number;
+    artifactsGenerated: number;
+  };
+  agents: {
+    totalExecutions: number;
+    completedExecutions: number;
+    failedExecutions: number;
+    successRate: number;
+  };
+  aiUsage: {
+    totalTokens: number;
+    totalEstimatedCostUsd: number;
+    recentRecords: Array<{
+      id: string;
+      provider: string;
+      model: string;
+      operation: string;
+      promptTokens: number;
+      completionTokens: number;
+      estimatedCostUsd: number;
+      createdAt: string;
+    }>;
+  };
+  crm: {
+    totalLeads: number;
+    wonLeads: number;
+    conversionRate: number;
+  };
+}
+
+export default function ReportsPage() {
+  const { activeWorkspaceId } = useStartup();
+  const [data, setData] = useState<ReportsPayload | null>(null);
+
+  const load = useCallback(async () => {
+    if (!activeWorkspaceId) return;
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/reports`, {
+      cache: "no-store",
+    });
+    if (res.ok) {
+      setData(await res.json());
+    }
+  }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <WorkspacePlatformShell
+      title="Startup Reports & AI Cost Observability"
+      subtitle="Live execution velocity, agent reliability, CRM conversion, and token usage metrics."
+    >
+      {!data ? (
+        <GlassCard className="p-8 text-center text-sm text-[#928a79]">
+          <BarChart3 className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
+          Loading workspace observability metrics...
+        </GlassCard>
+      ) : (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <GlassCard className="p-5">
+              <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#928a79]">
+                Task Completion Rate
+              </div>
+              <div className="text-2xl font-bold text-[#fbf7ef] mt-1 font-mono">
+                {data.execution.completionRate}%
+              </div>
+              <div className="text-[11px] text-[#928a79] mt-1">
+                {data.execution.completedTasks}/{data.execution.totalTasks} tasks ·{" "}
+                {data.execution.overdueTasks} overdue
+              </div>
+            </GlassCard>
+            <GlassCard className="p-5">
+              <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#928a79]">
+                Agent Success Rate
+              </div>
+              <div className="text-2xl font-bold text-emerald-400 mt-1 font-mono">
+                {data.agents.successRate}%
+              </div>
+              <div className="text-[11px] text-[#928a79] mt-1">
+                {data.agents.completedExecutions} ok / {data.agents.failedExecutions} failed
+              </div>
+            </GlassCard>
+            <GlassCard className="p-5">
+              <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#928a79]">
+                AI Tokens & Cost
+              </div>
+              <div className="text-2xl font-bold text-[#e8c97a] mt-1 font-mono">
+                ${data.aiUsage.totalEstimatedCostUsd}
+              </div>
+              <div className="text-[11px] text-[#928a79] mt-1">
+                {data.aiUsage.totalTokens.toLocaleString()} total tokens
+              </div>
+            </GlassCard>
+            <GlassCard className="p-5">
+              <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#928a79]">
+                CRM Conversion
+              </div>
+              <div className="text-2xl font-bold text-[#fbf7ef] mt-1 font-mono">
+                {data.crm.conversionRate}%
+              </div>
+              <div className="text-[11px] text-[#928a79] mt-1">
+                {data.crm.wonLeads}/{data.crm.totalLeads} leads won
+              </div>
+            </GlassCard>
+          </div>
+
+          <GlassCard className="p-5 space-y-3">
+            <h2 className="font-serif text-base text-[#fbf7ef]">Recent AI Usage & Cost Ledger</h2>
+            {data.aiUsage.recentRecords.length === 0 ? (
+              <p className="text-xs text-[#928a79]">No AI model calls recorded yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {data.aiUsage.recentRecords.map((u) => (
+                  <div
+                    key={u.id}
+                    className="p-3 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] flex items-center justify-between text-xs"
+                  >
+                    <div>
+                      <span className="font-semibold text-[#fbf7ef]">{u.operation}</span>
+                      <span className="text-[#928a79] ml-2 font-mono">
+                        ({u.provider}/{u.model})
+                      </span>
+                    </div>
+                    <div className="text-[#d4cfc4] font-mono">
+                      {u.promptTokens + u.completionTokens} tok · ${u.estimatedCostUsd}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </GlassCard>
+        </div>
+      )}
+    </WorkspacePlatformShell>
+  );
+}

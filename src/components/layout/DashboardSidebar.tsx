@@ -21,8 +21,20 @@ import {
   Upload,
   LogIn,
   Layers,
+  Search,
+  DollarSign,
+  Users,
+  Rocket,
+  Boxes,
+  Scale,
+  ShieldCheck,
+  Clock,
+  Plug,
+  Lightbulb,
+  BarChart3,
 } from "lucide-react";
 import { useStartup } from "@/context/StartupContext";
+import { CommandPalette } from "./CommandPalette";
 
 export const DashboardSidebar: React.FC = () => {
   const pathname = usePathname();
@@ -42,12 +54,24 @@ export const DashboardSidebar: React.FC = () => {
     dismissLegacyLocalData,
   } = useStartup();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const triggerButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const wasOpenRef = useRef(false);
   const isChatRoute = pathname?.startsWith("/chat");
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKey);
+    return () => window.removeEventListener("keydown", onGlobalKey);
+  }, []);
 
   useEffect(() => {
     if (!mobileOpen) {
@@ -162,9 +186,36 @@ export const DashboardSidebar: React.FC = () => {
     },
   ];
 
+  const opsLinks = [
+    { label: "Intelligence", href: "/intelligence", icon: Lightbulb },
+    { label: "Product Studio", href: "/product", icon: Boxes },
+    { label: "Finance & Runway", href: "/finance", icon: DollarSign },
+    { label: "CRM & Feedback", href: "/crm", icon: Users },
+    { label: "Growth & Fundraise", href: "/growth", icon: Rocket },
+    { label: "Decisions Log", href: "/decisions", icon: Scale },
+    { label: "HITL Approvals", href: "/approvals", icon: ShieldCheck },
+    { label: "Automations", href: "/automations", icon: Clock },
+    { label: "Integrations", href: "/integrations", icon: Plug },
+    { label: "Reports & Cost", href: "/reports", icon: BarChart3 },
+  ];
+
   const renderSidebarBody = (onNavigate?: () => void) => (
     <>
       <div className="space-y-5">
+        <button
+          type="button"
+          onClick={() => setCommandOpen(true)}
+          className="w-full flex items-center justify-between px-3 py-2 rounded-[2px] bg-[#141410] hover:bg-[#1a1a15] border border-[rgba(201,168,76,0.22)] text-xs text-[#928a79] hover:text-[#fbf7ef] transition-colors"
+        >
+          <span className="flex items-center gap-2">
+            <Search className="w-3.5 h-3.5 text-[#c9a84c]" aria-hidden="true" />
+            <span>Quick Jump...</span>
+          </span>
+          <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.2)] text-[#e8c97a]">
+            ⌘K
+          </kbd>
+        </button>
+
         {/* Auth / Workspace Switcher Card */}
         {!isAuthenticated ? (
           <div className="p-3 rounded-[2px] bg-[#1a1a15] border border-[rgba(201,168,76,0.28)] flex items-center justify-between gap-2">
@@ -343,6 +394,40 @@ export const DashboardSidebar: React.FC = () => {
           </nav>
         </div>
 
+        {/* Business Operations Navigation */}
+        <div className="space-y-1">
+          <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#928a79] px-3">
+            Business Operations
+          </span>
+          <nav aria-label="Business operations navigation" className="mt-2 space-y-0.5">
+            {opsLinks.map((link) => {
+              const isActive = pathname === link.href;
+              const Icon = link.icon;
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={onNavigate}
+                  className={`group flex items-center gap-3 px-3 py-2 rounded-[2px] text-xs font-medium transition-all ${
+                    isActive
+                      ? "bg-gradient-to-r from-[#c9a84c]/18 via-[#c9a84c]/6 to-transparent text-[#fbf7ef] border-l-2 border-[#c9a84c] font-semibold"
+                      : "text-[#928a79] hover:text-[#f5f0e8] hover:bg-[#141410]"
+                  }`}
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className={`w-3.5 h-3.5 ${
+                      isActive ? "text-[#e8c97a]" : "text-[#928a79]"
+                    }`}
+                  />
+                  <span>{link.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
         {/* Milestone Snapshot Widget */}
         <div className="p-3.5 rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.16)]">
           <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.12em] text-[#c9a84c] mb-2">
@@ -492,6 +577,7 @@ export const DashboardSidebar: React.FC = () => {
       <aside className="w-64 border-r border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/90 backdrop-blur-xl flex-col justify-between h-[calc(100vh-70px)] sticky top-[70px] shrink-0 hidden lg:flex p-4 overflow-y-auto">
         {renderSidebarBody()}
       </aside>
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
     </>
   );
 };
