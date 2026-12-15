@@ -40,6 +40,12 @@ export const initialStartupProject: StartupProject = {
     mvpProgress: 75,
     tasksRemainingThisWeek: 4,
   },
+  financials: {
+    cashOnHand: 45000,
+    monthlyBurn: 3500,
+    monthlyRevenue: 400,
+    monthlyGrowthPercent: 20,
+  },
   blockers: [
     {
       id: "b-1",

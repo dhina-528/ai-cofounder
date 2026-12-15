@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
@@ -36,6 +36,10 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
   const [routineSchedule, setRoutineSchedule] = useState("Daily at 09:00 AM");
   const [routineActionType, setRoutineActionType] =
     useState<StandingRoutine["actionType"]>("triage_briefing");
+  const [deploySuccess, setDeploySuccess] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const deployTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const resetForm = useCallback(() => {
     setDisplayName("");
@@ -49,20 +53,73 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
     setRoutineName("");
     setRoutineSchedule("Daily at 09:00 AM");
     setRoutineActionType("triage_briefing");
+    setDeploySuccess(null);
   }, []);
 
   const handleClose = useCallback(() => {
+    if (deployTimerRef.current) {
+      clearTimeout(deployTimerRef.current);
+      deployTimerRef.current = null;
+    }
     resetForm();
     onClose();
   }, [resetForm, onClose]);
 
   useEffect(() => {
+    return () => {
+      if (deployTimerRef.current) clearTimeout(deployTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isOpen) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    const dialog = dialogRef.current;
+    const focusSelector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusables = dialog
+      ? Array.from(dialog.querySelectorAll<HTMLElement>(focusSelector))
+      : [];
+    (focusables[0] ?? dialog)?.focus();
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleClose();
+      if (e.key === "Escape") {
+        handleClose();
+        return;
+      }
+      if (e.key === "Tab" && dialog) {
+        const currentFocusables = Array.from(
+          dialog.querySelectorAll<HTMLElement>(focusSelector)
+        );
+        if (currentFocusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = currentFocusables[0];
+        const last = currentFocusables[currentFocusables.length - 1];
+        if (e.shiftKey) {
+          if (
+            document.activeElement === first ||
+            !dialog.contains(document.activeElement)
+          ) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      const prev = previousFocusRef.current;
+      if (prev && document.contains(prev)) {
+        prev.focus();
+      }
+    };
   }, [isOpen, handleClose]);
 
   if (!isOpen) return null;
@@ -97,7 +154,11 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
       routines: [initialRoutine],
     });
 
-    handleClose();
+    setDeploySuccess(`${displayName.trim()} deployed to your active roster!`);
+    if (deployTimerRef.current) clearTimeout(deployTimerRef.current);
+    deployTimerRef.current = setTimeout(() => {
+      handleClose();
+    }, 900);
   };
 
   const toggleSkill = (skillName: string) => {
@@ -108,6 +169,8 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="scaffold-agent-title"
@@ -280,7 +343,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
 
           {/* Assigned Skills */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
               <Wrench className="w-3.5 h-3.5 text-brand-cyan" />
               <span>Assign Modular Skills from Library</span>
             </label>
@@ -361,6 +424,16 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
               </div>
             </div>
           </div>
+
+          {deploySuccess && (
+            <div
+              role="status"
+              className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{deploySuccess}</span>
+            </div>
+          )}
 
           <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-800">
             <Button type="button" variant="ghost" onClick={handleClose}>

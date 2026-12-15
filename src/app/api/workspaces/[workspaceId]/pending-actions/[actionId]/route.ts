@@ -1,19 +1,81 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
-import { prisma } from "@/lib/prisma";
+import {
+  dispatchDiscordMessage,
+  dispatchTelegramMessage,
+  type ChannelDispatchResult,
+} from "@/lib/channels/dispatcher";
+import { decryptSecret } from "@/lib/crypto";
 import { sendDiscordWebhook, sendTelegramMessage } from "@/lib/integrations/channels";
+import { prisma } from "@/lib/prisma";
+import { pendingActionResolveSchema } from "@/lib/validation";
+import type { PendingActionItem } from "@/types/agent";
 
-const resolvePendingActionSchema = z.object({
-  decision: z.enum(["approve", "reject"]),
-});
+function extractChannelMessage(
+  payload: unknown,
+  fallbackTitle: string,
+  fallbackDescription: string
+): string {
+  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+    const obj = payload as Record<string, unknown>;
+    for (const key of ["channelMessage", "message", "text", "content"]) {
+      const value = obj[key];
+      if (typeof value === "string" && value.trim()) {
+        return value.trim();
+      }
+    }
+  }
+  return `${fallbackTitle}\n\n${fallbackDescription}`.trim();
+}
+
+function serializePendingAction(row: {
+  id: string;
+  workspaceId: string;
+  agentId: string;
+  actionType: string;
+  title: string;
+  description: string;
+  payload: unknown;
+  status: string;
+  requestedAt: Date | string;
+  resolvedAt?: Date | string | null;
+}): PendingActionItem {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    agentId: row.agentId,
+    actionType: row.actionType,
+    title: row.title,
+    description: row.description,
+    payload:
+      row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+        ? (row.payload as Record<string, unknown>)
+        : {},
+    status:
+      row.status === "approved" || row.status === "rejected"
+        ? row.status
+        : "pending",
+    requestedAt:
+      row.requestedAt instanceof Date
+        ? row.requestedAt.toISOString()
+        : String(row.requestedAt),
+    ...(row.resolvedAt
+      ? {
+          resolvedAt:
+            row.resolvedAt instanceof Date
+              ? row.resolvedAt.toISOString()
+              : String(row.resolvedAt),
+        }
+      : {}),
+  };
+}
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ workspaceId: string; actionId: string }> }
 ) {
   const { workspaceId, actionId } = await context.params;
-  const access = await requireWorkspaceAccess(workspaceId, "OWNER");
+  const access = await requireWorkspaceAccess(workspaceId, "EDITOR");
   if (!access.ok) {
     return access.response;
   }
@@ -28,7 +90,17 @@ export async function PATCH(
     );
   }
 
-  const parsed = resolvePendingActionSchema.safeParse(rawBody);
+  const normalizedBody =
+    rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+      ? {
+          ...(rawBody as Record<string, unknown>),
+          action:
+            (rawBody as Record<string, unknown>).action ??
+            (rawBody as Record<string, unknown>).decision,
+        }
+      : rawBody;
+
+  const parsed = pendingActionResolveSchema.safeParse(normalizedBody);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid decision payload." },
@@ -54,18 +126,19 @@ export async function PATCH(
     );
   }
 
-  const { decision } = parsed.data;
+  const decision = parsed.data.action;
   let dispatchResult: Record<string, unknown> | null = null;
+  const dispatchResults: {
+    telegram?: ChannelDispatchResult;
+    discord?: ChannelDispatchResult;
+  } = {};
 
   if (decision === "approve") {
-    const payloadObj =
-      existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)
-        ? (existing.payload as Record<string, unknown>)
-        : {};
-    const messageText =
-      typeof payloadObj.text === "string" && payloadObj.text.trim()
-        ? payloadObj.text.trim()
-        : `${existing.title}\n\n${existing.description}`;
+    const messageText = extractChannelMessage(
+      existing.payload,
+      existing.title,
+      existing.description
+    );
 
     if (existing.actionType === "telegram_broadcast") {
       const integration = await prisma.channelIntegration.findUnique({
@@ -111,6 +184,42 @@ export async function PATCH(
           { status: 502 }
         );
       }
+    } else if (existing.actionType === "channel_dispatch") {
+      const integration = await prisma.channelIntegration.findUnique({
+        where: { workspaceId },
+      });
+
+      if (
+        integration?.telegramEnabled &&
+        integration.telegramBotTokenEncrypted &&
+        integration.telegramChatId
+      ) {
+        try {
+          const botToken = decryptSecret(integration.telegramBotTokenEncrypted);
+          dispatchResults.telegram = botToken
+            ? await dispatchTelegramMessage(botToken, integration.telegramChatId, messageText)
+            : { ok: false, error: "Telegram bot token could not be decrypted." };
+        } catch (err) {
+          dispatchResults.telegram = {
+            ok: false,
+            error: err instanceof Error ? err.message : "Failed to decrypt Telegram bot token.",
+          };
+        }
+      }
+
+      if (integration?.discordEnabled && integration.discordWebhookUrlEncrypted) {
+        try {
+          const webhookUrl = decryptSecret(integration.discordWebhookUrlEncrypted);
+          dispatchResults.discord = webhookUrl
+            ? await dispatchDiscordMessage(webhookUrl, messageText)
+            : { ok: false, error: "Discord webhook URL could not be decrypted." };
+        } catch (err) {
+          dispatchResults.discord = {
+            ok: false,
+            error: err instanceof Error ? err.message : "Failed to decrypt Discord webhook URL.",
+          };
+        }
+      }
     }
   }
 
@@ -143,7 +252,11 @@ export async function PATCH(
           {
             timestamp: now.toISOString(),
             type: "action",
-            text: `HITL ${nextStatus} by user ${access.user.id}${dispatchResult ? " and dispatched." : "."}`,
+            text: `HITL ${nextStatus} by user ${access.user.id}${
+              dispatchResult || dispatchResults.telegram?.ok || dispatchResults.discord?.ok
+                ? " and dispatched."
+                : "."
+            }`,
           },
         ],
       },
@@ -152,8 +265,14 @@ export async function PATCH(
     return action;
   });
 
+  const dispatched = Boolean(
+    dispatchResult || dispatchResults.telegram?.ok || dispatchResults.discord?.ok
+  );
+
   return NextResponse.json({
     action: updated,
-    dispatched: Boolean(dispatchResult),
+    pendingAction: serializePendingAction(updated),
+    dispatched,
+    dispatchResults,
   });
 }

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
+import { validateDiscordWebhookUrl } from "@/lib/channels/dispatcher";
 import { AICloneProfile, OrgKnowledgeBase, ChannelIntegrations } from "@/types/knowledge";
 import {
   BrainCircuit,
@@ -18,7 +19,94 @@ import {
   Key,
   Flame,
   ShieldCheck,
+  AlertCircle,
 } from "lucide-react";
+
+interface StringListEditorProps {
+  label: React.ReactNode;
+  labelClassName?: string;
+  inputAriaLabel: string;
+  items: string[];
+  onChange: (nextItems: string[]) => void;
+  placeholder: string;
+  itemPrefix: string;
+  itemClassName: string;
+  removeButtonClassName: string;
+  removeLabelPrefix: string;
+}
+
+const StringListEditor: React.FC<StringListEditorProps> = ({
+  label,
+  labelClassName = "block text-xs font-semibold text-slate-300",
+  inputAriaLabel,
+  items,
+  onChange,
+  placeholder,
+  itemPrefix,
+  itemClassName,
+  removeButtonClassName,
+  removeLabelPrefix,
+}) => {
+  const [draft, setDraft] = useState("");
+
+  const handleAdd = () => {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    onChange([...items, trimmed]);
+    setDraft("");
+  };
+
+  return (
+    <div className="space-y-3">
+      <label className={labelClassName}>{label}</label>
+      <div className="space-y-2">
+        {items.map((item, idx) => (
+          <div
+            key={`${idx}-${item}`}
+            className={`p-3 rounded-xl flex items-center justify-between gap-3 text-xs ${itemClassName}`}
+          >
+            <span>
+              {itemPrefix} {item}
+            </span>
+            <button
+              type="button"
+              onClick={() => onChange(items.filter((_, i) => i !== idx))}
+              aria-label={`${removeLabelPrefix} ${idx + 1}`}
+              className={`p-1 ${removeButtonClassName}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex gap-2">
+        <input
+          type="text"
+          aria-label={inputAriaLabel}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={placeholder}
+          className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-violet"
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={handleAdd}
+          leftIcon={<Plus className="w-3.5 h-3.5" />}
+        >
+          Add
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+interface ChannelTestFeedback {
+  tone: "info" | "success" | "error";
+  message: string;
+}
 
 export const KnowledgeCenter: React.FC = () => {
   const {
@@ -26,6 +114,8 @@ export const KnowledgeCenter: React.FC = () => {
     orgKnowledge,
     integrations,
     isHydrated,
+    isAuthenticated,
+    activeWorkspaceId,
     updateAiClone,
     updateOrgKnowledge,
     updateIntegrations,
@@ -33,16 +123,46 @@ export const KnowledgeCenter: React.FC = () => {
   } = useStartup();
 
   const [activeTab, setActiveTab] = useState<"ai-clone" | "org" | "integrations">("ai-clone");
+  const tabRefs = useRef<Record<"ai-clone" | "org" | "integrations", HTMLButtonElement | null>>({
+    "ai-clone": null,
+    org: null,
+    integrations: null,
+  });
+
+  const handleTabListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const tabs: Array<"ai-clone" | "org" | "integrations"> = ["ai-clone", "org", "integrations"];
+    const currentIndex = tabs.indexOf(activeTab);
+    if (currentIndex === -1) return;
+
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % tabs.length;
+    } else if (e.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    } else if (e.key === "Home") {
+      nextIndex = 0;
+    } else if (e.key === "End") {
+      nextIndex = tabs.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      const nextTab = tabs[nextIndex];
+      setActiveTab(nextTab);
+      tabRefs.current[nextTab]?.focus();
+    }
+  };
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [telegramStatus, setTelegramStatus] = useState<string | null>(null);
+  const [integrationError, setIntegrationError] = useState<string | null>(null);
+  const [testingChannel, setTestingChannel] = useState<"telegram" | "discord" | null>(null);
+  const [channelStatuses, setChannelStatuses] = useState<{
+    telegram?: ChannelTestFeedback;
+    discord?: ChannelTestFeedback;
+  }>({});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // AI Clone form state
   const [cloneForm, setCloneForm] = useState<AICloneProfile>(aiClone);
-  const [newPrinciple, setNewPrinciple] = useState("");
-  const [newVetoRule, setNewVetoRule] = useState("");
-  const [newMistake, setNewMistake] = useState("");
 
   // Org form state
   const [orgForm, setOrgForm] = useState<OrgKnowledgeBase>(orgKnowledge);
@@ -72,7 +192,6 @@ export const KnowledgeCenter: React.FC = () => {
   useEffect(() => {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      if (pingTimerRef.current) clearTimeout(pingTimerRef.current);
     };
   }, []);
 
@@ -90,7 +209,18 @@ export const KnowledgeCenter: React.FC = () => {
 
   const handleSaveIntegrations = (e: React.FormEvent) => {
     e.preventDefault();
-    updateIntegrations(intForm);
+    const trimmedDiscordUrl = intForm.discordWebhookUrl.trim();
+    if (trimmedDiscordUrl && !validateDiscordWebhookUrl(trimmedDiscordUrl)) {
+      setIntegrationError(
+        "Invalid Discord webhook URL. Must be an HTTPS discord.com or discordapp.com /api/webhooks/... URL."
+      );
+      return;
+    }
+    setIntegrationError(null);
+    updateIntegrations({
+      ...intForm,
+      discordWebhookUrl: trimmedDiscordUrl,
+    });
     triggerSuccess();
   };
 
@@ -100,18 +230,75 @@ export const KnowledgeCenter: React.FC = () => {
     saveTimerRef.current = setTimeout(() => setSaveSuccess(false), 2500);
   };
 
-  const testTelegramPing = () => {
-    if (!intForm.telegramBotToken || !intForm.telegramChatId) {
-      setTelegramStatus("Please enter both Bot Token and Chat ID to simulate connection.");
+  const handleTestChannel = async (channel: "telegram" | "discord") => {
+    if (!isAuthenticated || !activeWorkspaceId) {
+      setChannelStatuses((prev) => ({
+        ...prev,
+        [channel]: {
+          tone: "info",
+          message: "Sign in to dispatch real Telegram/Discord test alerts",
+        },
+      }));
       return;
     }
-    setTelegramStatus("Sending test dispatch to Telegram...");
-    if (pingTimerRef.current) clearTimeout(pingTimerRef.current);
-    pingTimerRef.current = setTimeout(() => {
-      setTelegramStatus(
-        `✓ Success! Test alert dispatched to Telegram Chat ID [${intForm.telegramChatId}]: "⚡ AI Co-Founder Alert: Nexus completed MVP Scope Reduction for ${project.name}."`
+
+    setTestingChannel(channel);
+    setChannelStatuses((prev) => ({
+      ...prev,
+      [channel]: {
+        tone: "info",
+        message: `Dispatching live ${channel === "telegram" ? "Telegram" : "Discord"} test alert...`,
+      },
+    }));
+
+    try {
+      const res = await fetch(
+        `/api/workspaces/${activeWorkspaceId}/integrations/test`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ channel }),
+        }
       );
-    }, 1000);
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        setChannelStatuses((prev) => ({
+          ...prev,
+          [channel]: {
+            tone: "error",
+            message:
+              data.error ||
+              `Failed to dispatch ${channel} test alert (${res.status}).`,
+          },
+        }));
+        return;
+      }
+
+      setChannelStatuses((prev) => ({
+        ...prev,
+        [channel]: {
+          tone: "success",
+          message: `Live ${channel === "telegram" ? "Telegram" : "Discord"} test alert dispatched successfully.`,
+        },
+      }));
+    } catch (err) {
+      setChannelStatuses((prev) => ({
+        ...prev,
+        [channel]: {
+          tone: "error",
+          message:
+            err instanceof Error
+              ? err.message
+              : `Failed to test ${channel} channel.`,
+        },
+      }));
+    } finally {
+      setTestingChannel(null);
+    }
   };
 
   return (
@@ -147,11 +334,20 @@ export const KnowledgeCenter: React.FC = () => {
         </div>
 
         {/* Tab Controls */}
-        <div role="tablist" aria-label="Knowledge center sections" className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-slate-800">
+        <div
+          role="tablist"
+          aria-label="Knowledge center sections"
+          onKeyDown={handleTabListKeyDown}
+          className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-slate-800"
+        >
           <button
+            ref={(el) => { tabRefs.current["ai-clone"] = el; }}
+            id="knowledge-tab-ai-clone"
             type="button"
             role="tab"
             aria-selected={activeTab === "ai-clone"}
+            aria-controls="knowledge-panel-ai-clone"
+            tabIndex={activeTab === "ai-clone" ? 0 : -1}
             onClick={() => setActiveTab("ai-clone")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === "ai-clone"
@@ -164,9 +360,13 @@ export const KnowledgeCenter: React.FC = () => {
           </button>
 
           <button
+            ref={(el) => { tabRefs.current.org = el; }}
+            id="knowledge-tab-org"
             type="button"
             role="tab"
             aria-selected={activeTab === "org"}
+            aria-controls="knowledge-panel-org"
+            tabIndex={activeTab === "org" ? 0 : -1}
             onClick={() => setActiveTab("org")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === "org"
@@ -179,9 +379,13 @@ export const KnowledgeCenter: React.FC = () => {
           </button>
 
           <button
+            ref={(el) => { tabRefs.current.integrations = el; }}
+            id="knowledge-tab-integrations"
             type="button"
             role="tab"
             aria-selected={activeTab === "integrations"}
+            aria-controls="knowledge-panel-integrations"
+            tabIndex={activeTab === "integrations" ? 0 : -1}
             onClick={() => setActiveTab("integrations")}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === "integrations"
@@ -197,6 +401,11 @@ export const KnowledgeCenter: React.FC = () => {
 
       {/* Layer 4: AI-Clone View */}
       {activeTab === "ai-clone" && (
+        <div
+          role="tabpanel"
+          id="knowledge-panel-ai-clone"
+          aria-labelledby="knowledge-tab-ai-clone"
+        >
         <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
           <div className="border-b border-slate-800 pb-4">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -261,174 +470,59 @@ export const KnowledgeCenter: React.FC = () => {
             </div>
 
             {/* Decision Principles */}
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-300">
-                Core Decision Principles (Heuristics)
-              </label>
-              <div className="space-y-2">
-                {cloneForm.decisionPrinciples.map((principle, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl bg-navy-950 border border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-200"
-                  >
-                    <span>• {principle}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCloneForm({
-                          ...cloneForm,
-                          decisionPrinciples: cloneForm.decisionPrinciples.filter((_, i) => i !== idx),
-                        })
-                      }
-                      aria-label={`Remove decision principle ${idx + 1}`}
-                      className="text-slate-500 hover:text-red-400 p-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newPrinciple}
-                  onChange={(e) => setNewPrinciple(e.target.value)}
-                  placeholder="Add a new decision heuristic (e.g. 'Never code before cash')..."
-                  className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-violet"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (!newPrinciple.trim()) return;
-                    setCloneForm({
-                      ...cloneForm,
-                      decisionPrinciples: [...cloneForm.decisionPrinciples, newPrinciple.trim()],
-                    });
-                    setNewPrinciple("");
-                  }}
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
-                >
-                  Add
-                </Button>
-              </div>
-            </div>
+            <StringListEditor
+              label="Core Decision Principles (Heuristics)"
+              inputAriaLabel="New decision principle"
+              items={cloneForm.decisionPrinciples}
+              onChange={(decisionPrinciples) =>
+                setCloneForm({ ...cloneForm, decisionPrinciples })
+              }
+              placeholder="Add a new decision heuristic (e.g. 'Never code before cash')..."
+              itemPrefix="•"
+              itemClassName="bg-navy-950 border border-slate-800 text-slate-200"
+              removeButtonClassName="text-slate-500 hover:text-red-400"
+              removeLabelPrefix="Remove decision principle"
+            />
 
             {/* Veto Rules */}
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-300 flex items-center gap-1.5 text-rose-300">
-                <ShieldAlert className="w-3.5 h-3.5" />
-                <span>Strict Veto Rules (Anti-Patterns Co-Founders Must Reject)</span>
-              </label>
-              <div className="space-y-2">
-                {cloneForm.vetoRules.map((rule, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-between gap-3 text-xs text-rose-200"
-                  >
-                    <span>🚫 {rule}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCloneForm({
-                          ...cloneForm,
-                          vetoRules: cloneForm.vetoRules.filter((_, i) => i !== idx),
-                        })
-                      }
-                      aria-label={`Remove veto rule ${idx + 1}`}
-                      className="text-rose-400 hover:text-rose-200 p-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newVetoRule}
-                  onChange={(e) => setNewVetoRule(e.target.value)}
-                  placeholder="Add a veto rule (e.g. 'No free trials without credit card')..."
-                  className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-violet"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (!newVetoRule.trim()) return;
-                    setCloneForm({
-                      ...cloneForm,
-                      vetoRules: [...cloneForm.vetoRules, newVetoRule.trim()],
-                    });
-                    setNewVetoRule("");
-                  }}
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
-                >
-                  Add
-                </Button>
-              </div>
-            </div>
+            <StringListEditor
+              labelClassName="flex items-center gap-1.5 text-xs font-semibold text-rose-300"
+              label={
+                <>
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Strict Veto Rules (Anti-Patterns Co-Founders Must Reject)</span>
+                </>
+              }
+              inputAriaLabel="New veto rule"
+              items={cloneForm.vetoRules}
+              onChange={(vetoRules) => setCloneForm({ ...cloneForm, vetoRules })}
+              placeholder="Add a veto rule (e.g. 'No free trials without credit card')..."
+              itemPrefix="🚫"
+              itemClassName="bg-rose-500/10 border border-rose-500/20 text-rose-200"
+              removeButtonClassName="text-rose-400 hover:text-rose-200"
+              removeLabelPrefix="Remove veto rule"
+            />
 
             {/* Past Mistakes */}
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-amber-400" />
-                <span>Past Founder Mistakes (Lessons Learned the Hard Way)</span>
-              </label>
-              <div className="space-y-2">
-                {cloneForm.pastMistakes.map((mistake, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between gap-3 text-xs text-amber-200"
-                  >
-                    <span>⚠️ {mistake}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCloneForm({
-                          ...cloneForm,
-                          pastMistakes: cloneForm.pastMistakes.filter((_, i) => i !== idx),
-                        })
-                      }
-                      aria-label={`Remove past mistake ${idx + 1}`}
-                      className="text-amber-400 hover:text-amber-200 p-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newMistake}
-                  onChange={(e) => setNewMistake(e.target.value)}
-                  placeholder="Add a mistake to avoid repeating (e.g. 'Spent $2k on Google Ads before PMF')..."
-                  className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-violet"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (!newMistake.trim()) return;
-                    setCloneForm({
-                      ...cloneForm,
-                      pastMistakes: [...cloneForm.pastMistakes, newMistake.trim()],
-                    });
-                    setNewMistake("");
-                  }}
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
-                >
-                  Add
-                </Button>
-              </div>
-            </div>
+            <StringListEditor
+              labelClassName="flex items-center gap-1.5 text-xs font-semibold text-slate-300"
+              label={
+                <>
+                  <Flame className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Past Founder Mistakes (Lessons Learned the Hard Way)</span>
+                </>
+              }
+              inputAriaLabel="New past mistake"
+              items={cloneForm.pastMistakes}
+              onChange={(pastMistakes) =>
+                setCloneForm({ ...cloneForm, pastMistakes })
+              }
+              placeholder="Add a mistake to avoid repeating (e.g. 'Spent $2k on Google Ads before PMF')..."
+              itemPrefix="⚠️"
+              itemClassName="bg-amber-500/10 border border-amber-500/20 text-amber-200"
+              removeButtonClassName="text-amber-400 hover:text-amber-200"
+              removeLabelPrefix="Remove past mistake"
+            />
 
             <div className="pt-4 border-t border-slate-800 flex justify-end">
               <Button type="submit" variant="primary">
@@ -437,10 +531,16 @@ export const KnowledgeCenter: React.FC = () => {
             </div>
           </form>
         </GlassCard>
+        </div>
       )}
 
       {/* Layer 3: Org Knowledge View */}
       {activeTab === "org" && (
+        <div
+          role="tabpanel"
+          id="knowledge-panel-org"
+          aria-labelledby="knowledge-tab-org"
+        >
         <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
           <div className="border-b border-slate-800 pb-4">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -659,6 +759,7 @@ export const KnowledgeCenter: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
+                    aria-label="Competitor name"
                     value={newCompName}
                     onChange={(e) => setNewCompName(e.target.value)}
                     placeholder="Competitor Name..."
@@ -666,6 +767,7 @@ export const KnowledgeCenter: React.FC = () => {
                   />
                   <input
                     type="text"
+                    aria-label="Competitor vulnerability"
                     value={newCompWeakness}
                     onChange={(e) => setNewCompWeakness(e.target.value)}
                     placeholder="Their Vulnerability..."
@@ -673,6 +775,7 @@ export const KnowledgeCenter: React.FC = () => {
                   />
                   <input
                     type="text"
+                    aria-label="Our wedge advantage"
                     value={newCompAdvantage}
                     onChange={(e) => setNewCompAdvantage(e.target.value)}
                     placeholder="Our Wedge..."
@@ -714,10 +817,16 @@ export const KnowledgeCenter: React.FC = () => {
             </div>
           </form>
         </GlassCard>
+        </div>
       )}
 
       {/* Integrations View */}
       {activeTab === "integrations" && (
+        <div
+          role="tabpanel"
+          id="knowledge-panel-integrations"
+          aria-labelledby="knowledge-tab-integrations"
+        >
         <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
           <div className="border-b border-slate-800 pb-4">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -799,14 +908,24 @@ export const KnowledgeCenter: React.FC = () => {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={testTelegramPing}
+                  disabled={testingChannel === "telegram"}
+                  onClick={() => handleTestChannel("telegram")}
                   leftIcon={<Send className="w-3.5 h-3.5" />}
                 >
-                  Test Telegram Ping
+                  {testingChannel === "telegram" ? "Testing Telegram..." : "Test Telegram"}
                 </Button>
-                {telegramStatus && (
-                  <span className="text-xs text-brand-cyan font-mono animate-fade-in">
-                    {telegramStatus}
+                {channelStatuses.telegram && (
+                  <span
+                    role={channelStatuses.telegram.tone === "error" ? "alert" : "status"}
+                    className={`text-xs font-mono animate-fade-in ${
+                      channelStatuses.telegram.tone === "error"
+                        ? "text-rose-300"
+                        : channelStatuses.telegram.tone === "success"
+                        ? "text-emerald-300"
+                        : "text-brand-cyan"
+                    }`}
+                  >
+                    {channelStatuses.telegram.message}
                   </span>
                 )}
               </div>
@@ -846,12 +965,52 @@ export const KnowledgeCenter: React.FC = () => {
                   type="password"
                   autoComplete="off"
                   value={intForm.discordWebhookUrl}
-                  onChange={(e) => setIntForm({ ...intForm, discordWebhookUrl: e.target.value })}
+                  onChange={(e) => {
+                    setIntForm({ ...intForm, discordWebhookUrl: e.target.value });
+                    if (integrationError) setIntegrationError(null);
+                  }}
                   placeholder="https://discord.com/api/webhooks/..."
                   className="w-full px-3 py-2 text-xs rounded-xl bg-navy-900 border border-slate-700 text-white font-mono"
                 />
               </div>
+
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={testingChannel === "discord"}
+                  onClick={() => handleTestChannel("discord")}
+                  leftIcon={<Send className="w-3.5 h-3.5" />}
+                >
+                  {testingChannel === "discord" ? "Testing Discord..." : "Test Discord"}
+                </Button>
+                {channelStatuses.discord && (
+                  <span
+                    role={channelStatuses.discord.tone === "error" ? "alert" : "status"}
+                    className={`text-xs font-mono animate-fade-in ${
+                      channelStatuses.discord.tone === "error"
+                        ? "text-rose-300"
+                        : channelStatuses.discord.tone === "success"
+                        ? "text-emerald-300"
+                        : "text-brand-cyan"
+                    }`}
+                  >
+                    {channelStatuses.discord.message}
+                  </span>
+                )}
+              </div>
             </div>
+
+            {integrationError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{integrationError}</span>
+              </div>
+            )}
 
             {/* Preferred LLM Provider */}
             <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-3">
@@ -907,6 +1066,7 @@ export const KnowledgeCenter: React.FC = () => {
             </div>
           </form>
         </GlassCard>
+        </div>
       )}
     </div>
   );

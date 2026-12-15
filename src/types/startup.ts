@@ -1,5 +1,12 @@
 export type StartupStage = 'ideation' | 'validation' | 'mvp' | 'launch' | 'growth';
 
+export interface StartupFinancials {
+  cashOnHand: number;
+  monthlyBurn: number;
+  monthlyRevenue: number;
+  monthlyGrowthPercent: number;
+}
+
 export interface Blocker {
   id: string;
   title: string;
@@ -31,6 +38,7 @@ export interface StartupProject {
     mvpProgress: number;
     tasksRemainingThisWeek: number;
   };
+  financials?: StartupFinancials;
   blockers: Blocker[];
 }
 
@@ -43,4 +51,24 @@ export interface OnboardingFormValues {
   currentStage: StartupStage;
   primaryGoal90Days: string;
   biggestChallenge: string;
+}
+
+export interface StartupIntelligenceReport {
+  swot: {
+    strengths: string[];
+    weaknesses: string[];
+    opportunities: string[];
+    threats: string[];
+  };
+  marketPositioning: string;
+  pricingStrategy: string;
+  riskOpportunityMatrix: Array<{
+    item: string;
+    type: "risk" | "opportunity";
+    severity: "low" | "medium" | "high";
+    mitigationOrAction: string;
+  }>;
+  generatedAt: string;
+  mode: "live" | "fallback";
+  provider: string;
 }

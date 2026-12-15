@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { skillCatalog } from "@/lib/skills";
 import { VirtualOffice } from "./VirtualOffice";
 import { AgentRoster } from "./AgentRoster";
@@ -8,6 +8,7 @@ import { SkillLibrary } from "./SkillLibrary";
 import { AgentTerminal } from "./AgentTerminal";
 import { DecisionFeed } from "./DecisionFeed";
 import { ApprovalQueuePanel } from "./ApprovalQueuePanel";
+import { SpecialistTeamPanel } from "./SpecialistTeamPanel";
 import { useStartup } from "@/context/StartupContext";
 import {
   Users,
@@ -18,17 +19,70 @@ import {
   Sparkles,
   Bot,
   ShieldAlert,
+  Workflow,
 } from "lucide-react";
 
-type HubTab = "overview" | "roster" | "skills" | "terminal" | "telemetry" | "approvals";
+type HubTab =
+  | "overview"
+  | "roster"
+  | "skills"
+  | "terminal"
+  | "telemetry"
+  | "approvals"
+  | "specialists";
+
+const TAB_ORDER: HubTab[] = [
+  "overview",
+  "roster",
+  "skills",
+  "terminal",
+  "telemetry",
+  "approvals",
+  "specialists",
+];
 
 export const AgentsHub: React.FC = () => {
-  const { agents, executionLogs, project } = useStartup();
+  const { agents, executionLogs, pendingActions = [], project } = useStartup();
   const [activeTab, setActiveTab] = useState<HubTab>("overview");
+  const tabRefs = useRef<Record<HubTab, HTMLButtonElement | null>>({
+    overview: null,
+    roster: null,
+    skills: null,
+    terminal: null,
+    telemetry: null,
+    approvals: null,
+    specialists: null,
+  });
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const currentIndex = TAB_ORDER.indexOf(activeTab);
+    if (currentIndex === -1) return;
+
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % TAB_ORDER.length;
+    } else if (e.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+    } else if (e.key === "Home") {
+      nextIndex = 0;
+    } else if (e.key === "End") {
+      nextIndex = TAB_ORDER.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      const nextTab = TAB_ORDER[nextIndex];
+      setActiveTab(nextTab);
+      tabRefs.current[nextTab]?.focus();
+    }
+  };
 
   const totalRoutines = agents.reduce((acc, a) => acc + (a.routines?.length || 0), 0);
   const totalExecutions = executionLogs.length;
   const activeCount = agents.filter((a) => a.enabled).length;
+  const pendingApprovalCount = pendingActions.filter(
+    (action) => action.status === "pending"
+  ).length;
 
   return (
     <div className="space-y-8 max-w-full">
@@ -61,9 +115,20 @@ export const AgentsHub: React.FC = () => {
             <p className="text-slate-400 text-[10px] uppercase">Routines</p>
             <p className="text-cyan-400 font-bold text-sm">{totalRoutines}</p>
           </div>
-          <div className="text-center px-2">
+          <div className="text-center px-2 border-r border-navy-800">
             <p className="text-slate-400 text-[10px] uppercase">Telemetry Runs</p>
             <p className="text-indigo-400 font-bold text-sm">{totalExecutions}</p>
+          </div>
+          <div className="text-center px-2">
+            <p className="text-slate-400 text-[10px] uppercase">Pending HITL</p>
+            <p
+              data-testid="header-pending-hitl-count"
+              className={`font-bold text-sm ${
+                pendingApprovalCount > 0 ? "text-amber-300" : "text-slate-400"
+              }`}
+            >
+              {pendingApprovalCount}
+            </p>
           </div>
         </div>
       </div>
@@ -72,12 +137,19 @@ export const AgentsHub: React.FC = () => {
       <div
         role="tablist"
         aria-label="Agents Hub views"
+        onKeyDown={handleTabKeyDown}
         className="flex flex-wrap gap-2 border-b border-navy-800 pb-3"
       >
         <button
+          ref={(el) => {
+            tabRefs.current.overview = el;
+          }}
+          id="agents-tab-overview"
           type="button"
           role="tab"
           aria-selected={activeTab === "overview"}
+          aria-controls="agents-panel-overview"
+          tabIndex={activeTab === "overview" ? 0 : -1}
           onClick={() => setActiveTab("overview")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "overview"
@@ -90,9 +162,15 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current.roster = el;
+          }}
+          id="agents-tab-roster"
           type="button"
           role="tab"
           aria-selected={activeTab === "roster"}
+          aria-controls="agents-panel-roster"
+          tabIndex={activeTab === "roster" ? 0 : -1}
           onClick={() => setActiveTab("roster")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "roster"
@@ -105,9 +183,15 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current.skills = el;
+          }}
+          id="agents-tab-skills"
           type="button"
           role="tab"
           aria-selected={activeTab === "skills"}
+          aria-controls="agents-panel-skills"
+          tabIndex={activeTab === "skills" ? 0 : -1}
           onClick={() => setActiveTab("skills")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "skills"
@@ -120,9 +204,15 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current.terminal = el;
+          }}
+          id="agents-tab-terminal"
           type="button"
           role="tab"
           aria-selected={activeTab === "terminal"}
+          aria-controls="agents-panel-terminal"
+          tabIndex={activeTab === "terminal" ? 0 : -1}
           onClick={() => setActiveTab("terminal")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "terminal"
@@ -135,9 +225,15 @@ export const AgentsHub: React.FC = () => {
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current.telemetry = el;
+          }}
+          id="agents-tab-telemetry"
           type="button"
           role="tab"
           aria-selected={activeTab === "telemetry"}
+          aria-controls="agents-panel-telemetry"
+          tabIndex={activeTab === "telemetry" ? 0 : -1}
           onClick={() => setActiveTab("telemetry")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "telemetry"
@@ -146,13 +242,27 @@ export const AgentsHub: React.FC = () => {
           }`}
         >
           <Activity className="w-4 h-4 text-cyan-400" />
-          Decision Feed
+          <span>Decision Feed</span>
+          {pendingApprovalCount > 0 && (
+            <span
+              data-testid="telemetry-pending-hitl-badge"
+              className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"
+            >
+              {pendingApprovalCount}
+            </span>
+          )}
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current.approvals = el;
+          }}
+          id="agents-tab-approvals"
           type="button"
           role="tab"
           aria-selected={activeTab === "approvals"}
+          aria-controls="agents-panel-approvals"
+          tabIndex={activeTab === "approvals" ? 0 : -1}
           onClick={() => setActiveTab("approvals")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === "approvals"
@@ -163,11 +273,37 @@ export const AgentsHub: React.FC = () => {
           <ShieldAlert className="w-4 h-4 text-cyan-400" />
           HITL Approvals & Channels
         </button>
+
+        <button
+          ref={(el) => {
+            tabRefs.current.specialists = el;
+          }}
+          id="agents-tab-specialists"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "specialists"}
+          aria-controls="agents-panel-specialists"
+          tabIndex={activeTab === "specialists" ? 0 : -1}
+          onClick={() => setActiveTab("specialists")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+            activeTab === "specialists"
+              ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-lg shadow-cyan-500/10"
+              : "text-slate-400 hover:text-white hover:bg-navy-900/60 border border-transparent"
+          }`}
+        >
+          <Workflow className="w-4 h-4 text-cyan-400" />
+          6 Specialists & Orchestrator
+        </button>
       </div>
 
       {/* Tab Panels */}
       {activeTab === "overview" && (
-        <div className="space-y-8 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-overview"
+          aria-labelledby="agents-tab-overview"
+          className="space-y-8 animate-fadeIn"
+        >
           {/* Virtual Office Workstation Room */}
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -216,32 +352,68 @@ export const AgentsHub: React.FC = () => {
       )}
 
       {activeTab === "roster" && (
-        <div className="space-y-6 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-roster"
+          aria-labelledby="agents-tab-roster"
+          className="space-y-6 animate-fadeIn"
+        >
           <AgentRoster />
         </div>
       )}
 
       {activeTab === "skills" && (
-        <div className="space-y-6 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-skills"
+          aria-labelledby="agents-tab-skills"
+          className="space-y-6 animate-fadeIn"
+        >
           <SkillLibrary />
         </div>
       )}
 
       {activeTab === "terminal" && (
-        <div className="space-y-6 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-terminal"
+          aria-labelledby="agents-tab-terminal"
+          className="space-y-6 animate-fadeIn"
+        >
           <AgentTerminal />
         </div>
       )}
 
       {activeTab === "telemetry" && (
-        <div className="space-y-6 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-telemetry"
+          aria-labelledby="agents-tab-telemetry"
+          className="space-y-6 animate-fadeIn"
+        >
           <DecisionFeed />
         </div>
       )}
 
       {activeTab === "approvals" && (
-        <div className="space-y-6 animate-fadeIn">
+        <div
+          role="tabpanel"
+          id="agents-panel-approvals"
+          aria-labelledby="agents-tab-approvals"
+          className="space-y-6 animate-fadeIn"
+        >
           <ApprovalQueuePanel />
+        </div>
+      )}
+
+      {activeTab === "specialists" && (
+        <div
+          role="tabpanel"
+          id="agents-panel-specialists"
+          aria-labelledby="agents-tab-specialists"
+          className="space-y-6 animate-fadeIn"
+        >
+          <SpecialistTeamPanel />
         </div>
       )}
     </div>

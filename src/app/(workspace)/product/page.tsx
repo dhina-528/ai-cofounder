@@ -1,0 +1,199 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { Plus, Trash2, Boxes } from "lucide-react";
+import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { Button } from "@/components/ui/Button";
+import { useStartup } from "@/context/StartupContext";
+
+interface FeatureItem {
+  id: string;
+  title: string;
+  description?: string | null;
+  status: string;
+  priorityFramework: string;
+  reach: number;
+  impact: number;
+  confidence: number;
+  effort: number;
+  score: number;
+  moscowTier?: string | null;
+}
+
+export default function ProductStudioPage() {
+  const { activeWorkspaceId } = useStartup();
+  const [features, setFeatures] = useState<FeatureItem[]>([]);
+  const [title, setTitle] = useState("");
+  const [framework, setFramework] = useState("RICE");
+  const [reach, setReach] = useState("100");
+  const [impact, setImpact] = useState("3");
+  const [confidence] = useState("0.8");
+  const [effort, setEffort] = useState("2");
+
+  const load = useCallback(async () => {
+    if (!activeWorkspaceId) return;
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
+      cache: "no-store",
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setFeatures(data.features || []);
+    }
+  }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeWorkspaceId || !title.trim()) return;
+    await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title,
+        priorityFramework: framework,
+        reach: Number(reach),
+        impact: Number(impact),
+        confidence: Number(confidence),
+        effort: Number(effort),
+      }),
+    });
+    setTitle("");
+    await load();
+  };
+
+  const updateStatus = async (id: string, status: string) => {
+    if (!activeWorkspaceId) return;
+    await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status }),
+    });
+    await load();
+  };
+
+  const remove = async (id: string) => {
+    if (!activeWorkspaceId) return;
+    await fetch(`/api/workspaces/${activeWorkspaceId}/product?id=${id}`, {
+      method: "DELETE",
+    });
+    await load();
+  };
+
+  return (
+    <WorkspacePlatformShell
+      title="Product Studio & Feature Prioritization"
+      subtitle="Score MVP features using RICE, ICE, or MoSCoW, manage feature lifecycle, and prevent scope creep."
+    >
+      <GlassCard className="p-5">
+        <form onSubmit={handleAdd} className="grid grid-cols-2 md:grid-cols-7 gap-3 items-end">
+          <div className="col-span-2">
+            <label className="block text-[11px] font-mono text-[#928a79] mb-1">
+              Feature Title
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., One-click Stripe checkout"
+              className="w-full px-3 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-mono text-[#928a79] mb-1">Framework</label>
+            <select
+              value={framework}
+              onChange={(e) => setFramework(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
+            >
+              <option value="RICE">RICE</option>
+              <option value="ICE">ICE</option>
+              <option value="MOSCOW">MoSCoW</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-mono text-[#928a79] mb-1">Reach</label>
+            <input
+              type="number"
+              value={reach}
+              onChange={(e) => setReach(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-mono text-[#928a79] mb-1">Impact (1-10)</label>
+            <input
+              type="number"
+              step="0.5"
+              value={impact}
+              onChange={(e) => setImpact(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-mono text-[#928a79] mb-1">Effort (wks)</label>
+            <input
+              type="number"
+              step="0.5"
+              value={effort}
+              onChange={(e) => setEffort(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
+            />
+          </div>
+          <Button type="submit" size="sm">
+            <Plus className="w-3.5 h-3.5 mr-1" />
+            Add Feature
+          </Button>
+        </form>
+      </GlassCard>
+
+      <GlassCard className="divide-y divide-[rgba(201,168,76,0.14)]">
+        {features.length === 0 ? (
+          <div className="p-8 text-center text-sm text-[#928a79]">
+            <Boxes className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
+            No product features scored yet.
+          </div>
+        ) : (
+          features.map((f) => (
+            <div key={f.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold text-[#fbf7ef]">{f.title}</div>
+                <div className="text-xs text-[#928a79]">
+                  {f.priorityFramework} Score:{" "}
+                  <span className="text-[#e8c97a] font-bold font-mono">{f.score}</span> (R:
+                  {f.reach} I:{f.impact} C:{f.confidence} E:{f.effort})
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={f.status}
+                  onChange={(e) => updateStatus(f.id, e.target.value)}
+                  className="px-2.5 py-1 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
+                >
+                  <option value="IDEA">IDEA</option>
+                  <option value="PLANNED">PLANNED</option>
+                  <option value="IN_PROGRESS">IN PROGRESS</option>
+                  <option value="REVIEW">REVIEW</option>
+                  <option value="COMPLETED">COMPLETED</option>
+                  <option value="DEFERRED">DEFERRED</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => remove(f.id)}
+                  aria-label={`Remove feature ${f.title}`}
+                  className="text-[#928a79] hover:text-rose-400 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </GlassCard>
+    </WorkspacePlatformShell>
+  );
+}

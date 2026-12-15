@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
@@ -36,14 +36,58 @@ export const AgentRoster: React.FC = () => {
   const [activeModalLog, setActiveModalLog] = useState<RoutineExecutionResult | null>(null);
   const [isScaffoldOpen, setIsScaffoldOpen] = useState(false);
   const [routineError, setRoutineError] = useState<string | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!activeModalLog) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    const dialog = modalRef.current;
+    const focusSelector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusables = dialog
+      ? Array.from(dialog.querySelectorAll<HTMLElement>(focusSelector))
+      : [];
+    (focusables[0] ?? dialog)?.focus();
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setActiveModalLog(null);
+      if (e.key === "Escape") {
+        setActiveModalLog(null);
+        return;
+      }
+      if (e.key === "Tab" && dialog) {
+        const currentFocusables = Array.from(
+          dialog.querySelectorAll<HTMLElement>(focusSelector)
+        );
+        if (currentFocusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = currentFocusables[0];
+        const last = currentFocusables[currentFocusables.length - 1];
+        if (e.shiftKey) {
+          if (
+            document.activeElement === first ||
+            !dialog.contains(document.activeElement)
+          ) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      const prev = previousFocusRef.current;
+      if (prev && document.contains(prev)) {
+        prev.focus();
+      }
+    };
   }, [activeModalLog]);
 
   const filteredAgents = agents.filter((a) => {
@@ -163,6 +207,25 @@ export const AgentRoster: React.FC = () => {
       )}
 
       {/* Agents Roster Grid */}
+      {filteredAgents.length === 0 ? (
+        <GlassCard className="p-8 text-center bg-navy-900/50 border-slate-800 space-y-3">
+          <p className="text-sm font-semibold text-slate-200">
+            No agents found in this department.
+          </p>
+          <p className="text-xs text-slate-400">
+            Switch department filters or scaffold a new specialized agent for this role.
+          </p>
+          <div className="pt-1">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setSelectedDept("all")}
+            >
+              Show All Departments
+            </Button>
+          </div>
+        </GlassCard>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {filteredAgents.map((agent) => {
           const isRunning = agent.status === "running";
@@ -301,10 +364,13 @@ export const AgentRoster: React.FC = () => {
           );
         })}
       </div>
+      )}
 
       {/* Routine Execution Results Modal */}
       {activeModalLog && (
         <div
+          ref={modalRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-labelledby="routine-modal-title"

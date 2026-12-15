@@ -1,11 +1,22 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { IntegrationProvider, IntegrationStatus, Prisma } from "@prisma/client";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { encryptSecret } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import {
   channelIntegrationsUpdateSchema,
   encryptChannelSecret,
   maskChannelIntegration,
 } from "@/lib/integrations/channels";
+import { recordAuditEvent } from "@/lib/security/audit";
+
+const connectExternalSchema = z.object({
+  provider: z.nativeEnum(IntegrationProvider),
+  secret: z.string().min(4).max(2000),
+  config: z.record(z.string(), z.string()).default({}),
+  scopes: z.array(z.string()).default(["send_message"]),
+});
 
 export async function GET(
   _request: Request,
@@ -17,11 +28,31 @@ export async function GET(
     return access.response;
   }
 
-  const record = await prisma.channelIntegration.findUnique({
-    where: { workspaceId },
-  });
+  const [record, externalIntegrations] = await Promise.all([
+    prisma.channelIntegration.findUnique({
+      where: { workspaceId },
+    }),
+    prisma.integration?.findMany
+      ? prisma.integration.findMany({
+          where: { workspaceId },
+          select: {
+            id: true,
+            provider: true,
+            status: true,
+            configJson: true,
+            scopesJson: true,
+            lastVerifiedAt: true,
+            lastError: true,
+            updatedAt: true,
+          },
+        })
+      : Promise.resolve([]),
+  ]);
 
-  return NextResponse.json(maskChannelIntegration(record));
+  return NextResponse.json({
+    ...maskChannelIntegration(record),
+    integrations: externalIntegrations,
+  });
 }
 
 export async function PUT(
@@ -119,4 +150,115 @@ export async function PUT(
   });
 
   return NextResponse.json(maskChannelIntegration(updated));
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> }
+) {
+  const { workspaceId } = await context.params;
+  const access = await requireWorkspaceAccess(workspaceId, "OWNER");
+  if (!access.ok) return access.response;
+
+  const body = await request.json().catch(() => null);
+  const parsed = connectExternalSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid integration configuration." },
+      { status: 400 }
+    );
+  }
+
+  let encryptedSecret: string;
+  try {
+    encryptedSecret = encryptSecret(parsed.data.secret.trim());
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Failed to encrypt integration credentials.",
+      },
+      { status: 500 }
+    );
+  }
+
+  const integration = await prisma.integration.upsert({
+    where: {
+      workspaceId_provider: {
+        workspaceId,
+        provider: parsed.data.provider,
+      },
+    },
+    update: {
+      status: IntegrationStatus.CONNECTED,
+      encryptedSecret,
+      configJson: parsed.data.config as Prisma.InputJsonValue,
+      scopesJson: parsed.data.scopes as Prisma.InputJsonValue,
+      lastVerifiedAt: new Date(),
+      lastError: null,
+    },
+    create: {
+      workspaceId,
+      provider: parsed.data.provider,
+      status: IntegrationStatus.CONNECTED,
+      encryptedSecret,
+      configJson: parsed.data.config as Prisma.InputJsonValue,
+      scopesJson: parsed.data.scopes as Prisma.InputJsonValue,
+      lastVerifiedAt: new Date(),
+    },
+    select: {
+      id: true,
+      provider: true,
+      status: true,
+      configJson: true,
+      scopesJson: true,
+      lastVerifiedAt: true,
+    },
+  });
+
+  await recordAuditEvent({
+    workspaceId,
+    userId: access.user.id,
+    action: "integration.connect",
+    entityType: "Integration",
+    entityId: integration.id,
+    metadata: { provider: parsed.data.provider },
+  });
+
+  return NextResponse.json({ integration }, { status: 201 });
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> }
+) {
+  const { workspaceId } = await context.params;
+  const access = await requireWorkspaceAccess(workspaceId, "OWNER");
+  if (!access.ok) return access.response;
+
+  const url = new URL(request.url);
+  const provider = url.searchParams.get("provider") as IntegrationProvider | null;
+  if (!provider || !(provider in IntegrationProvider)) {
+    return NextResponse.json({ error: "Valid provider is required." }, { status: 400 });
+  }
+
+  await prisma.integration.updateMany({
+    where: { workspaceId, provider },
+    data: {
+      status: IntegrationStatus.DISCONNECTED,
+      encryptedSecret: null,
+    },
+  });
+
+  await recordAuditEvent({
+    workspaceId,
+    userId: access.user.id,
+    action: "integration.disconnect",
+    entityType: "Integration",
+    metadata: { provider },
+  });
+
+  return NextResponse.json({ ok: true });
 }

@@ -1,13 +1,19 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getSessionUser, requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { chatRequestSchema } from "@/lib/validation";
 import {
   generateTextWithRouting,
-  streamTextWithRouting,
+  hasAnyLlmKey,
+  streamTextWithFailover,
   type RequestedAiProvider,
 } from "@/lib/ai/providers";
+
+const streamOptionSchema = z.object({
+  stream: z.boolean().optional(),
+});
 
 type LlmProvider = "gemini" | "openai" | "anthropic";
 type PreferredProvider = RequestedAiProvider;
@@ -261,6 +267,15 @@ export async function POST(request: Request) {
     );
   }
 
+  const streamParsed = streamOptionSchema.safeParse(rawBody);
+  if (!streamParsed.success) {
+    return NextResponse.json(
+      { error: "stream must be a boolean." },
+      { status: 400 }
+    );
+  }
+  const wantsStream = streamParsed.data.stream === true;
+
   const body = parsed.data;
   const userQuery = body.message;
   const sessionUser = await getSessionUser();
@@ -444,76 +459,85 @@ export async function POST(request: Request) {
       content: t.text,
     }));
 
-    if (body.stream) {
+    if (wantsStream && hasAnyLlmKey()) {
       try {
-        const streamed = streamTextWithRouting({
+        const streamed = streamTextWithFailover({
           preferredProvider,
+          agentModel,
           system: systemInstruction,
           messages: sdkMessages,
           maxOutputTokens: 800,
           temperature: 0.7,
         });
 
-        const textStream = streamed.result.textStream;
-        const encoder = new TextEncoder();
-        let fullText = "";
+        if (streamed.ok) {
+          const textStream = streamed.result.textStream;
+          const encoder = new TextEncoder();
+          let fullText = "";
 
-        const responseStream = new ReadableStream({
-          async start(controller) {
-            try {
-              for await (const chunk of textStream) {
-                fullText += chunk;
-                controller.enqueue(encoder.encode(chunk));
-              }
-              controller.close();
+          const responseStream = new ReadableStream<Uint8Array>({
+            async start(controller) {
+              try {
+                for await (const chunk of textStream) {
+                  if (chunk) {
+                    fullText += chunk;
+                    controller.enqueue(encoder.encode(chunk));
+                  }
+                }
+                controller.close();
 
-              if (fullText.trim()) {
-                await prisma.$transaction(async (tx) => {
-                  const thread = existingThread
-                    ? await tx.chatThread.update({
-                        where: { id: existingThread.id },
-                        data: { updatedAt: new Date() },
-                      })
-                    : await tx.chatThread.create({
-                        data: {
-                          workspaceId: workspace.id,
+                if (fullText.trim()) {
+                  await prisma.$transaction(async (tx) => {
+                    const thread = existingThread
+                      ? await tx.chatThread.update({
+                          where: { id: existingThread.id },
+                          data: { updatedAt: new Date() },
+                        })
+                      : await tx.chatThread.create({
+                          data: {
+                            workspaceId: workspace.id,
+                            agentId: resolvedAgentId,
+                            title: `${agentName} Strategy Session`,
+                          },
+                        });
+
+                    await tx.chatMessageRecord.createMany({
+                      data: [
+                        { threadId: thread.id, sender: "user", text: userQuery },
+                        {
+                          threadId: thread.id,
+                          sender: "ai",
                           agentId: resolvedAgentId,
-                          title: `${agentName} Strategy Session`,
+                          agentName,
+                          agentRole,
+                          agentAvatar: matchedAgent?.avatar ?? null,
+                          text: fullText.trim(),
+                          mode: "live_llm",
+                          provider: streamed.provider,
                         },
-                      });
-
-                  await tx.chatMessageRecord.createMany({
-                    data: [
-                      { threadId: thread.id, sender: "user", text: userQuery },
-                      {
-                        threadId: thread.id,
-                        sender: "ai",
-                        agentId: resolvedAgentId,
-                        agentName,
-                        agentRole,
-                        agentAvatar: matchedAgent?.avatar ?? null,
-                        text: fullText.trim(),
-                        mode: "live_llm",
-                        provider: streamed.legacyProviderName,
-                      },
-                    ],
+                      ],
+                    });
                   });
-                });
+                }
+              } catch (err) {
+                controller.error(err);
               }
-            } catch (err) {
-              controller.error(err);
-            }
-          },
-        });
+            },
+          });
 
-        return new Response(responseStream, {
-          status: 200,
-          headers: {
-            "Content-Type": "text/plain; charset=utf-8",
-            "X-AI-Provider": streamed.provider,
-            "X-AI-Model": streamed.modelId,
-          },
-        });
+          return new Response(responseStream, {
+            status: 200,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8",
+              "Cache-Control": "no-cache, no-transform",
+              "X-Chat-Mode": "live_llm",
+              "X-Chat-Provider": streamed.provider,
+              "X-AI-Provider": streamed.provider,
+              "X-AI-Model": streamed.modelId,
+              ...(existingThread?.id ? { "X-Chat-Thread-Id": existingThread.id } : {}),
+            },
+          });
+        }
       } catch {
         // Fall through to non-streaming routing / graceful heuristic fallback
       }

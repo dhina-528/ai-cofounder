@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import type { PendingActionItem } from "@/types/agent";
 
 const createPendingActionSchema = z.object({
   agentId: z.string().trim().min(1).max(100),
@@ -10,6 +11,7 @@ const createPendingActionSchema = z.object({
     "discord_webhook",
     "outbound_email",
     "external_publish",
+    "channel_dispatch",
   ]),
   title: z.string().trim().min(3).max(160),
   description: z.string().trim().min(5).max(1000),
@@ -27,20 +29,52 @@ export async function GET(
   }
 
   const { searchParams } = new URL(request.url);
-  const statusParam = searchParams.get("status") ?? "pending";
+  const statusParam = searchParams.get("status");
+  const validStatus =
+    statusParam === "pending" ||
+    statusParam === "approved" ||
+    statusParam === "rejected"
+      ? statusParam
+      : statusParam === "all"
+      ? undefined
+      : undefined;
 
-  const where =
-    statusParam === "all"
-      ? { workspaceId }
-      : { workspaceId, status: statusParam };
+  const where = validStatus ? { workspaceId, status: validStatus } : { workspaceId };
 
-  const actions = await prisma.pendingAction.findMany({
+  const rows = await prisma.pendingAction.findMany({
     where,
     orderBy: { requestedAt: "desc" },
     take: 50,
   });
 
-  return NextResponse.json({ actions });
+  const pendingActions: PendingActionItem[] = rows.map((p) => ({
+    id: p.id,
+    workspaceId: p.workspaceId,
+    agentId: p.agentId,
+    actionType: p.actionType,
+    title: p.title,
+    description: p.description,
+    payload:
+      p.payload && typeof p.payload === "object" && !Array.isArray(p.payload)
+        ? (p.payload as Record<string, unknown>)
+        : {},
+    status:
+      p.status === "approved" || p.status === "rejected" ? p.status : "pending",
+    requestedAt:
+      p.requestedAt instanceof Date
+        ? p.requestedAt.toISOString()
+        : String(p.requestedAt),
+    ...(p.resolvedAt
+      ? {
+          resolvedAt:
+            p.resolvedAt instanceof Date
+              ? p.resolvedAt.toISOString()
+              : String(p.resolvedAt),
+        }
+      : {}),
+  }));
+
+  return NextResponse.json({ actions: rows, pendingActions });
 }
 
 export async function POST(

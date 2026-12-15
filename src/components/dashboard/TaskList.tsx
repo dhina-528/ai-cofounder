@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { Task, TaskCategory } from "@/types/task";
 import { getPriorityBadgeColor } from "@/lib/utils";
 import { useStartup } from "@/context/StartupContext";
+import { getBlockingDependencies } from "@/lib/ai/adaptive-planner";
 import {
   CheckSquare,
   Square,
@@ -14,6 +15,10 @@ import {
   Clock,
   Filter,
   Trash2,
+  AlertTriangle,
+  Link2,
+  X,
+  CheckCircle2,
 } from "lucide-react";
 
 interface TaskListProps {
@@ -24,35 +29,88 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
   const { tasks: contextTasks, toggleTaskStatus, addTask, deleteTask } = useStartup();
   const tasks = contextTasks ?? initialTasks ?? [];
   const [filterCategory, setFilterCategory] = useState<string>("all");
+  const [filterStatus, setFilterStatus] = useState<"all" | "todo" | "completed">("all");
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskCategory, setNewTaskCategory] = useState<TaskCategory>("product");
+  const [prerequisiteTaskId, setPrerequisiteTaskId] = useState<string>("");
   const [isAdding, setIsAdding] = useState(false);
+  const [taskError, setTaskError] = useState<string | null>(null);
+  const [taskNotice, setTaskNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const toggleTask = (taskId: string) => {
-    toggleTaskStatus(taskId);
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
+  const showNotice = (msg: string) => {
+    setTaskNotice(msg);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setTaskNotice(null), 2500);
+  };
+
+  const toggleTask = async (taskId: string) => {
+    setTaskError(null);
+    const target = tasks.find((t) => t.id === taskId);
+    const blocking =
+      target && target.status !== "completed"
+        ? getBlockingDependencies(tasks, target)
+        : [];
+
+    const res = await Promise.resolve(toggleTaskStatus(taskId));
+    if (res && !res.ok) {
+      setTaskError(
+        res.error || "Cannot complete task while prerequisites are incomplete."
+      );
+      return;
+    }
+
+    if (blocking.length > 0) {
+      setTaskError(
+        `Blocked by incomplete prerequisite(s): ${blocking
+          .map((b) => `"${b.title}"`)
+          .join(", ")}`
+      );
+    }
   };
 
   const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTaskTitle.trim()) return;
 
+    const trimmedTitle = newTaskTitle.trim();
     addTask({
-      title: newTaskTitle.trim(),
+      title: trimmedTitle,
       status: "todo",
       priority: "high",
       category: newTaskCategory,
       dueDate: "This Week",
       estimatedHours: 1.0,
       aiCoFounderTip: "Deconstruct into a 25-minute testable sprint to preserve momentum.",
+      ...(prerequisiteTaskId ? { dependsOnTaskIds: [prerequisiteTaskId] } : {}),
     });
 
     setNewTaskTitle("");
+    setPrerequisiteTaskId("");
     setIsAdding(false);
+    showNotice(`Added task "${trimmedTitle}".`);
+  };
+
+  const handleDeleteTask = (taskId: string, taskTitle: string) => {
+    deleteTask(taskId);
+    showNotice(`Deleted task "${taskTitle}".`);
   };
 
   const filteredTasks = tasks.filter((t) => {
-    if (filterCategory === "all") return true;
-    return t.category === filterCategory;
+    const matchesCategory = filterCategory === "all" || t.category === filterCategory;
+    const matchesStatus =
+      filterStatus === "all"
+        ? true
+        : filterStatus === "completed"
+        ? t.status === "completed"
+        : t.status !== "completed";
+    return matchesCategory && matchesStatus;
   });
 
   const completedCount = tasks.filter((t) => t.status === "completed").length;
@@ -73,7 +131,32 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Status Filter Pills */}
+          <div className="flex items-center gap-1" role="group" aria-label="Filter tasks by status">
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "todo", label: "To Do" },
+                { id: "completed", label: "Completed" },
+              ] as const
+            ).map((statusOption) => (
+              <button
+                key={statusOption.id}
+                type="button"
+                aria-pressed={filterStatus === statusOption.id}
+                onClick={() => setFilterStatus(statusOption.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60 ${
+                  filterStatus === statusOption.id
+                    ? "bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/40"
+                    : "bg-navy-900 text-slate-400 hover:text-white border border-slate-800"
+                }`}
+              >
+                {statusOption.label}
+              </button>
+            ))}
+          </div>
+
           {/* Category Filter */}
           <div className="flex items-center gap-1 bg-navy-900 border border-slate-800 rounded-lg p-1 text-xs">
             <Filter className="w-3.5 h-3.5 text-slate-400 ml-1.5" />
@@ -81,7 +164,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
               aria-label="Filter tasks by category"
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="bg-transparent text-slate-200 text-xs focus:outline-none cursor-pointer pr-2"
+              className="bg-transparent text-slate-200 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60 rounded cursor-pointer pr-2"
             >
               <option value="all" className="bg-navy-950 text-slate-200">All Categories</option>
               <option value="validation" className="bg-navy-950 text-slate-200">Validation</option>
@@ -116,7 +199,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
               placeholder="What needs to be shipped or validated next? (e.g. Schedule 3 customer calls)"
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
-              className="w-full px-3.5 py-2 text-xs rounded-lg bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+              className="w-full px-3.5 py-2 text-xs rounded-lg bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60 focus:border-brand-cyan"
               autoFocus
             />
             <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -124,7 +207,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                 aria-label="New task category"
                 value={newTaskCategory}
                 onChange={(e) => setNewTaskCategory(e.target.value as TaskCategory)}
-                className="px-3 py-2 text-xs rounded-lg bg-navy-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-brand-cyan"
+                className="px-3 py-2 text-xs rounded-lg bg-navy-950 border border-slate-700 text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60 focus:border-brand-cyan"
               >
                 <option value="validation">Validation</option>
                 <option value="product">Product</option>
@@ -139,13 +222,66 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() => setIsAdding(false)}
+                onClick={() => {
+                  setIsAdding(false);
+                  setPrerequisiteTaskId("");
+                }}
               >
                 Cancel
               </Button>
             </div>
           </div>
+
+          {tasks.length > 0 && (
+            <div className="flex items-center gap-2">
+              <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <select
+                aria-label="Optional prerequisite task"
+                value={prerequisiteTaskId}
+                onChange={(e) => setPrerequisiteTaskId(e.target.value)}
+                className="w-full sm:w-auto px-3 py-1.5 text-xs rounded-lg bg-navy-950 border border-slate-700 text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60 focus:border-brand-cyan"
+              >
+                <option value="">No prerequisite (optional)</option>
+                {tasks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Prerequisite: {t.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </form>
+      )}
+
+      {taskNotice && (
+        <div
+          role="status"
+          className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{taskNotice}</span>
+        </div>
+      )}
+
+      {/* Dependency Blocking Alert */}
+      {taskError && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{taskError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTaskError(null)}
+            aria-label="Dismiss dependency error"
+            className="p-1 text-rose-300 hover:text-white rounded"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
 
       {/* Task List Items */}
@@ -157,6 +293,9 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
         ) : (
           filteredTasks.map((task) => {
             const isDone = task.status === "completed";
+            const blockingDeps = !isDone
+              ? getBlockingDependencies(tasks, task)
+              : [];
 
             return (
               <GlassCard
@@ -164,6 +303,8 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                 className={`p-4 transition-all ${
                   isDone
                     ? "bg-navy-950/40 border-slate-800/60 opacity-60"
+                    : blockingDeps.length > 0
+                    ? "bg-navy-900/60 border-amber-500/40 hover:border-amber-400/60"
                     : "bg-navy-900/60 border-slate-800 hover:border-slate-700"
                 }`}
               >
@@ -171,8 +312,8 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                   <div className="flex items-start gap-3 flex-1">
                     {/* Interactive Checkbox */}
                     <button
-                      onClick={() => toggleTask(task.id)}
-                      className="mt-0.5 text-slate-400 hover:text-brand-cyan transition-colors focus:outline-none"
+                      onClick={() => void toggleTask(task.id)}
+                      className="mt-0.5 text-slate-400 hover:text-brand-cyan transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60"
                       aria-label={isDone ? "Mark task as incomplete" : "Mark task as complete"}
                     >
                       {isDone ? (
@@ -195,6 +336,15 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                         <p className="text-[11px] text-slate-400">
                           {task.description}
                         </p>
+                      )}
+                      {blockingDeps.length > 0 && (
+                        <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          <Link2 className="w-3 h-3 shrink-0" />
+                          <span>
+                            Blocked by{" "}
+                            {blockingDeps.map((b) => b.title).join(", ")}
+                          </span>
+                        </div>
                       )}
 
                       {/* AI Co-Founder Tip */}
@@ -228,9 +378,9 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                     </span>
                     <button
                       type="button"
-                      onClick={() => deleteTask(task.id)}
+                      onClick={() => handleDeleteTask(task.id, task.title)}
                       aria-label={`Delete task: ${task.title}`}
-                      className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                      className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
