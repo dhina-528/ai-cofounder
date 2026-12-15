@@ -1125,6 +1125,17 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         metrics: updates.metrics
           ? { ...prev.metrics, ...updates.metrics }
           : prev.metrics,
+        financials: updates.financials
+          ? {
+              ...(prev.financials ?? {
+                cashOnHand: 45000,
+                monthlyBurn: 3500,
+                monthlyRevenue: 400,
+                monthlyGrowthPercent: 20,
+              }),
+              ...updates.financials,
+            }
+          : prev.financials,
         updatedAt: new Date().toISOString().split("T")[0],
       };
       return recalculateProjectMetrics(
@@ -1153,6 +1164,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         patchBody.interviewsCompleted = updates.metrics.interviewsCompleted;
       if (updates.metrics?.waitlistCount !== undefined)
         patchBody.waitlistCount = updates.metrics.waitlistCount;
+      if (updates.financials !== undefined)
+        patchBody.financials = updates.financials;
 
       if (Object.keys(patchBody).length > 0) {
         void apiRequest<{ state?: SerializedWorkspaceState }>(

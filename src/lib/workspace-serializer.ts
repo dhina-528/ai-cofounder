@@ -194,6 +194,16 @@ export function serializeWorkspaceState(
       mvpProgress: workspace.mvpProgress,
       tasksRemainingThisWeek: tasksRemaining,
     },
+    ...(isJsonObject(workspace.financials)
+      ? {
+          financials: {
+            cashOnHand: Number(workspace.financials.cashOnHand ?? 0),
+            monthlyBurn: Number(workspace.financials.monthlyBurn ?? 0),
+            monthlyRevenue: Number(workspace.financials.monthlyRevenue ?? 0),
+            monthlyGrowthPercent: Number(workspace.financials.monthlyGrowthPercent ?? 0),
+          },
+        }
+      : {}),
     blockers: workspace.blockers.map((b) => ({
       id: b.id,
       title: b.title,

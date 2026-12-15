@@ -81,6 +81,13 @@ export const onboardingSchema = z.object({
   biggestChallenge: z.string().trim().max(500).default(""),
 });
 
+export const startupFinancialsSchema = z.object({
+  cashOnHand: z.number().min(0).max(1_000_000_000),
+  monthlyBurn: z.number().min(0).max(100_000_000),
+  monthlyRevenue: z.number().min(0).max(1_000_000_000),
+  monthlyGrowthPercent: z.number().min(0).max(10000),
+});
+
 export const workspaceUpdateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   tagline: z.string().trim().min(1).max(240).optional(),
@@ -92,6 +99,7 @@ export const workspaceUpdateSchema = z.object({
   founderRole: z.string().trim().max(100).optional(),
   interviewsCompleted: z.number().int().min(0).max(100000).optional(),
   waitlistCount: z.number().int().min(0).max(10000000).optional(),
+  financials: startupFinancialsSchema.optional(),
 });
 
 export const taskCreateSchema = z.object({

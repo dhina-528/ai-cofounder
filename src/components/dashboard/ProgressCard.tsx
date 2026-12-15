@@ -5,6 +5,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { Blocker, StartupProject } from "@/types/startup";
 import { useStartup } from "@/context/StartupContext";
+import { computeEvidenceReadiness } from "@/lib/readiness";
 import {
   TrendingUp,
   Target,
@@ -36,10 +37,14 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
     addBlocker,
     toggleBlockerResolved,
     deleteBlocker,
+    tasks = [],
+    artifacts = [],
     intelligenceReport = null,
     isGeneratingIntelligence = false,
     generateIntelligence,
   } = useStartup();
+
+  const evidenceReadiness = computeEvidenceReadiness(project, tasks, artifacts);
 
   const [focusAreaInput, setFocusAreaInput] = useState("");
   const [intelligenceError, setIntelligenceError] = useState<string | null>(null);
@@ -402,6 +407,40 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
           </div>
         </GlassCard>
       </div>
+
+      {/* 5-Pillar Evidence Readiness Breakdown */}
+      <GlassCard className="p-4 bg-navy-900/60 border-slate-800">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+            5-Pillar Evidence Readiness Breakdown
+          </span>
+          <span className="text-[11px] font-mono text-[#e8c97a]">
+            {evidenceReadiness.totalScore}/100 · {evidenceReadiness.confidenceLabel}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {evidenceReadiness.pillars.map((pillar) => (
+            <div
+              key={pillar.id}
+              className="p-3 rounded-[2px] bg-[#0d0d0b]/80 border border-[rgba(201,168,76,0.16)] space-y-1.5"
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-[#fbf7ef]">{pillar.label}</span>
+                <span className="font-mono text-[#e8c97a]">
+                  {pillar.score}/{pillar.maxScore}
+                </span>
+              </div>
+              <div className="w-full bg-[#1a1a15] rounded-[1px] h-1 overflow-hidden">
+                <div
+                  className="bg-gradient-to-r from-[#7a6330] via-[#c9a84c] to-[#e8c97a] h-1"
+                  style={{ width: `${Math.round((pillar.score / pillar.maxScore) * 100)}%` }}
+                />
+              </div>
+              <p className="text-[10px] text-[#928a79]">{pillar.evidence}</p>
+            </div>
+          ))}
+        </div>
+      </GlassCard>
 
       {/* Blockers & Countermeasures */}
       <GlassCard className="p-5 bg-navy-900/70 border-slate-800 space-y-4">
