@@ -1,4 +1,10 @@
-import { discordWebhookUrlSchema } from "@/lib/validation";
+import {
+  validateDiscordWebhookUrl,
+  validateTelegramBotToken,
+  validateTelegramChatId,
+} from "@/lib/validation";
+
+export { validateDiscordWebhookUrl };
 
 export interface ChannelDispatchResult {
   ok: boolean;
@@ -7,14 +13,6 @@ export interface ChannelDispatchResult {
 }
 
 const DISPATCH_TIMEOUT_MS = 10000;
-
-/**
- * Strictly validates that a Discord webhook URL uses HTTPS and points to
- * discord.com or discordapp.com /api/webhooks/... to prevent SSRF.
- */
-export function validateDiscordWebhookUrl(url: string): boolean {
-  return discordWebhookUrlSchema.safeParse(url).success;
-}
 
 /**
  * Dispatches a message to a Telegram chat via the Telegram Bot API.
@@ -28,10 +26,10 @@ export async function dispatchTelegramMessage(
   const targetChatId = chatId.trim();
   const bodyText = text.trim();
 
-  if (!token || !/^[0-9]+:[A-Za-z0-9_-]+$/.test(token)) {
+  if (!token || !validateTelegramBotToken(token)) {
     return { ok: false, error: "Invalid Telegram bot token format." };
   }
-  if (!targetChatId) {
+  if (!targetChatId || !validateTelegramChatId(targetChatId)) {
     return { ok: false, error: "Telegram chat ID is required." };
   }
   if (!bodyText) {

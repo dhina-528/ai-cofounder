@@ -345,7 +345,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const access = await requireWorkspaceAccess(body.workspaceId, "VIEWER");
+  const access = await requireWorkspaceAccess(body.workspaceId, "EDITOR");
   if (!access.ok) return access.response;
 
   const workspace = await prisma.workspace.findUnique({

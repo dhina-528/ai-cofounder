@@ -134,6 +134,7 @@ vi.mock("@/lib/channels/dispatcher", async () => {
 
 vi.mock("@/lib/crypto", () => ({
   decryptSecret: (...args: unknown[]) => mockDecryptSecret(...args),
+  safeDecryptSecret: (...args: unknown[]) => mockDecryptSecret(...args),
 }));
 
 import { POST as postCronRoutines } from "@/app/api/cron/routines/route";
@@ -721,7 +722,7 @@ describe("Phase 2 API routes", () => {
       expect(okBody.executionLog.id).toBe("log-skill");
     });
 
-    it("generates intelligence report for VIEWER+", async () => {
+    it("generates intelligence report for EDITOR+", async () => {
       mockLoadSerializedWorkspace.mockResolvedValue(makeBaseState());
       mockGenerateStartupIntelligence.mockResolvedValue({
         swot: {
@@ -748,7 +749,7 @@ describe("Phase 2 API routes", () => {
       const body = await res.json();
 
       expect(res.status).toBe(200);
-      expect(mockRequireWorkspaceAccess).toHaveBeenCalledWith("ws-1", "VIEWER");
+      expect(mockRequireWorkspaceAccess).toHaveBeenCalledWith("ws-1", "EDITOR");
       expect(body.report.marketPositioning).toBe("Fastest compliance pilot");
     });
 
@@ -951,7 +952,7 @@ describe("Phase 2 API routes", () => {
         telegramBotTokenEncrypted: "enc:v1:tg",
         telegramChatId: "-100123",
       });
-      mockDecryptSecret.mockReturnValue("123456:TG_TOKEN");
+      mockDecryptSecret.mockReturnValue("123456:TG_TOKEN_1234567890_ABCDEF");
       mockDispatchTelegramMessage.mockResolvedValue({
         ok: false,
         status: 401,

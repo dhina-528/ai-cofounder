@@ -1,19 +1,32 @@
 import { z } from "zod";
-import { decryptSecret, encryptSecret, isEncryptionConfigured } from "@/lib/crypto";
-
-const TELEGRAM_TOKEN_REGEX = /^\d+:[A-Za-z0-9_-]{20,}$/;
-const DISCORD_WEBHOOK_REGEX =
-  /^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+$/;
+import {
+  encryptSecret,
+  isEncryptionConfigured,
+  safeDecryptSecret,
+} from "@/lib/crypto";
+import {
+  validateDiscordWebhookUrl,
+  validateTelegramBotToken,
+  validateTelegramChatId,
+} from "@/lib/validation";
 
 export const channelIntegrationsUpdateSchema = z.object({
   telegramEnabled: z.boolean().optional(),
-  telegramChatId: z.string().trim().max(100).optional(),
+  telegramChatId: z
+    .string()
+    .trim()
+    .max(100)
+    .refine(
+      (val) => val === "" || validateTelegramChatId(val),
+      "Invalid Telegram chat ID format."
+    )
+    .optional(),
   telegramBotToken: z
     .string()
     .trim()
     .max(200)
     .refine(
-      (val) => val === "" || TELEGRAM_TOKEN_REGEX.test(val),
+      (val) => val === "" || validateTelegramBotToken(val),
       "Invalid Telegram bot token format."
     )
     .optional(),
@@ -23,7 +36,7 @@ export const channelIntegrationsUpdateSchema = z.object({
     .trim()
     .max(400)
     .refine(
-      (val) => val === "" || DISCORD_WEBHOOK_REGEX.test(val),
+      (val) => val === "" || validateDiscordWebhookUrl(val),
       "Discord webhook URL must be a valid https://discord.com/api/webhooks/... URL."
     )
     .optional(),
@@ -68,9 +81,13 @@ export async function sendTelegramMessage(params: {
     throw new Error("Telegram bot token and chat ID must be configured.");
   }
 
-  const botToken = decryptSecret(params.encryptedBotToken);
-  if (!botToken || !TELEGRAM_TOKEN_REGEX.test(botToken)) {
+  const botToken = safeDecryptSecret(params.encryptedBotToken);
+  if (!botToken || !validateTelegramBotToken(botToken)) {
     throw new Error("Stored Telegram bot token could not be decrypted or is invalid.");
+  }
+  const chatId = params.chatId.trim();
+  if (!validateTelegramChatId(chatId)) {
+    throw new Error("Telegram chat ID format is invalid.");
   }
 
   const res = await fetch(
@@ -79,7 +96,7 @@ export async function sendTelegramMessage(params: {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        chat_id: params.chatId.trim(),
+        chat_id: chatId,
         text: parsed.text,
       }),
       signal: AbortSignal.timeout(10_000),
@@ -115,8 +132,8 @@ export async function sendDiscordWebhook(params: {
     throw new Error("Discord webhook URL is not configured.");
   }
 
-  const webhookUrl = decryptSecret(params.encryptedWebhookUrl);
-  if (!webhookUrl || !DISCORD_WEBHOOK_REGEX.test(webhookUrl)) {
+  const webhookUrl = safeDecryptSecret(params.encryptedWebhookUrl);
+  if (!webhookUrl || !validateDiscordWebhookUrl(webhookUrl)) {
     throw new Error("Stored Discord webhook URL could not be decrypted or is invalid.");
   }
 

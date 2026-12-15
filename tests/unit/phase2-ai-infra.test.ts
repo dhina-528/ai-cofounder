@@ -280,10 +280,14 @@ describe("Channel dispatcher", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
-    const tg = await dispatchTelegramMessage("123456:ABC_def", "-100123", "Ping");
+    const tg = await dispatchTelegramMessage(
+      "123456:ABC_def_0123456789_XYZ",
+      "-100123",
+      "Ping"
+    );
     expect(tg.ok).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://api.telegram.org/bot123456%3AABC_def/sendMessage",
+      "https://api.telegram.org/bot123456%3AABC_def_0123456789_XYZ/sendMessage",
       expect.objectContaining({ method: "POST" })
     );
 

@@ -63,8 +63,19 @@ export async function POST(
     );
   }
 
-  let roadmapId = parsed.data.roadmapId;
-  if (!roadmapId) {
+  let roadmapId = parsed.data.roadmapId?.trim() || undefined;
+  if (roadmapId) {
+    const ownedRoadmap = await prisma.roadmap.findFirst({
+      where: { id: roadmapId, workspaceId },
+      select: { id: true },
+    });
+    if (!ownedRoadmap) {
+      return NextResponse.json(
+        { error: "Roadmap not found in this workspace." },
+        { status: 404 }
+      );
+    }
+  } else {
     const existingRoadmap = await prisma.roadmap.findFirst({
       where: { workspaceId },
       orderBy: { createdAt: "desc" },

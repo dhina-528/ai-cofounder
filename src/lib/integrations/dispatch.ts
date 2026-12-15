@@ -1,6 +1,12 @@
 import { IntegrationProvider } from "@prisma/client";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { decryptSecret } from "@/lib/crypto";
+import { safeDecryptSecret } from "@/lib/crypto";
+import {
+  validateDiscordWebhookUrl,
+  validateTelegramBotToken,
+  validateTelegramChatId,
+} from "@/lib/validation";
 
 export async function dispatchIntegrationAction(params: {
   workspaceId: string;
@@ -23,7 +29,7 @@ export async function dispatchIntegrationAction(params: {
     };
   }
 
-  const secret = decryptSecret(integration.encryptedSecret);
+  const secret = safeDecryptSecret(integration.encryptedSecret);
   if (!secret) {
     return {
       ok: false,
@@ -34,15 +40,15 @@ export async function dispatchIntegrationAction(params: {
   const text = params.payload.message || "Notification from AI Co-Founder";
 
   if (params.provider === IntegrationProvider.DISCORD) {
-    const parsedUrl = new URL(secret);
-    if (
-      parsedUrl.protocol !== "https:" ||
-      (!parsedUrl.hostname.endsWith("discord.com") &&
-        !parsedUrl.hostname.endsWith("discordapp.com"))
-    ) {
-      return { ok: false, detail: "Invalid Discord webhook host." };
+    const trimmedWebhook = secret.trim();
+    if (!validateDiscordWebhookUrl(trimmedWebhook)) {
+      return {
+        ok: false,
+        detail:
+          "Invalid Discord webhook URL. Must be an HTTPS discord.com or discordapp.com /api/webhooks/... URL.",
+      };
     }
-    const res = await fetch(secret, {
+    const res = await fetch(trimmedWebhook, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ content: text.slice(0, 1900) }),
@@ -54,32 +60,46 @@ export async function dispatchIntegrationAction(params: {
   }
 
   if (params.provider === IntegrationProvider.TELEGRAM) {
-    const chatId = params.payload.target || config.chatId;
-    if (!chatId) {
-      return { ok: false, detail: "Telegram chatId is not configured." };
+    const trimmedToken = secret.trim();
+    if (!validateTelegramBotToken(trimmedToken)) {
+      return { ok: false, detail: "Invalid Telegram bot token format." };
     }
-    const res = await fetch(`https://api.telegram.org/bot${secret}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4000) }),
-      signal: AbortSignal.timeout(10_000),
-    });
+    const chatId = (params.payload.target || config.chatId || "").trim();
+    if (!chatId || !validateTelegramChatId(chatId)) {
+      return { ok: false, detail: "Telegram chatId is missing or invalid." };
+    }
+    const res = await fetch(
+      `https://api.telegram.org/bot${encodeURIComponent(trimmedToken)}/sendMessage`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4000) }),
+        signal: AbortSignal.timeout(10_000),
+      }
+    );
     return res.ok
       ? { ok: true, detail: "Dispatched to Telegram chat." }
       : { ok: false, detail: `Telegram returned HTTP ${res.status}.` };
   }
 
   if (params.provider === IntegrationProvider.EMAIL) {
-    const to = params.payload.target || config.defaultTo;
-    const from = config.from || "onboarding@resend.dev";
-    if (!to) {
-      return { ok: false, detail: "Recipient email address is required." };
+    const trimmedKey = secret.trim();
+    if (trimmedKey.length < 8 || /[\s\r\n]/.test(trimmedKey)) {
+      return { ok: false, detail: "Invalid email provider API key format." };
+    }
+    const to = (params.payload.target || config.defaultTo || "").trim();
+    const from = (config.from || "onboarding@resend.dev").trim();
+    if (!to || !z.string().email().safeParse(to).success) {
+      return { ok: false, detail: "Valid recipient email address is required." };
+    }
+    if (!z.string().email().safeParse(from).success) {
+      return { ok: false, detail: "Valid sender email address is required." };
     }
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${secret}`,
+        Authorization: `Bearer ${trimmedKey}`,
       },
       body: JSON.stringify({
         from,

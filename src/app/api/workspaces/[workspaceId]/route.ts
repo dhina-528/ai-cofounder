@@ -4,7 +4,12 @@ import { z } from "zod";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { encryptSecret } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
-import { workspaceUpdateSchema } from "@/lib/validation";
+import {
+  validateDiscordWebhookUrl,
+  validateTelegramBotToken,
+  validateTelegramChatId,
+  workspaceUpdateSchema,
+} from "@/lib/validation";
 import {
   loadSerializedWorkspace,
   serializeWorkspaceState,
@@ -56,11 +61,35 @@ const orgKnowledgeUpdateSchema = z
 
 const integrationsUpdateSchema = z
   .object({
-    telegramBotToken: z.string().trim().max(500).optional(),
+    telegramBotToken: z
+      .string()
+      .trim()
+      .max(500)
+      .refine(
+        (val) => val === "" || validateTelegramBotToken(val),
+        "Invalid Telegram bot token format."
+      )
+      .optional(),
     clearTelegramBotToken: z.boolean().optional(),
-    telegramChatId: z.string().trim().max(200).optional(),
+    telegramChatId: z
+      .string()
+      .trim()
+      .max(200)
+      .refine(
+        (val) => val === "" || validateTelegramChatId(val),
+        "Invalid Telegram chat ID format."
+      )
+      .optional(),
     telegramEnabled: z.boolean().optional(),
-    discordWebhookUrl: z.string().trim().max(1000).optional(),
+    discordWebhookUrl: z
+      .string()
+      .trim()
+      .max(1000)
+      .refine(
+        (val) => val === "" || validateDiscordWebhookUrl(val),
+        "Must be an HTTPS discord.com or discordapp.com /api/webhooks/... URL"
+      )
+      .optional(),
     clearDiscordWebhookUrl: z.boolean().optional(),
     discordEnabled: z.boolean().optional(),
     preferredLlmProvider: z

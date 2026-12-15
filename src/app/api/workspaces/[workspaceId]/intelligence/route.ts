@@ -66,7 +66,7 @@ export async function POST(
   { params }: { params: Promise<{ workspaceId: string }> }
 ) {
   const { workspaceId } = await params;
-  const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
+  const access = await requireWorkspaceAccess(workspaceId, "EDITOR");
   if (!access.ok) return access.response;
 
   const rateLimit = await checkRateLimit(`ai-intel:${access.user.id}`, 20, 60_000);
