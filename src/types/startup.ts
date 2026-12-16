@@ -17,6 +17,58 @@ export interface Blocker {
   resolved?: boolean;
 }
 
+export interface ProjectLinks {
+  websiteUrl?: string;
+  githubRepoUrl?: string;
+  demoUrl?: string;
+  docsUrl?: string;
+  analyticsUrl?: string;
+  socialUrl?: string;
+  monitoringHealthEndpoint?: string;
+  monitoringEnabled?: boolean;
+  monitoringCadence?: 'manual' | 'daily' | 'realtime';
+  hasGithubAccessToken?: boolean;
+  hasMonitoringApiKey?: boolean;
+}
+
+export interface ProjectWebsiteCheck {
+  url: string;
+  reachable: boolean;
+  statusCode?: number;
+  latencyMs?: number;
+  title?: string;
+  error?: string;
+}
+
+export interface ProjectGithubCheck {
+  repo: string;
+  reachable: boolean;
+  defaultBranch?: string;
+  stars?: number;
+  openIssues?: number;
+  pushedAt?: string;
+  latestCommitMessage?: string;
+  privateRepo?: boolean;
+  error?: string;
+}
+
+export interface ProjectHealthEndpointCheck {
+  url: string;
+  reachable: boolean;
+  statusCode?: number;
+  latencyMs?: number;
+  error?: string;
+}
+
+export interface ProjectMonitoringSnapshot {
+  checkedAt: string;
+  overallStatus: 'healthy' | 'degraded' | 'unconfigured';
+  website?: ProjectWebsiteCheck;
+  github?: ProjectGithubCheck;
+  healthEndpoint?: ProjectHealthEndpointCheck;
+  summary: string;
+}
+
 export interface StartupProject {
   id: string;
   name: string;
@@ -41,6 +93,8 @@ export interface StartupProject {
     tasksRemainingThisWeek: number;
   };
   financials?: StartupFinancials;
+  projectLinks?: ProjectLinks;
+  monitoringSnapshot?: ProjectMonitoringSnapshot | null;
   blockers: Blocker[];
 }
 
@@ -63,6 +117,9 @@ export interface OnboardingFormValues {
   availableHoursPerWeek?: number;
   availableBudget?: number;
   supportAreas?: string;
+  projectLinks?: ProjectLinks;
+  githubAccessToken?: string;
+  monitoringApiKey?: string;
 }
 
 export interface TailoredMilestonePlan {

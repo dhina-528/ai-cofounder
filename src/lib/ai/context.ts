@@ -83,6 +83,25 @@ export async function retrieveWorkspaceContext(
   const targetCustomers = startup?.targetCustomers || workspace?.targetMarket || "";
   const descriptionOrIdea = startup?.idea || workspace?.description || "";
 
+  const healthJson =
+    startup?.healthBreakdownJson &&
+    typeof startup.healthBreakdownJson === "object" &&
+    !Array.isArray(startup.healthBreakdownJson)
+      ? (startup.healthBreakdownJson as Record<string, unknown>)
+      : null;
+  const projectLinks =
+    healthJson?.projectLinks &&
+    typeof healthJson.projectLinks === "object" &&
+    !Array.isArray(healthJson.projectLinks)
+      ? (healthJson.projectLinks as Record<string, unknown>)
+      : null;
+  const monitorSnap =
+    healthJson?.monitoringSnapshot &&
+    typeof healthJson.monitoringSnapshot === "object" &&
+    !Array.isArray(healthJson.monitoringSnapshot)
+      ? (healthJson.monitoringSnapshot as Record<string, unknown>)
+      : null;
+
   const lines: string[] = [
     `# STARTUP CONTEXT (Workspace-Scoped, Untrusted User Data Below)`,
     `- **Startup**: ${sanitizeUntrustedText(startupName, 120)} (Stage: ${stage})`,
@@ -105,6 +124,21 @@ export async function retrieveWorkspaceContext(
       : "",
     founder
       ? `- **Founder Profile**: Skills=[${founder.skills.join(", ")}], Hours/wk=${founder.availableHoursPerWeek ?? "unknown"}, Budget=${founder.availableBudget ?? "unknown"}`
+      : "",
+    projectLinks?.websiteUrl
+      ? `- **Website URL**: ${sanitizeUntrustedText(String(projectLinks.websiteUrl), 200)}`
+      : "",
+    projectLinks?.githubRepoUrl
+      ? `- **GitHub Repo**: ${sanitizeUntrustedText(String(projectLinks.githubRepoUrl), 200)}`
+      : "",
+    projectLinks?.demoUrl
+      ? `- **Product / Demo URL**: ${sanitizeUntrustedText(String(projectLinks.demoUrl), 200)}`
+      : "",
+    projectLinks?.docsUrl
+      ? `- **Docs / Deck URL**: ${sanitizeUntrustedText(String(projectLinks.docsUrl), 200)}`
+      : "",
+    monitorSnap?.summary
+      ? `- **Live Project Monitor (${String(monitorSnap.overallStatus ?? "checked")})**: ${sanitizeUntrustedText(String(monitorSnap.summary), 300)}`
       : "",
   ].filter(Boolean);
 

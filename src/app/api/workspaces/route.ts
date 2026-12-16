@@ -8,6 +8,7 @@ import {
   parseTailoredAnalysis,
   seedDefaultWorkspaceRelations,
   serializeWorkspaceState,
+  stripSecretsFromOnboardingData,
   syncWorkspaceProgress,
 } from "@/lib/workspace-serializer";
 
@@ -91,7 +92,9 @@ export async function POST(request: Request) {
         readinessScore: analysis.calibratedReadinessScore,
         founderName,
         founderRole,
-        onboardingData: data as unknown as Prisma.InputJsonValue,
+        onboardingData: stripSecretsFromOnboardingData(
+          data
+        ) as unknown as Prisma.InputJsonValue,
       },
     });
 

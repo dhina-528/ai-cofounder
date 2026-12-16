@@ -57,6 +57,14 @@ interface OnboardingWizardFormState {
   teamSizeInput: string;
   primaryGoal90Days: string;
   biggestChallenge: string;
+  websiteUrl: string;
+  githubRepoUrl: string;
+  demoUrl: string;
+  docsUrl: string;
+  analyticsUrl: string;
+  monitoringHealthEndpoint: string;
+  monitoringCadence: "manual" | "daily" | "realtime";
+  githubAccessToken: string;
 }
 
 const INITIAL_FORM_STATE: OnboardingWizardFormState = {
@@ -77,6 +85,14 @@ const INITIAL_FORM_STATE: OnboardingWizardFormState = {
   teamSizeInput: "",
   primaryGoal90Days: "Acquire first 5 paid pilot customers and reach $1,000 MRR",
   biggestChallenge: "Securing customer discovery calls with busy decision makers",
+  websiteUrl: "",
+  githubRepoUrl: "",
+  demoUrl: "",
+  docsUrl: "",
+  analyticsUrl: "",
+  monitoringHealthEndpoint: "",
+  monitoringCadence: "daily",
+  githubAccessToken: "",
 };
 
 const INPUT_CLASS =
@@ -174,6 +190,39 @@ function OnboardingWizardContent() {
       ...(hours !== undefined ? { availableHoursPerWeek: hours } : {}),
       ...(budget !== undefined ? { availableBudget: budget } : {}),
       ...(teamSize !== undefined ? { teamSize } : {}),
+      ...(() => {
+        const links = {
+          ...(formData.websiteUrl.trim()
+            ? { websiteUrl: formData.websiteUrl.trim() }
+            : {}),
+          ...(formData.githubRepoUrl.trim()
+            ? { githubRepoUrl: formData.githubRepoUrl.trim() }
+            : {}),
+          ...(formData.demoUrl.trim()
+            ? { demoUrl: formData.demoUrl.trim() }
+            : {}),
+          ...(formData.docsUrl.trim()
+            ? { docsUrl: formData.docsUrl.trim() }
+            : {}),
+          ...(formData.analyticsUrl.trim()
+            ? { analyticsUrl: formData.analyticsUrl.trim() }
+            : {}),
+          ...(formData.monitoringHealthEndpoint.trim()
+            ? { monitoringHealthEndpoint: formData.monitoringHealthEndpoint.trim() }
+            : {}),
+          monitoringEnabled: Boolean(
+            formData.websiteUrl.trim() ||
+              formData.githubRepoUrl.trim() ||
+              formData.demoUrl.trim() ||
+              formData.monitoringHealthEndpoint.trim()
+          ),
+          monitoringCadence: formData.monitoringCadence,
+        };
+        return Object.keys(links).length > 2 ? { projectLinks: links } : {};
+      })(),
+      ...(formData.githubAccessToken.trim()
+        ? { githubAccessToken: formData.githubAccessToken.trim() }
+        : {}),
     };
   };
 
@@ -769,6 +818,104 @@ function OnboardingWizardContent() {
                     placeholder="e.g. Finding leads to interview, API integration complexity"
                     className={INPUT_CLASS}
                   />
+                </div>
+
+                {/* Project Links & Monitoring Access */}
+                <div className="pt-4 mt-2 border-t border-[rgba(201,168,76,0.16)] space-y-3">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-[#e8c97a]">
+                      Project Links &amp; Live Monitoring Access (Optional)
+                    </h3>
+                    <p className="text-[11px] text-[#928a79] mt-0.5">
+                      Share your links and optional GitHub read access so AI Co-Founder can monitor uptime, commits, and shipping velocity.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="website-url" className={LABEL_CLASS}>
+                        Website / Landing URL
+                      </label>
+                      <input
+                        id="website-url"
+                        type="url"
+                        name="websiteUrl"
+                        value={formData.websiteUrl}
+                        onChange={handleChange}
+                        placeholder="https://yourstartup.com"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="github-repo-url" className={LABEL_CLASS}>
+                        GitHub Repository URL
+                      </label>
+                      <input
+                        id="github-repo-url"
+                        type="url"
+                        name="githubRepoUrl"
+                        value={formData.githubRepoUrl}
+                        onChange={handleChange}
+                        placeholder="https://github.com/org/repo"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="demo-url" className={LABEL_CLASS}>
+                        Product / Demo URL
+                      </label>
+                      <input
+                        id="demo-url"
+                        type="url"
+                        name="demoUrl"
+                        value={formData.demoUrl}
+                        onChange={handleChange}
+                        placeholder="https://app.yourstartup.com"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="docs-url" className={LABEL_CLASS}>
+                        Docs / Pitch Deck URL
+                      </label>
+                      <input
+                        id="docs-url"
+                        type="url"
+                        name="docsUrl"
+                        value={formData.docsUrl}
+                        onChange={handleChange}
+                        placeholder="https://notion.so/..."
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="health-endpoint-url" className={LABEL_CLASS}>
+                        Monitoring Health Endpoint
+                      </label>
+                      <input
+                        id="health-endpoint-url"
+                        type="url"
+                        name="monitoringHealthEndpoint"
+                        value={formData.monitoringHealthEndpoint}
+                        onChange={handleChange}
+                        placeholder="https://api.yourstartup.com/health"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="github-access-token" className={LABEL_CLASS}>
+                        GitHub Access Token (Encrypted)
+                      </label>
+                      <input
+                        id="github-access-token"
+                        type="password"
+                        name="githubAccessToken"
+                        value={formData.githubAccessToken}
+                        onChange={handleChange}
+                        placeholder="ghp_... (optional for private repo)"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 

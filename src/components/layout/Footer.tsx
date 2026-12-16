@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { X, ShieldCheck } from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 
 const INDUSTRIES = [
   "Tech & Software",
@@ -36,15 +37,9 @@ export const Footer: React.FC = () => {
     <>
       <footer className="border-t border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/90 text-[#928a79] py-14 px-5 sm:px-8 lg:px-12">
         <div className="max-w-5xl mx-auto flex flex-col items-center text-center gap-6">
-          {/* Editorial Wordmark */}
-          <Link href="/" className="inline-flex items-baseline leading-none">
-            <span className="text-[#fbf7ef] font-sans font-medium text-[18px]">co</span>
-            <span className="text-[#c9a84c] font-serif italic font-normal text-[23px] -ml-[1px]">
-              founder
-            </span>
-            <span className="text-[#fbf7ef]/50 font-sans font-normal text-[17px] -ml-[1px]">
-              .ai
-            </span>
+          {/* Unique Brand Emblem & Wordmark */}
+          <Link href="/" className="inline-flex items-center">
+            <BrandLogo size="sm" showWordmark />
           </Link>
 
           <p className="text-xs sm:text-sm text-[#d4cfc4] font-light tracking-wide">

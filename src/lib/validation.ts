@@ -66,6 +66,45 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required").max(128),
 });
 
+const optionalHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (val) => {
+      if (!val) return true;
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === "https:" || parsed.protocol === "http:";
+      } catch {
+        return false;
+      }
+    },
+    "Must be a valid http:// or https:// URL"
+  )
+  .optional();
+
+export const projectLinksSchema = z.object({
+  websiteUrl: optionalHttpUrlSchema,
+  githubRepoUrl: optionalHttpUrlSchema,
+  demoUrl: optionalHttpUrlSchema,
+  docsUrl: optionalHttpUrlSchema,
+  analyticsUrl: optionalHttpUrlSchema,
+  socialUrl: optionalHttpUrlSchema,
+  monitoringHealthEndpoint: optionalHttpUrlSchema,
+  monitoringEnabled: z.boolean().optional(),
+  monitoringCadence: z.enum(["manual", "daily", "realtime"]).optional(),
+});
+
+export const projectMonitorRequestSchema = z.object({
+  projectLinks: projectLinksSchema.optional(),
+  githubAccessToken: z.string().trim().max(500).optional(),
+  clearGithubAccessToken: z.boolean().optional(),
+  monitoringApiKey: z.string().trim().max(500).optional(),
+  clearMonitoringApiKey: z.boolean().optional(),
+  runCheck: z.boolean().default(true),
+});
+
 export const onboardingSchema = z.object({
   name: z.string().trim().min(1, "Startup name is required").max(120),
   tagline: z.string().trim().min(1, "Tagline is required").max(240),
@@ -89,6 +128,9 @@ export const onboardingSchema = z.object({
   availableHoursPerWeek: z.number().min(0).max(168).optional(),
   availableBudget: z.number().min(0).max(1_000_000_000).optional(),
   supportAreas: z.string().trim().max(1000).optional(),
+  projectLinks: projectLinksSchema.optional(),
+  githubAccessToken: z.string().trim().max(500).optional(),
+  monitoringApiKey: z.string().trim().max(500).optional(),
 });
 
 export const startupFinancialsSchema = z.object({

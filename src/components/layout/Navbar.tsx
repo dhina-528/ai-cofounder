@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { buttonVariants } from "@/components/ui/Button";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { useStartup } from "@/context/StartupContext";
 import {
   Menu,
@@ -81,23 +82,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header ref={headerRef} className="sticky top-0 z-40 w-full border-b border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/85 backdrop-blur-xl">
       <div className="max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12 h-[70px] flex items-center justify-between gap-4">
-        {/* Editorial Brand Wordmark (protected from overlap) */}
-        <Link href="/" className="inline-flex items-center gap-3 shrink-0 group">
-          <span
-            aria-hidden="true"
-            className="w-5 h-5 rounded-full border border-[#c9a84c]/50 bg-gradient-to-br from-[#e8c97a]/30 via-[#0d0d0b] to-[#c9a84c]/15 flex items-center justify-center"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-[#e8c97a] group-hover:scale-125 transition-transform" />
-          </span>
-          <span className="inline-flex items-baseline leading-none tracking-tight">
-            <span className="text-[#fbf7ef] font-sans font-medium text-[18px]">co</span>
-            <span className="text-[#c9a84c] font-serif italic font-normal text-[23px] -ml-[1px]">
-              founder
-            </span>
-            <span className="text-[#fbf7ef]/50 font-sans font-normal text-[17px] -ml-[1px]">
-              .ai
-            </span>
-          </span>
+        {/* Unique Brand Emblem & Wordmark */}
+        <Link href="/" className="inline-flex items-center shrink-0">
+          <BrandLogo size="sm" showWordmark />
         </Link>
 
         {/* Center Navigation */}

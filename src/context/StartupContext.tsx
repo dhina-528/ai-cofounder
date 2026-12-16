@@ -12,6 +12,8 @@ import React, {
 import { SessionProvider, useSession } from "next-auth/react";
 import {
   Blocker,
+  ProjectLinks,
+  ProjectMonitoringSnapshot,
   StartupIntelligenceReport,
   StartupProject,
   OnboardingFormValues,
@@ -402,6 +404,17 @@ export interface StartupContextType {
     delayedCount: number;
   }>;
   updateProject: (updates: Partial<StartupProject>) => void;
+  saveAndRunProjectMonitor: (payload: {
+    projectLinks?: ProjectLinks;
+    githubAccessToken?: string;
+    clearGithubAccessToken?: boolean;
+    monitoringApiKey?: string;
+    clearMonitoringApiKey?: boolean;
+    runCheck?: boolean;
+  }) => Promise<{
+    projectLinks: ProjectLinks;
+    monitoringSnapshot: ProjectMonitoringSnapshot | null;
+  }>;
   addBlocker: (
     title: string,
     severity: "low" | "medium" | "high",
@@ -1237,6 +1250,69 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     }
   }, []);
 
+  const saveAndRunProjectMonitor = useCallback(
+    async (payload: {
+      projectLinks?: ProjectLinks;
+      githubAccessToken?: string;
+      clearGithubAccessToken?: boolean;
+      monitoringApiKey?: string;
+      clearMonitoringApiKey?: boolean;
+      runCheck?: boolean;
+    }): Promise<{
+      projectLinks: ProjectLinks;
+      monitoringSnapshot: ProjectMonitoringSnapshot | null;
+    }> => {
+      if (isAuthenticatedRef.current && activeWorkspaceIdRef.current) {
+        const res = await apiRequest<{
+          projectLinks: ProjectLinks;
+          monitoringSnapshot: ProjectMonitoringSnapshot | null;
+          state?: SerializedWorkspaceState | null;
+        }>(`/api/workspaces/${activeWorkspaceIdRef.current}/monitor`, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        if (res.state) {
+          applyWorkspaceState(res.state);
+        } else {
+          setProject((prev) => ({
+            ...prev,
+            projectLinks: res.projectLinks,
+            monitoringSnapshot: res.monitoringSnapshot,
+          }));
+        }
+        return {
+          projectLinks: res.projectLinks,
+          monitoringSnapshot: res.monitoringSnapshot,
+        };
+      }
+
+      const mergedLinks: ProjectLinks = {
+        ...(projectRef.current.projectLinks ?? {}),
+        ...(payload.projectLinks ?? {}),
+      };
+      const hasAnyTarget = Boolean(
+        mergedLinks.websiteUrl ||
+          mergedLinks.demoUrl ||
+          mergedLinks.githubRepoUrl ||
+          mergedLinks.monitoringHealthEndpoint
+      );
+      const demoSnapshot: ProjectMonitoringSnapshot = {
+        checkedAt: new Date().toISOString(),
+        overallStatus: hasAnyTarget ? "healthy" : "unconfigured",
+        summary: hasAnyTarget
+          ? "Links saved in Demo Mode. Sign in to run live server-side HTTP & GitHub monitoring."
+          : "No website, GitHub repository, or health endpoint configured yet.",
+      };
+      setProject((prev) => ({
+        ...prev,
+        projectLinks: mergedLinks,
+        monitoringSnapshot: demoSnapshot,
+      }));
+      return { projectLinks: mergedLinks, monitoringSnapshot: demoSnapshot };
+    },
+    [applyWorkspaceState]
+  );
+
   // Blocker management
   const addBlocker = useCallback(
     (
@@ -1941,6 +2017,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           mvpProgress: 10,
           tasksRemainingThisWeek: newTasks.length,
         },
+        ...(data.projectLinks ? { projectLinks: data.projectLinks } : {}),
+        monitoringSnapshot: null,
         blockers: newBlockers,
       };
 
@@ -2719,6 +2797,7 @@ ${
         addMilestoneDeliverable,
         runAdaptiveReschedule,
         updateProject,
+        saveAndRunProjectMonitor,
         addBlocker,
         toggleBlockerResolved,
         deleteBlocker,

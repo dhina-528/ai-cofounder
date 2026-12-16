@@ -521,6 +521,11 @@ function buildAnalysisPrompts(input: OnboardingFormValues): {
     `Available Hours/Week: ${input.availableHoursPerWeek ?? "(not provided)"}`,
     `Available Budget (USD): ${input.availableBudget ?? "(not provided)"}`,
     `Requested Support Areas: ${input.supportAreas || "(not provided)"}`,
+    `Website URL: ${input.projectLinks?.websiteUrl || "(not provided)"}`,
+    `GitHub Repo URL: ${input.projectLinks?.githubRepoUrl || "(not provided)"}`,
+    `Demo / Product URL: ${input.projectLinks?.demoUrl || "(not provided)"}`,
+    `Docs / Pitch Deck URL: ${input.projectLinks?.docsUrl || "(not provided)"}`,
+    `Monitoring Health Endpoint: ${input.projectLinks?.monitoringHealthEndpoint || "(not provided)"}`,
   ];
 
   const prompt = [

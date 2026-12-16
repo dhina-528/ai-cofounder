@@ -12,6 +12,7 @@ import {
   buildStartupAgentContextSuffix,
   parseTailoredAnalysis,
   serializeWorkspaceState,
+  stripSecretsFromOnboardingData,
   syncWorkspaceProgress,
   type FounderProfileSeedFields,
   type StartupProfileSeedOverrides,
@@ -262,7 +263,9 @@ export async function POST(
         description: onboardingValues.description || null,
         targetMarket: onboardingValues.targetAudience,
         stage: onboardingValues.currentStage,
-        onboardingData: onboardingValues as unknown as Prisma.InputJsonValue,
+        onboardingData: stripSecretsFromOnboardingData(
+          onboardingValues
+        ) as unknown as Prisma.InputJsonValue,
       },
     });
 

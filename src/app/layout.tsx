@@ -1,21 +1,20 @@
 import type { Metadata } from "next";
 import {
-  Cormorant_Garamond,
-  Instrument_Sans,
+  Bricolage_Grotesque,
+  Plus_Jakarta_Sans,
   JetBrains_Mono,
 } from "next/font/google";
 import "./globals.css";
 import { StartupProvider } from "@/context/StartupContext";
 
-const cormorant = Cormorant_Garamond({
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  variable: "--font-serif",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-display",
   display: "swap",
 });
 
-const instrumentSans = Instrument_Sans({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
@@ -79,7 +78,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${cormorant.variable} ${instrumentSans.variable} ${jetbrainsMono.variable}`}
+      className={`dark ${bricolage.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
       <body className="bg-[#0d0d0b] text-[#f5f0e8] font-sans min-h-screen antialiased selection:bg-[#c9a84c]/25 selection:text-[#e8c97a]">
         <StartupProvider>{children}</StartupProvider>

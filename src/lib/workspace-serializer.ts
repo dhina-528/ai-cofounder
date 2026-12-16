@@ -8,6 +8,7 @@ import {
 import { z } from "zod";
 import { initialAgents } from "@/lib/agent-data";
 import { DEFAULT_AGENT_SEEDS } from "@/lib/agents/defaults";
+import { encryptSecret, isEncryptionConfigured } from "@/lib/crypto";
 import { startupAnalysisOutputSchema } from "@/lib/ai/startup-analyzer";
 import { initialAiClone, initialOrgKnowledge } from "@/lib/mock-knowledge";
 import { generateRoadmapFromOnboarding } from "@/lib/planner";
@@ -31,6 +32,8 @@ import type {
 import type { Milestone, MilestoneStatus } from "@/types/milestone";
 import type {
   OnboardingFormValues,
+  ProjectLinks,
+  ProjectMonitoringSnapshot,
   StartupProject,
   StartupStage,
   TailoredStartupAnalysis,
@@ -77,11 +80,35 @@ export const workspaceWithRelationsInclude = {
   aiClone: true,
   orgKnowledge: true,
   channelIntegration: true,
+  integrations: true,
   pendingActions: {
     orderBy: { requestedAt: "desc" as const },
   },
   startupProfile: true,
 } satisfies Prisma.WorkspaceInclude;
+
+export function stripSecretsFromOnboardingData(
+  data: OnboardingFormValues
+): OnboardingFormValues {
+  const {
+    githubAccessToken: _ghToken,
+    monitoringApiKey: _monKey,
+    ...rest
+  } = data;
+  void _ghToken;
+  void _monKey;
+  if (rest.projectLinks) {
+    const {
+      hasGithubAccessToken: _hasGh,
+      hasMonitoringApiKey: _hasMon,
+      ...cleanLinks
+    } = rest.projectLinks;
+    void _hasGh;
+    void _hasMon;
+    return { ...rest, projectLinks: cleanLinks };
+  }
+  return rest;
+}
 
 export type WorkspaceWithRelations = Prisma.WorkspaceGetPayload<{
   include: typeof workspaceWithRelationsInclude;
@@ -203,6 +230,91 @@ export function serializeWorkspaceState(
 
   const tasksRemaining = tasks.filter((t) => t.status !== "completed").length;
 
+  const healthBreakdown = isJsonObject(
+    workspace.startupProfile?.healthBreakdownJson ?? null
+  )
+    ? (workspace.startupProfile!.healthBreakdownJson as Prisma.JsonObject)
+    : null;
+  const onboardingDataRaw =
+    workspace.onboardingData && typeof workspace.onboardingData === "object"
+      ? (workspace.onboardingData as unknown as OnboardingFormValues)
+      : null;
+
+  const githubIntegration = Array.isArray(
+    (workspace as { integrations?: unknown[] }).integrations
+  )
+    ? (
+        workspace as {
+          integrations: Array<{
+            provider: string;
+            encryptedSecret?: string | null;
+            configJson?: Prisma.JsonValue;
+          }>;
+        }
+      ).integrations.find((i) => i.provider === "GITHUB")
+    : undefined;
+  const githubConfig =
+    githubIntegration?.configJson && isJsonObject(githubIntegration.configJson)
+      ? githubIntegration.configJson
+      : null;
+
+  const rawLinks =
+    (healthBreakdown && isJsonObject(healthBreakdown.projectLinks ?? null)
+      ? (healthBreakdown.projectLinks as Record<string, unknown>)
+      : null) ??
+    (onboardingDataRaw?.projectLinks &&
+    typeof onboardingDataRaw.projectLinks === "object"
+      ? (onboardingDataRaw.projectLinks as Record<string, unknown>)
+      : null);
+
+  const hasGithubAccessToken = Boolean(githubIntegration?.encryptedSecret);
+  const hasMonitoringApiKey = Boolean(githubConfig?.monitoringApiKeyEncrypted);
+
+  const projectLinks: ProjectLinks | undefined =
+    rawLinks || hasGithubAccessToken || hasMonitoringApiKey
+      ? {
+          ...(typeof rawLinks?.websiteUrl === "string" && rawLinks.websiteUrl
+            ? { websiteUrl: rawLinks.websiteUrl }
+            : {}),
+          ...(typeof rawLinks?.githubRepoUrl === "string" &&
+          rawLinks.githubRepoUrl
+            ? { githubRepoUrl: rawLinks.githubRepoUrl }
+            : {}),
+          ...(typeof rawLinks?.demoUrl === "string" && rawLinks.demoUrl
+            ? { demoUrl: rawLinks.demoUrl }
+            : {}),
+          ...(typeof rawLinks?.docsUrl === "string" && rawLinks.docsUrl
+            ? { docsUrl: rawLinks.docsUrl }
+            : {}),
+          ...(typeof rawLinks?.analyticsUrl === "string" &&
+          rawLinks.analyticsUrl
+            ? { analyticsUrl: rawLinks.analyticsUrl }
+            : {}),
+          ...(typeof rawLinks?.socialUrl === "string" && rawLinks.socialUrl
+            ? { socialUrl: rawLinks.socialUrl }
+            : {}),
+          ...(typeof rawLinks?.monitoringHealthEndpoint === "string" &&
+          rawLinks.monitoringHealthEndpoint
+            ? { monitoringHealthEndpoint: rawLinks.monitoringHealthEndpoint }
+            : {}),
+          ...(typeof rawLinks?.monitoringEnabled === "boolean"
+            ? { monitoringEnabled: rawLinks.monitoringEnabled }
+            : {}),
+          ...(rawLinks?.monitoringCadence === "manual" ||
+          rawLinks?.monitoringCadence === "daily" ||
+          rawLinks?.monitoringCadence === "realtime"
+            ? { monitoringCadence: rawLinks.monitoringCadence }
+            : {}),
+          hasGithubAccessToken,
+          hasMonitoringApiKey,
+        }
+      : undefined;
+
+  const monitoringSnapshot =
+    healthBreakdown && isJsonObject(healthBreakdown.monitoringSnapshot ?? null)
+      ? (healthBreakdown.monitoringSnapshot as unknown as ProjectMonitoringSnapshot)
+      : null;
+
   const project: StartupProject = {
     id: workspace.id,
     name: workspace.name,
@@ -236,6 +348,8 @@ export function serializeWorkspaceState(
           },
         }
       : {}),
+    ...(projectLinks ? { projectLinks } : {}),
+    ...(monitoringSnapshot ? { monitoringSnapshot } : {}),
     blockers: workspace.blockers.map((b) => ({
       id: b.id,
       title: b.title,
@@ -886,6 +1000,9 @@ export async function applyTailoredAnalysisToWorkspace(
   }
 
   if (tx.startupProfile?.upsert) {
+    const cleanLinks = onboardingData?.projectLinks
+      ? stripSecretsFromOnboardingData(onboardingData).projectLinks
+      : undefined;
     const startupProfileData = {
       name: startupName,
       tagline,
@@ -918,6 +1035,7 @@ export async function applyTailoredAnalysisToWorkspace(
         keyRisks: analysis.keyRisks,
         unverifiedAssumptions: analysis.unverifiedAssumptions,
         evidenceGaps: analysis.evidenceGaps,
+        ...(cleanLinks ? { projectLinks: cleanLinks } : {}),
       } as unknown as Prisma.InputJsonValue,
       onboardingCompleted: true,
     };
@@ -928,6 +1046,47 @@ export async function applyTailoredAnalysisToWorkspace(
       create: {
         workspaceId,
         ...startupProfileData,
+      },
+    });
+  }
+
+  const githubToken = onboardingData?.githubAccessToken?.trim() || "";
+  const monApiKey = onboardingData?.monitoringApiKey?.trim() || "";
+  const repoUrl = onboardingData?.projectLinks?.githubRepoUrl?.trim() || "";
+  if (
+    tx.integration?.upsert &&
+    (githubToken || monApiKey || repoUrl) &&
+    isEncryptionConfigured()
+  ) {
+    const encryptedGithub = githubToken ? encryptSecret(githubToken) : undefined;
+    const encryptedMonKey = monApiKey ? encryptSecret(monApiKey) : undefined;
+    await tx.integration.upsert({
+      where: {
+        workspaceId_provider: { workspaceId, provider: "GITHUB" },
+      },
+      update: {
+        status: "CONNECTED",
+        ...(encryptedGithub ? { encryptedSecret: encryptedGithub } : {}),
+        configJson: {
+          ...(repoUrl ? { repoUrl } : {}),
+          ...(encryptedMonKey
+            ? { monitoringApiKeyEncrypted: encryptedMonKey }
+            : {}),
+        } as Prisma.InputJsonValue,
+        lastVerifiedAt: new Date(),
+      },
+      create: {
+        workspaceId,
+        provider: "GITHUB",
+        status: "CONNECTED",
+        encryptedSecret: encryptedGithub ?? null,
+        configJson: {
+          ...(repoUrl ? { repoUrl } : {}),
+          ...(encryptedMonKey
+            ? { monitoringApiKeyEncrypted: encryptedMonKey }
+            : {}),
+        } as Prisma.InputJsonValue,
+        lastVerifiedAt: new Date(),
       },
     });
   }
