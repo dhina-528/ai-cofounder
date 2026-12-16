@@ -70,6 +70,46 @@ export class AiProviderExecutionError extends Error {
 }
 
 const DEFAULT_ORDER: CanonicalAiProvider[] = ["google", "openai", "anthropic"];
+const GOOGLE_FALLBACK_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview",
+] as const;
+
+function getCandidateModelIds(
+  provider: CanonicalAiProvider,
+  primaryModelId: string
+): string[] {
+  if (provider !== "google") {
+    return [primaryModelId];
+  }
+  const seen = new Set<string>([primaryModelId]);
+  const candidates = [primaryModelId];
+  for (const fallback of GOOGLE_FALLBACK_MODELS) {
+    if (!seen.has(fallback)) {
+      seen.add(fallback);
+      candidates.push(fallback);
+    }
+  }
+  return candidates;
+}
+
+function isGoogleModelFallbackError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const statusCode =
+    "statusCode" in err && typeof err.statusCode === "number"
+      ? err.statusCode
+      : undefined;
+  if (statusCode === 404 || statusCode === 503) return true;
+  const message =
+    err instanceof Error
+      ? err.message
+      : "message" in err && typeof err.message === "string"
+      ? err.message
+      : "";
+  return /no longer available|not found|not_found|not supported|high demand/i.test(
+    message
+  );
+}
 
 export function normalizeProviderName(
   provider?: string | null
@@ -221,42 +261,49 @@ export async function generateTextWithRouting(
   const attempts: Array<{ provider: CanonicalAiProvider; error: string }> = [];
 
   for (const provider of order) {
-    const resolved = buildLanguageModel(provider);
-    try {
-      const abortSignal = params.timeoutMs
-        ? AbortSignal.timeout(params.timeoutMs)
-        : undefined;
+    const primaryModelId = getDefaultModelId(provider);
+    const candidateModels = getCandidateModelIds(provider, primaryModelId);
+    for (const modelId of candidateModels) {
+      const resolved = buildLanguageModel(provider, modelId);
+      try {
+        const abortSignal = params.timeoutMs
+          ? AbortSignal.timeout(params.timeoutMs)
+          : undefined;
 
-      const baseCall = {
-        model: resolved.model,
-        system: params.system,
-        maxOutputTokens: params.maxOutputTokens ?? 1000,
-        temperature: params.temperature ?? 0.6,
-        maxRetries: 0,
-        ...(abortSignal ? { abortSignal } : {}),
-      };
+        const baseCall = {
+          model: resolved.model,
+          system: params.system,
+          maxOutputTokens: params.maxOutputTokens ?? 1000,
+          temperature: params.temperature ?? 0.6,
+          maxRetries: 0,
+          ...(abortSignal ? { abortSignal } : {}),
+        };
 
-      const result = params.messages
-        ? await generateText({ ...baseCall, messages: params.messages })
-        : await generateText({ ...baseCall, prompt: params.prompt ?? "" });
+        const result = params.messages
+          ? await generateText({ ...baseCall, messages: params.messages })
+          : await generateText({ ...baseCall, prompt: params.prompt ?? "" });
 
-      const text = result.text?.trim();
-      if (!text) {
-        attempts.push({ provider, error: "Provider returned empty text." });
-        continue;
+        const text = result.text?.trim();
+        if (!text) {
+          attempts.push({ provider, error: "Provider returned empty text." });
+          break;
+        }
+
+        return {
+          text,
+          provider,
+          legacyProviderName: resolved.legacyProviderName,
+          modelId: resolved.modelId,
+        };
+      } catch (err) {
+        attempts.push({
+          provider,
+          error: err instanceof Error ? err.message : "Unknown provider error",
+        });
+        if (provider !== "google" || !isGoogleModelFallbackError(err)) {
+          break;
+        }
       }
-
-      return {
-        text,
-        provider,
-        legacyProviderName: resolved.legacyProviderName,
-        modelId: resolved.modelId,
-      };
-    } catch (err) {
-      attempts.push({
-        provider,
-        error: err instanceof Error ? err.message : "Unknown provider error",
-      });
     }
   }
 
@@ -320,43 +367,50 @@ export async function generateStructuredWithRouting<TSchema extends z.ZodTypeAny
   const attempts: Array<{ provider: CanonicalAiProvider; error: string }> = [];
 
   for (const provider of order) {
-    const resolved = buildLanguageModel(provider);
-    try {
-      const abortSignal = params.timeoutMs
-        ? AbortSignal.timeout(params.timeoutMs)
-        : undefined;
+    const primaryModelId = getDefaultModelId(provider);
+    const candidateModels = getCandidateModelIds(provider, primaryModelId);
+    for (const modelId of candidateModels) {
+      const resolved = buildLanguageModel(provider, modelId);
+      try {
+        const abortSignal = params.timeoutMs
+          ? AbortSignal.timeout(params.timeoutMs)
+          : undefined;
 
-      const result = await generateText({
-        model: resolved.model,
-        system: params.system,
-        prompt: params.prompt,
-        output: Output.object({ schema: params.schema }),
-        maxOutputTokens: params.maxOutputTokens ?? 1800,
-        temperature: params.temperature ?? 0.4,
-        maxRetries: 0,
-        ...(abortSignal ? { abortSignal } : {}),
-      });
+        const result = await generateText({
+          model: resolved.model,
+          system: params.system,
+          prompt: params.prompt,
+          output: Output.object({ schema: params.schema }),
+          maxOutputTokens: params.maxOutputTokens ?? 1800,
+          temperature: params.temperature ?? 0.4,
+          maxRetries: 0,
+          ...(abortSignal ? { abortSignal } : {}),
+        });
 
-      const parsed = params.schema.safeParse(result.output);
-      if (!parsed.success) {
+        const parsed = params.schema.safeParse(result.output);
+        if (!parsed.success) {
+          attempts.push({
+            provider,
+            error: `Zod validation failed: ${parsed.error.issues[0]?.message ?? "invalid output"}`,
+          });
+          break;
+        }
+
+        return {
+          data: parsed.data,
+          provider,
+          legacyProviderName: resolved.legacyProviderName,
+          modelId: resolved.modelId,
+        };
+      } catch (err) {
         attempts.push({
           provider,
-          error: `Zod validation failed: ${parsed.error.issues[0]?.message ?? "invalid output"}`,
+          error: err instanceof Error ? err.message : "Unknown structured generation error",
         });
-        continue;
+        if (provider !== "google" || !isGoogleModelFallbackError(err)) {
+          break;
+        }
       }
-
-      return {
-        data: parsed.data,
-        provider,
-        legacyProviderName: resolved.legacyProviderName,
-        modelId: resolved.modelId,
-      };
-    } catch (err) {
-      attempts.push({
-        provider,
-        error: err instanceof Error ? err.message : "Unknown structured generation error",
-      });
     }
   }
 
@@ -484,29 +538,36 @@ export async function generateStructuredWithFailover<T extends z.ZodTypeAny>(opt
   const timeoutMs = options.timeoutMs ?? PROVIDER_TIMEOUT_MS;
 
   for (const provider of available) {
-    const modelId = resolveModelIdForProvider(provider, options.agentModel);
-    try {
-      const resolved = buildLanguageModel(toCanonical(provider), modelId);
-      const response = await generateText({
-        model: resolved.model,
-        system: options.system,
-        prompt: options.prompt,
-        output: Output.object({ schema: options.schema }),
-        temperature: options.temperature ?? 0.4,
-        maxOutputTokens: options.maxOutputTokens ?? 2500,
-        maxRetries: 0,
-        abortSignal: AbortSignal.timeout(timeoutMs),
-      });
-      const parsed = options.schema.safeParse(response.output);
-      if (parsed.success) {
-        return { ok: true, data: parsed.data, provider, modelId };
+    const canonical = toCanonical(provider);
+    const primaryModelId = resolveModelIdForProvider(provider, options.agentModel);
+    for (const modelId of getCandidateModelIds(canonical, primaryModelId)) {
+      try {
+        const resolved = buildLanguageModel(canonical, modelId);
+        const response = await generateText({
+          model: resolved.model,
+          system: options.system,
+          prompt: options.prompt,
+          output: Output.object({ schema: options.schema }),
+          temperature: options.temperature ?? 0.4,
+          maxOutputTokens: options.maxOutputTokens ?? 2500,
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(timeoutMs),
+        });
+        const parsed = options.schema.safeParse(response.output);
+        if (parsed.success) {
+          return { ok: true, data: parsed.data, provider, modelId };
+        }
+        errors.push({ provider, error: "Structured output failed validation." });
+        break;
+      } catch (error) {
+        errors.push({
+          provider,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        if (canonical !== "google" || !isGoogleModelFallbackError(error)) {
+          break;
+        }
       }
-      errors.push({ provider, error: "Structured output failed validation." });
-    } catch (error) {
-      errors.push({
-        provider,
-        error: error instanceof Error ? error.message : String(error),
-      });
     }
   }
   return { ok: false, reason: "all_providers_failed", errors };
@@ -531,28 +592,35 @@ export async function generateTextWithFailover(options: {
   const timeoutMs = options.timeoutMs ?? PROVIDER_TIMEOUT_MS;
 
   for (const provider of available) {
-    const modelId = resolveModelIdForProvider(provider, options.agentModel);
-    try {
-      const resolved = buildLanguageModel(toCanonical(provider), modelId);
-      const baseCall = {
-        model: resolved.model,
-        system: options.system,
-        temperature: options.temperature ?? 0.7,
-        maxOutputTokens: options.maxOutputTokens ?? 1200,
-        maxRetries: 0,
-        abortSignal: AbortSignal.timeout(timeoutMs),
-      };
-      const response = options.messages
-        ? await generateText({ ...baseCall, messages: options.messages })
-        : await generateText({ ...baseCall, prompt: options.prompt ?? "" });
-      const text = response.text?.trim();
-      if (text) return { ok: true, text, provider, modelId };
-      errors.push({ provider, error: "Generated text response was empty." });
-    } catch (error) {
-      errors.push({
-        provider,
-        error: error instanceof Error ? error.message : String(error),
-      });
+    const canonical = toCanonical(provider);
+    const primaryModelId = resolveModelIdForProvider(provider, options.agentModel);
+    for (const modelId of getCandidateModelIds(canonical, primaryModelId)) {
+      try {
+        const resolved = buildLanguageModel(canonical, modelId);
+        const baseCall = {
+          model: resolved.model,
+          system: options.system,
+          temperature: options.temperature ?? 0.7,
+          maxOutputTokens: options.maxOutputTokens ?? 1200,
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(timeoutMs),
+        };
+        const response = options.messages
+          ? await generateText({ ...baseCall, messages: options.messages })
+          : await generateText({ ...baseCall, prompt: options.prompt ?? "" });
+        const text = response.text?.trim();
+        if (text) return { ok: true, text, provider, modelId };
+        errors.push({ provider, error: "Generated text response was empty." });
+        break;
+      } catch (error) {
+        errors.push({
+          provider,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        if (canonical !== "google" || !isGoogleModelFallbackError(error)) {
+          break;
+        }
+      }
     }
   }
   return { ok: false, reason: "all_providers_failed", errors };
@@ -724,37 +792,42 @@ export async function generateTextAI(params: {
 
   let lastError: unknown;
   for (const provider of ordered) {
-    const modelId = TASK_MODEL_ROUTING[provider][params.task ?? "chat"];
-    try {
-      const { model } = buildLanguageModel(provider, modelId);
-      const result = await generateText({
-        model,
-        system: params.system,
-        prompt: params.prompt,
-        maxOutputTokens: params.maxOutputTokens ?? 1800,
-        abortSignal: AbortSignal.timeout(45_000),
-      });
-      const promptTokens = result.usage?.inputTokens ?? 0;
-      const completionTokens = result.usage?.outputTokens ?? 0;
-      await recordUsage({
-        workspaceId: params.workspaceId,
-        userId: params.userId,
-        provider,
-        model: modelId,
-        operation: params.operation,
-        promptTokens,
-        completionTokens,
-      });
-      return {
-        text: result.text,
-        provider,
-        model: modelId,
-        promptTokens,
-        completionTokens,
-        estimatedCostUsd: estimateTokenCostUsd(provider, promptTokens, completionTokens),
-      };
-    } catch (err) {
-      lastError = err;
+    const primaryModelId = TASK_MODEL_ROUTING[provider][params.task ?? "chat"];
+    for (const modelId of getCandidateModelIds(provider, primaryModelId)) {
+      try {
+        const { model } = buildLanguageModel(provider, modelId);
+        const result = await generateText({
+          model,
+          system: params.system,
+          prompt: params.prompt,
+          maxOutputTokens: params.maxOutputTokens ?? 1800,
+          abortSignal: AbortSignal.timeout(45_000),
+        });
+        const promptTokens = result.usage?.inputTokens ?? 0;
+        const completionTokens = result.usage?.outputTokens ?? 0;
+        await recordUsage({
+          workspaceId: params.workspaceId,
+          userId: params.userId,
+          provider,
+          model: modelId,
+          operation: params.operation,
+          promptTokens,
+          completionTokens,
+        });
+        return {
+          text: result.text,
+          provider,
+          model: modelId,
+          promptTokens,
+          completionTokens,
+          estimatedCostUsd: estimateTokenCostUsd(provider, promptTokens, completionTokens),
+        };
+      } catch (err) {
+        lastError = err;
+        if (provider !== "google" || !isGoogleModelFallbackError(err)) {
+          break;
+        }
+      }
     }
   }
   throw lastError instanceof Error
@@ -786,44 +859,49 @@ export async function generateStructuredAI<T extends z.ZodTypeAny>(params: {
 
   let lastError: unknown;
   for (const provider of ordered) {
-    const modelId = TASK_MODEL_ROUTING[provider][params.task ?? "analytical"];
-    try {
-      const { model } = buildLanguageModel(provider, modelId);
-      const result = await generateText({
-        model,
-        system: params.system,
-        prompt: params.prompt,
-        output: Output.object({ schema: params.schema }),
-        maxOutputTokens: 3200,
-        abortSignal: AbortSignal.timeout(55_000),
-      });
-      const parsed = params.schema.safeParse(result.output);
-      if (!parsed.success) {
-        throw new Error(
-          `Structured AI response failed Zod validation: ${parsed.error.issues[0]?.message ?? "invalid shape"}`
-        );
+    const primaryModelId = TASK_MODEL_ROUTING[provider][params.task ?? "analytical"];
+    for (const modelId of getCandidateModelIds(provider, primaryModelId)) {
+      try {
+        const { model } = buildLanguageModel(provider, modelId);
+        const result = await generateText({
+          model,
+          system: params.system,
+          prompt: params.prompt,
+          output: Output.object({ schema: params.schema }),
+          maxOutputTokens: 3200,
+          abortSignal: AbortSignal.timeout(55_000),
+        });
+        const parsed = params.schema.safeParse(result.output);
+        if (!parsed.success) {
+          throw new Error(
+            `Structured AI response failed Zod validation: ${parsed.error.issues[0]?.message ?? "invalid shape"}`
+          );
+        }
+        const promptTokens = result.usage?.inputTokens ?? 0;
+        const completionTokens = result.usage?.outputTokens ?? 0;
+        await recordUsage({
+          workspaceId: params.workspaceId,
+          userId: params.userId,
+          provider,
+          model: modelId,
+          operation: params.operation,
+          promptTokens,
+          completionTokens,
+        });
+        return {
+          object: parsed.data,
+          provider,
+          model: modelId,
+          promptTokens,
+          completionTokens,
+          estimatedCostUsd: estimateTokenCostUsd(provider, promptTokens, completionTokens),
+        };
+      } catch (err) {
+        lastError = err;
+        if (provider !== "google" || !isGoogleModelFallbackError(err)) {
+          break;
+        }
       }
-      const promptTokens = result.usage?.inputTokens ?? 0;
-      const completionTokens = result.usage?.outputTokens ?? 0;
-      await recordUsage({
-        workspaceId: params.workspaceId,
-        userId: params.userId,
-        provider,
-        model: modelId,
-        operation: params.operation,
-        promptTokens,
-        completionTokens,
-      });
-      return {
-        object: parsed.data,
-        provider,
-        model: modelId,
-        promptTokens,
-        completionTokens,
-        estimatedCostUsd: estimateTokenCostUsd(provider, promptTokens, completionTokens),
-      };
-    } catch (err) {
-      lastError = err;
     }
   }
   throw lastError instanceof Error

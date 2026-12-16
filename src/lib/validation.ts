@@ -79,6 +79,16 @@ export const onboardingSchema = z.object({
     .min(1, "Primary 90-day goal is required")
     .max(500),
   biggestChallenge: z.string().trim().max(500).default(""),
+  proposedSolution: z.string().trim().max(2000).optional(),
+  industry: z.string().trim().max(120).optional(),
+  geographicMarket: z.string().trim().max(200).optional(),
+  currentTraction: z.string().trim().max(1000).optional(),
+  teamSize: z.number().int().min(1).max(10000).optional(),
+  founderBackground: z.string().trim().max(1500).optional(),
+  founderSkills: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
+  availableHoursPerWeek: z.number().min(0).max(168).optional(),
+  availableBudget: z.number().min(0).max(1_000_000_000).optional(),
+  supportAreas: z.string().trim().max(1000).optional(),
 });
 
 export const startupFinancialsSchema = z.object({

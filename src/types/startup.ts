@@ -1,3 +1,5 @@
+import type { TaskCategory, TaskPriority } from './task';
+
 export type StartupStage = 'ideation' | 'validation' | 'mvp' | 'launch' | 'growth';
 
 export interface StartupFinancials {
@@ -51,6 +53,83 @@ export interface OnboardingFormValues {
   currentStage: StartupStage;
   primaryGoal90Days: string;
   biggestChallenge: string;
+  proposedSolution?: string;
+  industry?: string;
+  geographicMarket?: string;
+  currentTraction?: string;
+  teamSize?: number;
+  founderBackground?: string;
+  founderSkills?: string[];
+  availableHoursPerWeek?: number;
+  availableBudget?: number;
+  supportAreas?: string;
+}
+
+export interface TailoredMilestonePlan {
+  month: 1 | 2 | 3;
+  monthName: string;
+  title: string;
+  description: string;
+  metricTarget: string;
+  keyDeliverables: string[];
+}
+
+export interface TailoredTaskPlan {
+  tempId: string;
+  title: string;
+  description: string;
+  priority: TaskPriority;
+  category: TaskCategory;
+  milestoneMonth: 1 | 2 | 3;
+  dueDate: string;
+  estimatedHours: number;
+  dependsOnTempIds: string[];
+  aiCoFounderTip: string;
+}
+
+export interface TailoredBlockerPlan {
+  title: string;
+  severity: 'low' | 'medium' | 'high';
+  suggestedAction: string;
+}
+
+export interface TailoredPricingTier {
+  name: string;
+  price: string;
+  features: string;
+}
+
+export interface TailoredOrgKnowledge {
+  companyIdentity: string;
+  brandVoice: string;
+  valueProposition: string;
+  targetICP: string;
+  elevatorPitch: string;
+  pricingTiers: TailoredPricingTier[];
+}
+
+export interface TailoredCompetitorHypothesis {
+  name: string;
+  weakness: string;
+  ourAdvantage: string;
+}
+
+export interface TailoredStartupAnalysis {
+  executiveDiagnosis: string;
+  calibratedReadinessScore: number;
+  recommendedStageAssessment: string;
+  strengths: string[];
+  keyRisks: string[];
+  unverifiedAssumptions: string[];
+  evidenceGaps: string[];
+  weeklyGoal: string;
+  milestones: TailoredMilestonePlan[];
+  tasks: TailoredTaskPlan[];
+  blockers: TailoredBlockerPlan[];
+  orgKnowledge: TailoredOrgKnowledge;
+  competitorHypotheses: TailoredCompetitorHypothesis[];
+  mode: 'live' | 'fallback';
+  provider: string;
 }
 
 export interface StartupIntelligenceReport {
