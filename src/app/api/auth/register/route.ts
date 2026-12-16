@@ -142,6 +142,17 @@ export async function POST(request: Request) {
         },
       });
 
+      await tx.startupProfile.create({
+        data: {
+          workspaceId: workspace.id,
+          name: starterOnboarding.name,
+          tagline: starterOnboarding.tagline,
+          idea: starterOnboarding.tagline,
+          stage: "ideation",
+          onboardingCompleted: false,
+        },
+      });
+
       await tx.workspaceMember.create({
         data: {
           workspaceId: workspace.id,

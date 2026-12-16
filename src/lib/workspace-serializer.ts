@@ -1,6 +1,14 @@
-import { Prisma } from "@prisma/client";
+import {
+  AgentKey,
+  ConfidenceLevel,
+  IntelligenceType,
+  MemoryCategory,
+  Prisma,
+} from "@prisma/client";
+import { z } from "zod";
 import { initialAgents } from "@/lib/agent-data";
 import { DEFAULT_AGENT_SEEDS } from "@/lib/agents/defaults";
+import { startupAnalysisOutputSchema } from "@/lib/ai/startup-analyzer";
 import { initialAiClone, initialOrgKnowledge } from "@/lib/mock-knowledge";
 import { generateRoadmapFromOnboarding } from "@/lib/planner";
 import type {
@@ -21,8 +29,30 @@ import type {
   PricingItem,
 } from "@/types/knowledge";
 import type { Milestone, MilestoneStatus } from "@/types/milestone";
-import type { OnboardingFormValues, StartupProject, StartupStage } from "@/types/startup";
+import type {
+  OnboardingFormValues,
+  StartupProject,
+  StartupStage,
+  TailoredStartupAnalysis,
+} from "@/types/startup";
 import type { Task, TaskCategory, TaskPriority, TaskStatus } from "@/types/task";
+
+export const tailoredAnalysisPayloadSchema = startupAnalysisOutputSchema.extend({
+  mode: z.enum(["live", "fallback"]).default("fallback"),
+  provider: z.string().trim().min(1).max(100).default("local_heuristic"),
+});
+
+export function parseTailoredAnalysis(raw: unknown): TailoredStartupAnalysis | null {
+  if (!raw || typeof raw !== "object") return null;
+  const parsed = tailoredAnalysisPayloadSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  return {
+    ...parsed.data,
+    calibratedReadinessScore: Math.round(
+      Math.min(85, Math.max(15, parsed.data.calibratedReadinessScore))
+    ),
+  };
+}
 
 export const workspaceWithRelationsInclude = {
   milestones: {
@@ -50,6 +80,7 @@ export const workspaceWithRelationsInclude = {
   pendingActions: {
     orderBy: { requestedAt: "desc" as const },
   },
+  startupProfile: true,
 } satisfies Prisma.WorkspaceInclude;
 
 export type WorkspaceWithRelations = Prisma.WorkspaceGetPayload<{
@@ -73,6 +104,7 @@ export interface SerializedWorkspaceState {
   integrations: SerializedChannelIntegrations;
   onboardingData: OnboardingFormValues | null;
   pendingActions: PendingActionItem[];
+  onboardingCompleted?: boolean;
 }
 
 function toDateOnly(value: Date | string): string {
@@ -337,6 +369,10 @@ export function serializeWorkspaceState(
       : {}),
   }));
 
+  const onboardingCompleted = workspace.startupProfile
+    ? workspace.startupProfile.onboardingCompleted
+    : true;
+
   return {
     project,
     milestones,
@@ -349,7 +385,603 @@ export function serializeWorkspaceState(
     integrations,
     onboardingData,
     pendingActions,
+    onboardingCompleted,
   };
+}
+
+export interface FounderProfileSeedFields {
+  background?: string | null;
+  skills?: string[];
+  technicalExperience?: string | null;
+  businessExperience?: string | null;
+  availableHoursPerWeek?: number | null;
+  availableBudget?: number | null;
+  strengths?: string | null;
+  supportAreas?: string | null;
+  workingStyle?: string | null;
+  personalGoals?: string | null;
+}
+
+export interface StartupProfileSeedOverrides {
+  category?: string | null;
+  timeline?: string | null;
+  budget?: number | null;
+}
+
+export function buildStartupAgentContextSuffix(
+  onboardingData?: OnboardingFormValues | null,
+  analysis?: TailoredStartupAnalysis | null
+): string {
+  if (!onboardingData && !analysis) return "";
+  const name = onboardingData?.name?.trim() || "this startup";
+  const tagline =
+    onboardingData?.tagline?.trim() ||
+    analysis?.orgKnowledge.companyIdentity ||
+    "core value proposition";
+  const stage = onboardingData?.currentStage || "ideation";
+  const targetMarket =
+    onboardingData?.targetAudience?.trim() ||
+    analysis?.orgKnowledge.targetICP ||
+    "target buyers";
+  const industry = onboardingData?.industry?.trim();
+  const weeklyGoal = analysis?.weeklyGoal?.trim();
+
+  return `\n\nActive Startup Context: ${name} — "${tagline}" (Stage: ${stage}, Target Market: ${targetMarket}${
+    industry ? `, Industry: ${industry}` : ""
+  }${weeklyGoal ? `, Weekly Goal: ${weeklyGoal}` : ""}).`;
+}
+
+export function applyStartupContextToPrompt(basePrompt: string, suffix: string): string {
+  if (!suffix) return basePrompt;
+  const cleaned = basePrompt.replace(/\n\nActive Startup Context:[\s\S]*$/, "");
+  return `${cleaned}${suffix}`;
+}
+
+function buildBlueprintMarkdown(
+  startupName: string,
+  onboardingData: OnboardingFormValues | null | undefined,
+  analysis: TailoredStartupAnalysis
+): string {
+  const lines: string[] = [
+    `# ${startupName} — Tailored Startup Analysis & 90-Day Blueprint`,
+    "",
+    `- **Analysis Mode:** ${analysis.mode} (${analysis.provider})`,
+    `- **Calibrated Readiness Score:** ${analysis.calibratedReadinessScore}/100`,
+    `- **Stage Assessment:** ${analysis.recommendedStageAssessment}`,
+    `- **Current Weekly Goal:** ${analysis.weeklyGoal}`,
+    "",
+    "## Executive Diagnosis",
+    analysis.executiveDiagnosis,
+    "",
+    "## Strengths",
+    ...analysis.strengths.map((s) => `- ${s}`),
+    "",
+    "## Key Risks",
+    ...analysis.keyRisks.map((r) => `- ${r}`),
+    "",
+    "## Unverified Assumptions (To Test)",
+    ...analysis.unverifiedAssumptions.map((a) => `- ${a}`),
+    "",
+    "## Evidence Gaps",
+    ...analysis.evidenceGaps.map((g) => `- ${g}`),
+    "",
+    "## 30-60-90 Day Tailored Milestones",
+  ];
+
+  for (const m of analysis.milestones) {
+    lines.push(
+      `### Month ${m.month}: ${m.title}`,
+      `${m.description}`,
+      `- **Metric Target:** ${m.metricTarget}`,
+      ...m.keyDeliverables.map((d) => `- Deliverable: ${d}`),
+      ""
+    );
+  }
+
+  if (analysis.competitorHypotheses.length > 0) {
+    lines.push("## Competitive Hypotheses (Requires Buyer Verification)");
+    for (const c of analysis.competitorHypotheses) {
+      lines.push(
+        `- **${c.name}** — Weakness: ${c.weakness} | Our Advantage: ${c.ourAdvantage}`
+      );
+    }
+    lines.push("");
+  }
+
+  if (onboardingData?.founderBackground || onboardingData?.availableHoursPerWeek != null) {
+    lines.push(
+      "## Founder Constraints & Context",
+      `- Weekly Bandwidth: ${
+        onboardingData.availableHoursPerWeek != null
+          ? `${onboardingData.availableHoursPerWeek} hrs/week`
+          : "Not specified"
+      }`,
+      `- Starting Budget: ${
+        onboardingData.availableBudget != null
+          ? `$${onboardingData.availableBudget}`
+          : "Not specified"
+      }`
+    );
+  }
+
+  return lines.join("\n");
+}
+
+function buildTailoredMemoryRows(
+  workspaceId: string,
+  startupName: string,
+  onboardingData: OnboardingFormValues | null | undefined,
+  analysis: TailoredStartupAnalysis
+): Array<{
+  workspaceId: string;
+  category: MemoryCategory;
+  content: string;
+  sourceType: string;
+  confidence: ConfidenceLevel;
+}> {
+  const stage = onboardingData?.currentStage ?? "ideation";
+  const problemOrIdea =
+    onboardingData?.description?.trim() ||
+    onboardingData?.tagline?.trim() ||
+    analysis.orgKnowledge.valueProposition;
+  const solution = onboardingData?.proposedSolution?.trim();
+  const targetCustomer =
+    onboardingData?.targetAudience?.trim() || analysis.orgKnowledge.targetICP;
+  const geo = onboardingData?.geographicMarket?.trim();
+  const traction = onboardingData?.currentTraction?.trim();
+
+  const founderParts: string[] = [];
+  if (onboardingData?.founderBackground?.trim()) {
+    founderParts.push(`Background: ${onboardingData.founderBackground.trim()}`);
+  }
+  if (onboardingData?.founderSkills?.length) {
+    founderParts.push(`Skills: ${onboardingData.founderSkills.join(", ")}`);
+  }
+  if (onboardingData?.availableHoursPerWeek != null) {
+    founderParts.push(`Weekly bandwidth: ${onboardingData.availableHoursPerWeek} hrs/week`);
+  }
+  if (onboardingData?.availableBudget != null) {
+    founderParts.push(`Available budget: $${onboardingData.availableBudget}`);
+  }
+  if (onboardingData?.teamSize != null) {
+    founderParts.push(`Team size: ${onboardingData.teamSize}`);
+  }
+  if (onboardingData?.supportAreas?.trim()) {
+    founderParts.push(`Support focus: ${onboardingData.supportAreas.trim()}`);
+  }
+  if (onboardingData?.biggestChallenge?.trim()) {
+    founderParts.push(`Primary bottleneck: ${onboardingData.biggestChallenge.trim()}`);
+  }
+
+  return [
+    {
+      workspaceId,
+      category: MemoryCategory.STARTUP,
+      content: `Startup "${startupName}" (${stage} stage): ${problemOrIdea}${
+        solution ? ` | Proposed solution: ${solution}` : ""
+      }${traction ? ` | Reported traction: ${traction}` : ""} | Calibrated readiness: ${
+        analysis.calibratedReadinessScore
+      }/100. Diagnosis: ${analysis.executiveDiagnosis}`,
+      sourceType: "onboarding_analysis",
+      confidence: ConfidenceLevel.CONFIRMED,
+    },
+    {
+      workspaceId,
+      category: MemoryCategory.CUSTOMER,
+      content: `Target ICP: ${targetCustomer}${
+        geo ? ` (${geo})` : ""
+      }. Value proposition: ${analysis.orgKnowledge.valueProposition}`,
+      sourceType: "onboarding_analysis",
+      confidence: ConfidenceLevel.CONFIRMED,
+    },
+    {
+      workspaceId,
+      category: MemoryCategory.FOUNDER,
+      content:
+        founderParts.length > 0
+          ? `Founder profile & constraints — ${founderParts.join("; ")}`
+          : `Founder weekly focus for ${startupName}: ${analysis.weeklyGoal}`,
+      sourceType: "onboarding_analysis",
+      confidence: ConfidenceLevel.CONFIRMED,
+    },
+  ];
+}
+
+export async function applyTailoredAnalysisToWorkspace(
+  tx: Prisma.TransactionClient,
+  workspaceId: string,
+  onboardingData: OnboardingFormValues | null | undefined,
+  analysis: TailoredStartupAnalysis,
+  options?: {
+    userId?: string;
+    replaceStarterPlan?: boolean;
+    skipMilestonesAndTasks?: boolean;
+    skipOrgKnowledgeAndCompetitors?: boolean;
+    founderProfile?: FounderProfileSeedFields;
+    startupProfileOverrides?: StartupProfileSeedOverrides;
+  }
+): Promise<{
+  roadmapId: string | null;
+  startupProfile: unknown;
+  founderProfile: unknown;
+}> {
+  const startupName =
+    onboardingData?.name?.trim() ||
+    analysis.orgKnowledge.companyIdentity.split("—")[0]?.trim() ||
+    "My New Startup";
+  const tagline = onboardingData?.tagline?.trim() || analysis.orgKnowledge.valueProposition;
+  const now = Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+  let roadmapId: string | null = null;
+  let startupProfile: unknown = null;
+  let founderProfile: unknown = null;
+
+  if (options?.replaceStarterPlan && !options?.skipMilestonesAndTasks) {
+    await tx.task.deleteMany({
+      where: { workspaceId, status: { not: "completed" } },
+    });
+    await tx.milestone.deleteMany({
+      where: { workspaceId, status: { not: "completed" } },
+    });
+    await tx.blocker.deleteMany({
+      where: { workspaceId, resolved: false },
+    });
+  }
+
+  if (!options?.skipMilestonesAndTasks) {
+    if (tx.roadmap?.create) {
+      const existingRoadmap = tx.roadmap.findFirst
+        ? await tx.roadmap.findFirst({
+            where: { workspaceId },
+            select: { id: true },
+          })
+        : null;
+      if (existingRoadmap) {
+        roadmapId = existingRoadmap.id;
+      } else {
+        const roadmap = await tx.roadmap.create({
+          data: {
+            workspaceId,
+            title: `${startupName} — 90-Day Execution Roadmap`,
+            horizonDays: 90,
+          },
+        });
+        roadmapId = roadmap.id;
+      }
+    }
+
+    const milestoneIdByMonth = new Map<number, string>();
+    const sortedMilestones = [...analysis.milestones].sort((a, b) => a.month - b.month);
+    for (const m of sortedMilestones) {
+      const created = await tx.milestone.create({
+        data: {
+          workspaceId,
+          ...(roadmapId ? { roadmapId } : {}),
+          month: m.month,
+          monthName: m.monthName,
+          title: m.title,
+          description: m.description,
+          targetDate: new Date(now + m.month * 30 * dayMs).toISOString().split("T")[0],
+          status: m.month === 1 ? "in_progress" : "planned",
+          progressPercent: 0,
+          keyDeliverables: m.keyDeliverables,
+          deliverablesJson: m.keyDeliverables as unknown as Prisma.InputJsonValue,
+          metricTarget: m.metricTarget ?? null,
+        },
+      });
+      milestoneIdByMonth.set(m.month, created.id);
+    }
+
+    const tempIdToTaskId = new Map<string, string>();
+    const createdTasksMeta: Array<{
+      createdId: string;
+      dependsOnTempIds: string[];
+      alreadyResolvedIds: string[];
+    }> = [];
+
+    for (let idx = 0; idx < analysis.tasks.length; idx++) {
+      const t = analysis.tasks[idx];
+      const alreadyResolvedIds = Array.from(
+        new Set(
+          (t.dependsOnTempIds ?? [])
+            .map((depTempId) => tempIdToTaskId.get(depTempId))
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+
+      const created = await tx.task.create({
+        data: {
+          workspaceId,
+          milestoneId: milestoneIdByMonth.get(t.milestoneMonth) ?? null,
+          title: t.title,
+          description: t.description || null,
+          status: idx === 0 && alreadyResolvedIds.length === 0 ? "in_progress" : "todo",
+          priority: t.priority,
+          category: t.category,
+          dueDate: t.dueDate,
+          estimatedHours: t.estimatedHours,
+          aiCoFounderTip: t.aiCoFounderTip || null,
+          dependsOnTaskIds: alreadyResolvedIds,
+        },
+      });
+
+      tempIdToTaskId.set(t.tempId, created.id);
+      createdTasksMeta.push({
+        createdId: created.id,
+        dependsOnTempIds: t.dependsOnTempIds ?? [],
+        alreadyResolvedIds,
+      });
+    }
+
+    const dependencyRows: Array<{
+      workspaceId: string;
+      predecessorId: string;
+      successorId: string;
+    }> = [];
+
+    for (const meta of createdTasksMeta) {
+      const resolvedIds = Array.from(
+        new Set(
+          meta.dependsOnTempIds
+            .map((depTempId) => tempIdToTaskId.get(depTempId))
+            .filter((id): id is string => Boolean(id) && id !== meta.createdId)
+        )
+      );
+
+      if (
+        resolvedIds.length !== meta.alreadyResolvedIds.length ||
+        resolvedIds.some((id, idx) => id !== meta.alreadyResolvedIds[idx])
+      ) {
+        await tx.task.update({
+          where: { id: meta.createdId },
+          data: { dependsOnTaskIds: resolvedIds },
+        });
+      }
+
+      for (const predecessorId of resolvedIds) {
+        dependencyRows.push({
+          workspaceId,
+          predecessorId,
+          successorId: meta.createdId,
+        });
+      }
+    }
+
+    if (tx.taskDependency?.createMany && dependencyRows.length > 0) {
+      await tx.taskDependency.createMany({
+        data: dependencyRows,
+        skipDuplicates: true,
+      });
+    }
+
+    for (const b of analysis.blockers) {
+      await tx.blocker.create({
+        data: {
+          workspaceId,
+          title: b.title,
+          severity: b.severity,
+          suggestedAction: b.suggestedAction,
+        },
+      });
+    }
+  }
+
+  if (!options?.skipOrgKnowledgeAndCompetitors) {
+    const orgPayload = {
+      companyIdentity: analysis.orgKnowledge.companyIdentity,
+      brandVoice: analysis.orgKnowledge.brandVoice,
+      valueProposition: analysis.orgKnowledge.valueProposition,
+      targetICP: analysis.orgKnowledge.targetICP,
+      elevatorPitch: analysis.orgKnowledge.elevatorPitch,
+      competitors: analysis.competitorHypotheses as unknown as Prisma.InputJsonValue,
+      pricingTiers: analysis.orgKnowledge.pricingTiers as unknown as Prisma.InputJsonValue,
+    };
+
+    if (tx.orgKnowledge?.upsert) {
+      await tx.orgKnowledge.upsert({
+        where: { workspaceId },
+        update: orgPayload,
+        create: {
+          workspaceId,
+          ...orgPayload,
+        },
+      });
+    } else {
+      await tx.orgKnowledge.create({
+        data: {
+          workspaceId,
+          ...orgPayload,
+        },
+      });
+    }
+
+    if (tx.competitor?.createMany && analysis.competitorHypotheses.length > 0) {
+      if (options?.replaceStarterPlan && tx.competitor.deleteMany) {
+        await tx.competitor.deleteMany({
+          where: { workspaceId, category: "hypothesis" },
+        });
+      }
+      await tx.competitor.createMany({
+        data: analysis.competitorHypotheses.map((c) => ({
+          workspaceId,
+          name: c.name,
+          category: "hypothesis",
+          positioning: c.ourAdvantage,
+          weaknessesJson: [c.weakness] as unknown as Prisma.InputJsonValue,
+        })),
+      });
+    }
+  }
+
+  if (tx.intelligenceReport?.create) {
+    await tx.intelligenceReport.create({
+      data: {
+        workspaceId,
+        type: IntelligenceType.IDEA_VALIDATION,
+        title: `Initial Idea Validation & Diagnostic — ${startupName}`,
+        summary: analysis.executiveDiagnosis,
+        confidenceScore: analysis.calibratedReadinessScore,
+        evidenceStatus: "hypothesis",
+        sourcesJson: analysis.strengths as unknown as Prisma.InputJsonValue,
+        contentJson: {
+          confirmedFacts: analysis.strengths,
+          assumptionsAndHypotheses: analysis.unverifiedAssumptions,
+          evidenceGaps: analysis.evidenceGaps,
+          sections: [
+            {
+              heading: "Executive Diagnosis",
+              content: analysis.executiveDiagnosis,
+              items: [analysis.recommendedStageAssessment],
+            },
+            {
+              heading: "Key Risks",
+              content: "Critical execution and market risks flagged during intake.",
+              items: analysis.keyRisks,
+            },
+            {
+              heading: "Evidence Gaps",
+              content: "Missing customer or commercial proof points to verify next.",
+              items: analysis.evidenceGaps,
+            },
+          ],
+          calibratedReadinessScore: analysis.calibratedReadinessScore,
+          recommendedStageAssessment: analysis.recommendedStageAssessment,
+          keyRisks: analysis.keyRisks,
+          weeklyGoal: analysis.weeklyGoal,
+          competitorHypotheses: analysis.competitorHypotheses,
+          mode: analysis.mode,
+          provider: analysis.provider,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  if (tx.artifact?.create) {
+    const blueprintContent = buildBlueprintMarkdown(startupName, onboardingData, analysis);
+    await tx.artifact.create({
+      data: {
+        workspaceId,
+        title: "Tailored Startup Analysis & 90-Day Blueprint",
+        subtitle: `${startupName} — ${analysis.recommendedStageAssessment}`,
+        type: "blueprint",
+        category: "strategy",
+        authorAgentId: "vanguard-strategy",
+        authorAgentName: "Alex Vanguard",
+        authorAvatar: "⚡",
+        agentKey: AgentKey.ALEX,
+        format: "markdown",
+        content: blueprintContent,
+        summary: analysis.executiveDiagnosis.slice(0, 500),
+        tags: ["onboarding", "blueprint", "90-day-plan", analysis.mode],
+        wordCount: blueprintContent.split(/\s+/).filter(Boolean).length,
+        isPinned: true,
+      },
+    });
+  }
+
+  if (tx.memory?.createMany) {
+    await tx.memory.createMany({
+      data: buildTailoredMemoryRows(workspaceId, startupName, onboardingData, analysis),
+    });
+  }
+
+  if (tx.startupProfile?.upsert) {
+    const startupProfileData = {
+      name: startupName,
+      tagline,
+      idea: onboardingData?.description?.trim() || tagline,
+      problemStatement: onboardingData?.description?.trim() || null,
+      proposedSolution: onboardingData?.proposedSolution?.trim() || null,
+      industry: onboardingData?.industry?.trim() || null,
+      category:
+        options?.startupProfileOverrides?.category ??
+        (onboardingData?.industry?.trim() || null),
+      targetCustomers:
+        onboardingData?.targetAudience?.trim() || analysis.orgKnowledge.targetICP,
+      geographicMarket: onboardingData?.geographicMarket?.trim() || null,
+      businessModel: onboardingData?.monetization?.trim() || null,
+      stage: onboardingData?.currentStage ?? "ideation",
+      currentTraction: onboardingData?.currentTraction?.trim() || null,
+      teamSize: onboardingData?.teamSize ?? 1,
+      budget:
+        options?.startupProfileOverrides?.budget ??
+        onboardingData?.availableBudget ??
+        null,
+      timeline: options?.startupProfileOverrides?.timeline ?? null,
+      revenueGoals: onboardingData?.primaryGoal90Days?.trim() || null,
+      majorChallenges: onboardingData?.biggestChallenge?.trim() || null,
+      readinessScore: analysis.calibratedReadinessScore,
+      healthBreakdownJson: {
+        executiveDiagnosis: analysis.executiveDiagnosis,
+        recommendedStageAssessment: analysis.recommendedStageAssessment,
+        strengths: analysis.strengths,
+        keyRisks: analysis.keyRisks,
+        unverifiedAssumptions: analysis.unverifiedAssumptions,
+        evidenceGaps: analysis.evidenceGaps,
+      } as unknown as Prisma.InputJsonValue,
+      onboardingCompleted: true,
+    };
+
+    startupProfile = await tx.startupProfile.upsert({
+      where: { workspaceId },
+      update: startupProfileData,
+      create: {
+        workspaceId,
+        ...startupProfileData,
+      },
+    });
+  }
+
+  if (options?.userId && tx.founderProfile?.upsert) {
+    const rawHours =
+      options.founderProfile?.availableHoursPerWeek ??
+      onboardingData?.availableHoursPerWeek ??
+      null;
+    const founderData = {
+      background:
+        options.founderProfile?.background ??
+        onboardingData?.founderBackground?.trim() ??
+        null,
+      skills:
+        options.founderProfile?.skills ?? onboardingData?.founderSkills ?? [],
+      technicalExperience: options.founderProfile?.technicalExperience ?? null,
+      businessExperience: options.founderProfile?.businessExperience ?? null,
+      availableHoursPerWeek: rawHours != null ? Math.round(rawHours) : null,
+      availableBudget:
+        options.founderProfile?.availableBudget ??
+        onboardingData?.availableBudget ??
+        null,
+      strengths: options.founderProfile?.strengths ?? null,
+      supportAreas:
+        options.founderProfile?.supportAreas ??
+        onboardingData?.supportAreas?.trim() ??
+        null,
+      workingStyle: options.founderProfile?.workingStyle ?? null,
+      personalGoals: options.founderProfile?.personalGoals ?? null,
+    };
+
+    founderProfile = await tx.founderProfile.upsert({
+      where: {
+        workspaceId_userId: { workspaceId, userId: options.userId },
+      },
+      update: founderData,
+      create: {
+        workspaceId,
+        userId: options.userId,
+        ...founderData,
+      },
+    });
+  }
+
+  await tx.workspace.update({
+    where: { id: workspaceId },
+    data: {
+      currentWeeklyGoal: analysis.weeklyGoal,
+      readinessScore: analysis.calibratedReadinessScore,
+    },
+  });
+
+  return { roadmapId, startupProfile, founderProfile };
 }
 
 export async function seedDefaultWorkspaceRelations(
@@ -360,9 +992,19 @@ export async function seedDefaultWorkspaceRelations(
     skipMilestonesAndTasks?: boolean;
     founderName?: string;
     founderRole?: string;
+    analysis?: TailoredStartupAnalysis | null;
+    userId?: string;
   }
 ): Promise<void> {
-  if (!options?.skipMilestonesAndTasks && onboardingData) {
+  const analysis = options?.analysis ?? null;
+  const contextSuffix = buildStartupAgentContextSuffix(onboardingData, analysis);
+
+  if (analysis) {
+    await applyTailoredAnalysisToWorkspace(tx, workspaceId, onboardingData, analysis, {
+      userId: options?.userId,
+      skipMilestonesAndTasks: options?.skipMilestonesAndTasks,
+    });
+  } else if (!options?.skipMilestonesAndTasks && onboardingData) {
     const startupName = onboardingData.name.trim() || "My New Startup";
     const tagline = onboardingData.tagline.trim() || "Transforming vision into traction";
     const targetMarket =
@@ -488,7 +1130,7 @@ export async function seedDefaultWorkspaceRelations(
         schedule: agent.schedule,
         status: "idle",
         skills: agent.skills,
-        systemPrompt: agent.systemPrompt,
+        systemPrompt: applyStartupContextToPrompt(agent.systemPrompt, contextSuffix),
         routines: agent.routines as unknown as Prisma.InputJsonValue,
       },
     });
@@ -506,48 +1148,50 @@ export async function seedDefaultWorkspaceRelations(
     },
   });
 
-  if (onboardingData) {
-    const startupName = onboardingData.name.trim() || "My New Startup";
-    const tagline = onboardingData.tagline.trim() || "Transforming vision into traction";
-    const description = onboardingData.description.trim();
-    const targetMarket =
-      onboardingData.targetAudience.trim() || "Early market adopters & decision makers";
-    const challenge =
-      onboardingData.biggestChallenge.trim() || "Securing target customer discovery interviews";
+  if (!analysis) {
+    if (onboardingData) {
+      const startupName = onboardingData.name.trim() || "My New Startup";
+      const tagline = onboardingData.tagline.trim() || "Transforming vision into traction";
+      const description = onboardingData.description.trim();
+      const targetMarket =
+        onboardingData.targetAudience.trim() || "Early market adopters & decision makers";
+      const challenge =
+        onboardingData.biggestChallenge.trim() || "Securing target customer discovery interviews";
 
-    await tx.orgKnowledge.create({
-      data: {
-        workspaceId,
-        companyIdentity: `${startupName} – ${tagline}`,
-        brandVoice: "Direct, customer-obsessed, execution-focused",
-        valueProposition: description || tagline,
-        targetICP: targetMarket,
-        elevatorPitch: `${startupName} helps ${targetMarket} solve ${challenge} via ${tagline}.`,
-        competitors: [],
-        pricingTiers: onboardingData.monetization.trim()
-          ? [
-              {
-                name: "Core Plan",
-                price: onboardingData.monetization.trim(),
-                features: tagline,
-              },
-            ]
-          : [],
-      },
-    });
-  } else {
-    await tx.orgKnowledge.create({
-      data: {
-        workspaceId,
-        companyIdentity: initialOrgKnowledge.companyIdentity,
-        brandVoice: initialOrgKnowledge.brandVoice,
-        valueProposition: initialOrgKnowledge.valueProposition,
-        targetICP: initialOrgKnowledge.targetICP,
-        elevatorPitch: initialOrgKnowledge.elevatorPitch,
-        competitors: initialOrgKnowledge.competitors as unknown as Prisma.InputJsonValue,
-        pricingTiers: initialOrgKnowledge.pricingTiers as unknown as Prisma.InputJsonValue,
-      },
-    });
+      await tx.orgKnowledge.create({
+        data: {
+          workspaceId,
+          companyIdentity: `${startupName} – ${tagline}`,
+          brandVoice: "Direct, customer-obsessed, execution-focused",
+          valueProposition: description || tagline,
+          targetICP: targetMarket,
+          elevatorPitch: `${startupName} helps ${targetMarket} solve ${challenge} via ${tagline}.`,
+          competitors: [],
+          pricingTiers: onboardingData.monetization.trim()
+            ? [
+                {
+                  name: "Core Plan",
+                  price: onboardingData.monetization.trim(),
+                  features: tagline,
+                },
+              ]
+            : [],
+        },
+      });
+    } else {
+      await tx.orgKnowledge.create({
+        data: {
+          workspaceId,
+          companyIdentity: initialOrgKnowledge.companyIdentity,
+          brandVoice: initialOrgKnowledge.brandVoice,
+          valueProposition: initialOrgKnowledge.valueProposition,
+          targetICP: initialOrgKnowledge.targetICP,
+          elevatorPitch: initialOrgKnowledge.elevatorPitch,
+          competitors: initialOrgKnowledge.competitors as unknown as Prisma.InputJsonValue,
+          pricingTiers: initialOrgKnowledge.pricingTiers as unknown as Prisma.InputJsonValue,
+        },
+      });
+    }
   }
 
   await tx.channelIntegration.create({
@@ -565,7 +1209,7 @@ export async function seedDefaultWorkspaceRelations(
         displayName: seed.displayName,
         role: seed.role,
         department: seed.department,
-        systemPrompt: seed.systemPrompt,
+        systemPrompt: applyStartupContextToPrompt(seed.systemPrompt, contextSuffix),
         modelPreference: seed.modelPreference,
         permissionsJson: seed.permissions as Prisma.InputJsonValue,
       })),
@@ -611,9 +1255,16 @@ export async function syncWorkspaceProgress(
   const ratio = totalTasks > 0 ? completedTasks / totalTasks : 0;
   const progressPercent = Math.round(ratio * 100);
   const interviewBonus = Math.min(20, (workspace.interviewsCompleted || 0) * 2);
+  const baseReadiness =
+    workspace.startupProfile?.readinessScore && workspace.startupProfile.readinessScore > 0
+      ? workspace.startupProfile.readinessScore
+      : 35;
   const readinessScore = Math.min(
     99,
-    Math.max(35, Math.round(35 + ratio * 45 + interviewBonus + workspace.readinessBonus))
+    Math.max(
+      baseReadiness,
+      Math.round(baseReadiness + ratio * 45 + interviewBonus + workspace.readinessBonus)
+    )
   );
   const mvpProgress = totalTasks > 0 ? Math.min(100, Math.round(progressPercent * 0.9 + 10)) : 0;
 
