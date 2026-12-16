@@ -6,7 +6,30 @@ import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { ChatMessage, ExtendedChatMessage } from "./ChatMessage";
 import { useStartup } from "@/context/StartupContext";
-import { Send, Sparkles, AlertCircle, X, Trash2 } from "lucide-react";
+import { getAgentVoiceProfile } from "@/lib/ai/voice";
+import {
+  Send,
+  Sparkles,
+  AlertCircle,
+  X,
+  Trash2,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  AudioLines,
+} from "lucide-react";
+
+interface BrowserSpeechRecognition {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
 
 const DEMO_CHAT_KEY_PREFIX = "ai_cofounder_demo_chat_v1_";
 const CHAT_FETCH_TIMEOUT_MS = 48_000;
@@ -156,10 +179,197 @@ export const ChatWindow: React.FC = () => {
   selectedAgentIdRef.current = selectedAgentId;
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const [autoSpeak, setAutoSpeak] = useState<boolean>(false);
+  const autoSpeakRef = useRef<boolean>(autoSpeak);
+  autoSpeakRef.current = autoSpeak;
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [loadingVoiceMessageId, setLoadingVoiceMessageId] = useState<string | null>(null);
+  const [isListening, setIsListening] = useState<boolean>(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const audioObjectUrlRef = useRef<string | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+
   const activeAgent = useMemo(
     () => agents.find((a) => a.id === selectedAgentId) || agents[0],
     [agents, selectedAgentId]
   );
+  const activeVoiceProfile = useMemo(
+    () => getAgentVoiceProfile(activeAgent?.id || selectedAgentId),
+    [activeAgent?.id, selectedAgentId]
+  );
+
+  const releaseAudioObjectUrl = () => {
+    if (audioObjectUrlRef.current && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(audioObjectUrlRef.current);
+      audioObjectUrlRef.current = null;
+    }
+  };
+
+  const stopVoicePlayback = () => {
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.pause();
+      audioPlayerRef.current = null;
+    }
+    releaseAudioObjectUrl();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingMessageId(null);
+    setLoadingVoiceMessageId(null);
+  };
+
+  const speakWithBrowserFallback = (
+    messageId: string,
+    text: string,
+    agentId?: string
+  ) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setVoiceNote("Voice playback is not supported in this browser.");
+      setSpeakingMessageId(null);
+      return;
+    }
+    const profile = getAgentVoiceProfile(agentId);
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = profile.rate;
+    utterance.pitch = profile.pitch;
+    utterance.onend = () => setSpeakingMessageId(null);
+    utterance.onerror = () => setSpeakingMessageId(null);
+    setSpeakingMessageId(messageId);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handleToggleSpeak = async (message: ExtendedChatMessage) => {
+    if (speakingMessageId === message.id || loadingVoiceMessageId === message.id) {
+      stopVoicePlayback();
+      return;
+    }
+
+    stopVoicePlayback();
+    setVoiceNote(null);
+    setLoadingVoiceMessageId(message.id);
+
+    const targetAgentId = activeAgent?.id || selectedAgentId;
+    try {
+      const res = await fetch("/api/ai/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: message.text,
+          agentId: targetAgentId,
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(`TTS HTTP ${res.status}`);
+      }
+
+      const data = (await res.json()) as {
+        mode?: "gemini_tts" | "browser_tts";
+        mimeType?: string;
+        audioBase64?: string;
+        fallbackText?: string;
+      };
+
+      setLoadingVoiceMessageId(null);
+
+      if (data.mode === "gemini_tts" && data.audioBase64) {
+        const mimeType = data.mimeType || "audio/wav";
+        let audioSrc = `data:${mimeType};base64,${data.audioBase64}`;
+        if (typeof window !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+          const binary = window.atob(data.audioBase64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i += 1) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+          audioObjectUrlRef.current = blobUrl;
+          audioSrc = blobUrl;
+        }
+        const audio = new Audio(audioSrc);
+        audioPlayerRef.current = audio;
+        setSpeakingMessageId(message.id);
+        audio.onended = () => {
+          audioPlayerRef.current = null;
+          releaseAudioObjectUrl();
+          setSpeakingMessageId(null);
+        };
+        audio.onerror = () => {
+          audioPlayerRef.current = null;
+          releaseAudioObjectUrl();
+          speakWithBrowserFallback(message.id, message.text, targetAgentId);
+        };
+        await audio.play();
+        return;
+      }
+
+      speakWithBrowserFallback(
+        message.id,
+        data.fallbackText || message.text,
+        targetAgentId
+      );
+    } catch {
+      setLoadingVoiceMessageId(null);
+      speakWithBrowserFallback(message.id, message.text, targetAgentId);
+    }
+  };
+
+  const handleToggleMic = () => {
+    setVoiceNote(null);
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    if (typeof window === "undefined") return;
+    const win = window as unknown as {
+      SpeechRecognition?: new () => BrowserSpeechRecognition;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setVoiceNote(
+        "Voice microphone input is not available in this browser; please type your question or use Chrome/Edge."
+      );
+      return;
+    }
+
+    const recognition = new SpeechRec();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+    const prefixInput = input.trim();
+
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      const next = prefixInput ? `${prefixInput} ${transcript.trim()}` : transcript.trim();
+      setInput(next);
+    };
+
+    recognition.onerror = () => {
+      setIsListening(false);
+      setVoiceNote("Microphone capture stopped or permission was denied.");
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    setIsListening(true);
+    recognition.start();
+  };
+
+  useEffect(() => {
+    return () => {
+      stopVoicePlayback();
+      recognitionRef.current?.stop();
+    };
+  }, []);
 
   // Sync selected agent from ?agent= query param (e.g. from VirtualOffice "Talk at Desk")
   useEffect(() => {
@@ -500,6 +710,9 @@ export const ChatWindow: React.FC = () => {
         }
         if (selectedAgentIdRef.current === targetAgentId) {
           setMessages((prev) => [...prev, aiMsg]);
+          if (autoSpeakRef.current) {
+            void handleToggleSpeak(aiMsg);
+          }
         }
       })
       .finally(() => {
@@ -578,7 +791,33 @@ export const ChatWindow: React.FC = () => {
         </div>
 
         {/* Header Actions */}
-        <div className="flex items-center gap-2 self-start sm:self-center">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+          <button
+            type="button"
+            aria-pressed={autoSpeak}
+            onClick={() => {
+              const next = !autoSpeak;
+              setAutoSpeak(next);
+              if (!next) stopVoicePlayback();
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border text-xs font-mono transition-colors ${
+              autoSpeak
+                ? "bg-[#c9a84c] text-[#17140c] border-[#e8c97a] font-bold"
+                : "bg-[#141410] text-[#d4cfc4] border-[rgba(201,168,76,0.22)] hover:border-[#e8c97a]"
+            }`}
+            title={`Gemini Neural Voice: ${activeVoiceProfile.geminiVoiceName} (${activeVoiceProfile.voiceLabel})`}
+          >
+            {autoSpeak ? (
+              <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{autoSpeak ? "Auto-Voice ON" : "Auto-Voice"}</span>
+          </button>
+          <span className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.18)] text-[10px] font-mono text-[#e8c97a]">
+            <AudioLines className="w-3 h-3" aria-hidden="true" />
+            {activeVoiceProfile.geminiVoiceName} · {activeVoiceProfile.voiceLabel}
+          </span>
           <Button
             type="button"
             size="sm"
@@ -664,7 +903,13 @@ export const ChatWindow: React.FC = () => {
       {/* Message Stream */}
       <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-6">
         {messages.map((msg) => (
-          <ChatMessage key={msg.id} message={msg} />
+          <ChatMessage
+            key={msg.id}
+            message={msg}
+            isSpeaking={speakingMessageId === msg.id}
+            isLoadingVoice={loadingVoiceMessageId === msg.id}
+            onToggleSpeak={(m) => void handleToggleSpeak(m)}
+          />
         ))}
 
         {isTyping && (
@@ -681,6 +926,19 @@ export const ChatWindow: React.FC = () => {
 
       {/* Input Area */}
       <div className="p-4 border-t border-slate-800 bg-navy-950/90">
+        {voiceNote && (
+          <div className="mb-2 px-3 py-1.5 rounded-[2px] bg-[#1a1a15] border border-[rgba(201,168,76,0.28)] text-[11px] text-[#e8c97a] flex items-center justify-between gap-2">
+            <span>{voiceNote}</span>
+            <button
+              type="button"
+              onClick={() => setVoiceNote(null)}
+              aria-label="Dismiss voice note"
+              className="p-0.5 hover:text-white"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -688,13 +946,35 @@ export const ChatWindow: React.FC = () => {
           }}
           className="flex items-center gap-2"
         >
+          <button
+            type="button"
+            onClick={handleToggleMic}
+            aria-pressed={isListening}
+            aria-label={isListening ? "Stop voice input" : "Start voice input"}
+            className={`px-3 py-2.5 rounded-xl border transition-colors shrink-0 ${
+              isListening
+                ? "bg-rose-500/20 border-rose-400 text-rose-300 animate-pulse"
+                : "bg-navy-900 border-slate-700 text-[#e8c97a] hover:border-[#e8c97a]"
+            }`}
+            title={isListening ? "Stop listening" : "Speak to AI Co-Founder"}
+          >
+            {isListening ? (
+              <MicOff className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Mic className="w-4 h-4" aria-hidden="true" />
+            )}
+          </button>
           <input
             type="text"
             value={input}
             disabled={isTyping}
             onChange={(e) => setInput(e.target.value)}
             aria-label="Message to AI Co-Founder"
-            placeholder="Ask anything: pricing strategy, customer validation, MVP scope, or marketing channels..."
+            placeholder={
+              isListening
+                ? "Listening... speak your question"
+                : "Ask anything or click Mic to speak: pricing, validation, MVP scope..."
+            }
             className="flex-1 px-4 py-2.5 text-xs sm:text-sm rounded-xl bg-navy-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan disabled:opacity-60"
           />
           <Button

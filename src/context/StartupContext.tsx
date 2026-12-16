@@ -12,9 +12,12 @@ import React, {
 import { SessionProvider, useSession } from "next-auth/react";
 import {
   Blocker,
+  ProjectLinks,
+  ProjectMonitoringSnapshot,
   StartupIntelligenceReport,
   StartupProject,
   OnboardingFormValues,
+  TailoredStartupAnalysis,
 } from "@/types/startup";
 import { Milestone } from "@/types/milestone";
 import { Task } from "@/types/task";
@@ -51,6 +54,7 @@ import {
   executeSkill,
   generateStartupIntelligence,
 } from "@/lib/ai/agent-runner";
+import { buildHeuristicStartupAnalysis } from "@/lib/ai/startup-analyzer";
 import {
   computeAdaptiveReschedule,
   getBlockingDependencies,
@@ -70,6 +74,7 @@ export interface WorkspaceSummary {
   role: string;
   progressPercent: number;
   readinessScore: number;
+  onboardingCompleted?: boolean;
   updatedAt: string;
 }
 
@@ -90,6 +95,8 @@ interface SerializedWorkspaceState {
   orgKnowledge?: OrgKnowledgeBase;
   integrations?: Partial<ChannelIntegrations>;
   onboardingData?: OnboardingFormValues | null;
+  onboardingCompleted?: boolean;
+  tailoredAnalysis?: TailoredStartupAnalysis | null;
   readinessBonus?: number;
   pendingActions?: PendingActionItem[];
 }
@@ -365,6 +372,8 @@ export interface StartupContextType {
   orgKnowledge: OrgKnowledgeBase;
   integrations: ChannelIntegrations;
   onboardingData: OnboardingFormValues | null;
+  onboardingCompleted: boolean;
+  tailoredAnalysis: TailoredStartupAnalysis | null;
   pendingActions: PendingActionItem[];
   intelligenceReport: StartupIntelligenceReport | null;
   isGeneratingIntelligence: boolean;
@@ -379,6 +388,9 @@ export interface StartupContextType {
   importLegacyLocalData: () => Promise<void>;
   dismissLegacyLocalData: () => void;
   createProjectFromOnboarding: (data: OnboardingFormValues) => StartupProject;
+  analyzeAndCreateProjectFromOnboarding: (
+    data: OnboardingFormValues
+  ) => Promise<{ project: StartupProject; analysis: TailoredStartupAnalysis }>;
   toggleTaskStatus: (taskId: string) => Promise<{ ok: boolean; error?: string }>;
   updateTaskDependencies: (
     taskId: string,
@@ -392,6 +404,17 @@ export interface StartupContextType {
     delayedCount: number;
   }>;
   updateProject: (updates: Partial<StartupProject>) => void;
+  saveAndRunProjectMonitor: (payload: {
+    projectLinks?: ProjectLinks;
+    githubAccessToken?: string;
+    clearGithubAccessToken?: boolean;
+    monitoringApiKey?: string;
+    clearMonitoringApiKey?: boolean;
+    runCheck?: boolean;
+  }) => Promise<{
+    projectLinks: ProjectLinks;
+    monitoringSnapshot: ProjectMonitoringSnapshot | null;
+  }>;
   addBlocker: (
     title: string,
     severity: "low" | "medium" | "high",
@@ -554,6 +577,9 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   );
   const [onboardingData, setOnboardingData] =
     useState<OnboardingFormValues | null>(null);
+  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(true);
+  const [tailoredAnalysis, setTailoredAnalysis] =
+    useState<TailoredStartupAnalysis | null>(null);
   const [pendingActions, setPendingActions] = useState<PendingActionItem[]>([]);
   const [intelligenceReport, setIntelligenceReport] =
     useState<StartupIntelligenceReport | null>(null);
@@ -590,10 +616,16 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   pendingActionsRef.current = pendingActions;
   const activeWorkspaceIdRef = useRef(activeWorkspaceId);
   activeWorkspaceIdRef.current = activeWorkspaceId;
+  const workspacesRef = useRef(workspaces);
+  workspacesRef.current = workspaces;
+  const onboardingCompletedRef = useRef(onboardingCompleted);
+  onboardingCompletedRef.current = onboardingCompleted;
+  const skipNextMetricsRecalcRef = useRef<boolean>(false);
   const isAuthenticatedRef = useRef(isAuthenticated);
   isAuthenticatedRef.current = isAuthenticated;
 
   const applyWorkspaceState = useCallback((state: SerializedWorkspaceState) => {
+    skipNextMetricsRecalcRef.current = true;
     readinessBonusRef.current =
       typeof state.readinessBonus === "number" ? state.readinessBonus : 0;
     appliedScopeBonusRoutineIdsRef.current.clear();
@@ -611,6 +643,12 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     setOrgKnowledge(state.orgKnowledge ?? initialOrgKnowledge);
     setIntegrations(sanitizeIntegrationsForState(state.integrations));
     setOnboardingData(state.onboardingData ?? null);
+    setOnboardingCompleted(
+      typeof state.onboardingCompleted === "boolean"
+        ? state.onboardingCompleted
+        : true
+    );
+    setTailoredAnalysis(state.tailoredAnalysis ?? null);
     setPendingActions(Array.isArray(state.pendingActions) ? state.pendingActions : []);
     setIntelligenceReport(null);
   }, []);
@@ -663,6 +701,12 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             setOrgKnowledge(parsed.orgKnowledge ?? initialOrgKnowledge);
             setIntegrations(sanitizeIntegrationsForState(parsed.integrations));
             setOnboardingData(parsed.onboardingData ?? null);
+            setOnboardingCompleted(
+              typeof parsed.onboardingCompleted === "boolean"
+                ? parsed.onboardingCompleted
+                : true
+            );
+            setTailoredAnalysis(parsed.tailoredAnalysis ?? null);
             setPendingActions(
               Array.isArray(parsed.pendingActions) ? parsed.pendingActions : []
             );
@@ -739,7 +783,12 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         if (cancelled) return;
 
         if (detail.state) {
-          applyWorkspaceState(detail.state);
+          const summary = list.find((w) => w.id === targetId);
+          applyWorkspaceState({
+            ...detail.state,
+            onboardingCompleted:
+              detail.state.onboardingCompleted ?? summary?.onboardingCompleted ?? true,
+          });
         }
         try {
           const paRes = await apiRequest<{ pendingActions?: PendingActionItem[] }>(
@@ -780,6 +829,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         orgKnowledge,
         integrations: sanitizeIntegrationsForState(integrations),
         onboardingData,
+        onboardingCompleted,
+        tailoredAnalysis,
         pendingActions,
         readinessBonus: readinessBonusRef.current,
         appliedScopeBonusRoutineIds: Array.from(
@@ -802,6 +853,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     orgKnowledge,
     integrations,
     onboardingData,
+    onboardingCompleted,
+    tailoredAnalysis,
     pendingActions,
     isHydrated,
     sessionStatus,
@@ -810,6 +863,10 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   // 3. Keep derived progress and metrics in sync whenever tasks or interview count change
   useEffect(() => {
     if (!isHydrated) return;
+    if (skipNextMetricsRecalcRef.current) {
+      skipNextMetricsRecalcRef.current = false;
+      return;
+    }
 
     setMilestones((currentMilestones) => recalculateMilestones(currentMilestones, tasks));
     setProject((currentProject) =>
@@ -826,7 +883,12 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       if (detail.state) {
         localStorage.setItem(ACTIVE_WORKSPACE_KEY, workspaceId);
         setActiveWorkspaceId(workspaceId);
-        applyWorkspaceState(detail.state);
+        const summary = workspacesRef.current.find((w) => w.id === workspaceId);
+        applyWorkspaceState({
+          ...detail.state,
+          onboardingCompleted:
+            detail.state.onboardingCompleted ?? summary?.onboardingCompleted ?? true,
+        });
         try {
           const paRes = await apiRequest<{ pendingActions?: PendingActionItem[] }>(
             `/api/workspaces/${workspaceId}/pending-actions`
@@ -1187,6 +1249,69 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       }
     }
   }, []);
+
+  const saveAndRunProjectMonitor = useCallback(
+    async (payload: {
+      projectLinks?: ProjectLinks;
+      githubAccessToken?: string;
+      clearGithubAccessToken?: boolean;
+      monitoringApiKey?: string;
+      clearMonitoringApiKey?: boolean;
+      runCheck?: boolean;
+    }): Promise<{
+      projectLinks: ProjectLinks;
+      monitoringSnapshot: ProjectMonitoringSnapshot | null;
+    }> => {
+      if (isAuthenticatedRef.current && activeWorkspaceIdRef.current) {
+        const res = await apiRequest<{
+          projectLinks: ProjectLinks;
+          monitoringSnapshot: ProjectMonitoringSnapshot | null;
+          state?: SerializedWorkspaceState | null;
+        }>(`/api/workspaces/${activeWorkspaceIdRef.current}/monitor`, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        if (res.state) {
+          applyWorkspaceState(res.state);
+        } else {
+          setProject((prev) => ({
+            ...prev,
+            projectLinks: res.projectLinks,
+            monitoringSnapshot: res.monitoringSnapshot,
+          }));
+        }
+        return {
+          projectLinks: res.projectLinks,
+          monitoringSnapshot: res.monitoringSnapshot,
+        };
+      }
+
+      const mergedLinks: ProjectLinks = {
+        ...(projectRef.current.projectLinks ?? {}),
+        ...(payload.projectLinks ?? {}),
+      };
+      const hasAnyTarget = Boolean(
+        mergedLinks.websiteUrl ||
+          mergedLinks.demoUrl ||
+          mergedLinks.githubRepoUrl ||
+          mergedLinks.monitoringHealthEndpoint
+      );
+      const demoSnapshot: ProjectMonitoringSnapshot = {
+        checkedAt: new Date().toISOString(),
+        overallStatus: hasAnyTarget ? "healthy" : "unconfigured",
+        summary: hasAnyTarget
+          ? "Links saved in Demo Mode. Sign in to run live server-side HTTP & GitHub monitoring."
+          : "No website, GitHub repository, or health endpoint configured yet.",
+      };
+      setProject((prev) => ({
+        ...prev,
+        projectLinks: mergedLinks,
+        monitoringSnapshot: demoSnapshot,
+      }));
+      return { projectLinks: mergedLinks, monitoringSnapshot: demoSnapshot };
+    },
+    [applyWorkspaceState]
+  );
 
   // Blocker management
   const addBlocker = useCallback(
@@ -1644,6 +1769,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       setMilestones(syncedMilestones);
       setTasks(newTasks);
       setOnboardingData(data);
+      setOnboardingCompleted(true);
+      setTailoredAnalysis(null);
       setArtifacts([]);
       setExecutionLogs([]);
       setPendingActions([]);
@@ -1710,6 +1837,268 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       }
 
       return syncedProject;
+    },
+    [applyWorkspaceState, refreshWorkspaceList]
+  );
+
+  // Analyze startup intake with AI Co-Founder and apply/create tailored workspace
+  const analyzeAndCreateProjectFromOnboarding = useCallback(
+    async (
+      data: OnboardingFormValues
+    ): Promise<{ project: StartupProject; analysis: TailoredStartupAnalysis }> => {
+      let analysis: TailoredStartupAnalysis;
+      try {
+        const res = await fetch("/api/onboarding/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!res.ok) {
+          let errMessage = `Analyze request failed (${res.status})`;
+          let errBody: unknown = undefined;
+          try {
+            errBody = await res.json();
+            if (
+              errBody &&
+              typeof errBody === "object" &&
+              "error" in errBody &&
+              typeof (errBody as { error?: unknown }).error === "string" &&
+              (errBody as { error: string }).error.trim()
+            ) {
+              errMessage = (errBody as { error: string }).error;
+            }
+          } catch {
+            // ignore non-JSON error body
+          }
+          throw new ApiError(errMessage, res.status, errBody);
+        }
+
+        const raw = (await res.json()) as
+          | { analysis?: TailoredStartupAnalysis }
+          | TailoredStartupAnalysis;
+        analysis =
+          raw && typeof raw === "object" && "analysis" in raw && raw.analysis
+            ? raw.analysis
+            : (raw as TailoredStartupAnalysis);
+      } catch (err) {
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 404) {
+          throw err;
+        }
+        analysis = buildHeuristicStartupAnalysis(data);
+      }
+
+      setTailoredAnalysis(analysis);
+
+      if (isAuthenticatedRef.current) {
+        const currentWorkspaceId = activeWorkspaceIdRef.current;
+        const activeSummary = workspacesRef.current.find(
+          (w) => w.id === currentWorkspaceId
+        );
+        const shouldTailorInPlace =
+          Boolean(currentWorkspaceId) &&
+          (activeSummary?.onboardingCompleted === false ||
+            (activeSummary?.onboardingCompleted === undefined &&
+              onboardingCompletedRef.current === false));
+
+        const res = shouldTailorInPlace
+          ? await apiRequest<{
+              workspaceId?: string;
+              state: SerializedWorkspaceState;
+            }>(`/api/workspaces/${currentWorkspaceId}/onboarding`, {
+              method: "POST",
+              body: JSON.stringify({
+                ...data,
+                analysis,
+                replaceStarterPlan: true,
+              }),
+            })
+          : await apiRequest<{
+              workspaceId: string;
+              state: SerializedWorkspaceState;
+            }>("/api/workspaces", {
+              method: "POST",
+              body: JSON.stringify({
+                ...data,
+                analysis,
+              }),
+            });
+
+        const resolvedWorkspaceId = res.workspaceId || currentWorkspaceId;
+        if (resolvedWorkspaceId) {
+          localStorage.setItem(ACTIVE_WORKSPACE_KEY, resolvedWorkspaceId);
+          setActiveWorkspaceId(resolvedWorkspaceId);
+        }
+        skipNextMetricsRecalcRef.current = true;
+        applyWorkspaceState({
+          ...res.state,
+          onboardingCompleted: true,
+          tailoredAnalysis: analysis,
+        });
+        await refreshWorkspaceList();
+        return { project: res.state.project, analysis };
+      }
+
+      // Unauthenticated Demo Mode: apply TailoredStartupAnalysis directly to client state
+      const startupName = data.name.trim() || "My New Startup";
+      const tagline = data.tagline.trim() || "Transforming vision into traction";
+      const description = data.description.trim();
+      const targetMarket =
+        data.targetAudience.trim() || "Early market adopters & decision makers";
+      const dateNow = new Date().toISOString().split("T")[0];
+      const nowMs = Date.now();
+
+      readinessBonusRef.current = 0;
+      appliedScopeBonusRoutineIdsRef.current.clear();
+
+      const newMilestones: Milestone[] = analysis.milestones.map((m) => ({
+        id: `m-${m.month}`,
+        month: m.month,
+        monthName: m.monthName,
+        title: m.title,
+        description: m.description,
+        targetDate: new Date(nowMs + m.month * 30 * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .split("T")[0],
+        status: m.month === 1 ? "in_progress" : "planned",
+        progressPercent: 0,
+        keyDeliverables: m.keyDeliverables,
+        metricTarget: m.metricTarget,
+      }));
+
+      const tempIdToRealId = new Map<string, string>();
+      for (const taskPlan of analysis.tasks) {
+        tempIdToRealId.set(taskPlan.tempId, createUniqueId("t"));
+      }
+
+      const newTasks: Task[] = analysis.tasks.map((taskPlan) => ({
+        id: tempIdToRealId.get(taskPlan.tempId) ?? createUniqueId("t"),
+        milestoneId: `m-${taskPlan.milestoneMonth}`,
+        title: taskPlan.title,
+        description: taskPlan.description,
+        status: "todo",
+        priority: taskPlan.priority,
+        category: taskPlan.category,
+        dueDate: taskPlan.dueDate,
+        estimatedHours: taskPlan.estimatedHours,
+        aiCoFounderTip: taskPlan.aiCoFounderTip,
+        dependsOnTaskIds: taskPlan.dependsOnTempIds
+          .map((depId) => tempIdToRealId.get(depId))
+          .filter((id): id is string => Boolean(id)),
+      }));
+
+      const newBlockers: Blocker[] = analysis.blockers.map((b) => ({
+        id: createUniqueId("b"),
+        title: b.title,
+        severity: b.severity,
+        suggestedAction: b.suggestedAction,
+        resolved: false,
+      }));
+
+      const tailoredProject: StartupProject = {
+        id: createUniqueId("sp"),
+        name: startupName,
+        tagline,
+        ...(description ? { description } : {}),
+        targetMarket,
+        stage: data.currentStage || "ideation",
+        progressPercent: 0,
+        readinessScore: analysis.calibratedReadinessScore,
+        currentWeeklyGoal: analysis.weeklyGoal,
+        createdAt: dateNow,
+        updatedAt: dateNow,
+        founder: {
+          name: "Founder",
+          role: "Founder & Lead Builder",
+          avatarUrl: "",
+        },
+        metrics: {
+          interviewsCompleted: 0,
+          waitlistCount: 0,
+          mvpProgress: 10,
+          tasksRemainingThisWeek: newTasks.length,
+        },
+        ...(data.projectLinks ? { projectLinks: data.projectLinks } : {}),
+        monitoringSnapshot: null,
+        blockers: newBlockers,
+      };
+
+      const blueprintArtifact: Artifact = {
+        id: createUniqueId("art"),
+        title: `${startupName} — AI Co-Founder 90-Day Blueprint`,
+        subtitle: analysis.recommendedStageAssessment,
+        category: "strategy",
+        authorAgentId: "vanguard-strategy",
+        authorAgentName: "Alex Vanguard",
+        authorAvatar: "⚡",
+        format: "markdown",
+        content: [
+          `# ${startupName}: 90-Day Startup Blueprint`,
+          "",
+          `**Tagline:** ${tagline}`,
+          `**Calibrated Readiness Score:** ${analysis.calibratedReadinessScore}/100 (${analysis.mode})`,
+          "",
+          `## Executive Diagnosis`,
+          analysis.executiveDiagnosis,
+          "",
+          `## Strengths`,
+          ...analysis.strengths.map((s) => `- ${s}`),
+          "",
+          `## Key Risks`,
+          ...analysis.keyRisks.map((r) => `- ${r}`),
+          "",
+          `## Unverified Assumptions & Evidence Gaps`,
+          ...analysis.unverifiedAssumptions.map((a) => `- Assumption: ${a}`),
+          ...analysis.evidenceGaps.map((g) => `- Evidence Gap: ${g}`),
+          "",
+          `## Weekly Goal`,
+          analysis.weeklyGoal,
+        ].join("\n"),
+        summary: analysis.executiveDiagnosis.slice(0, 240),
+        tags: ["onboarding", "blueprint", "90-day-plan"],
+        createdAt: dateNow,
+        isPinned: true,
+      };
+
+      const syncedMilestones = recalculateMilestones(newMilestones, newTasks);
+
+      skipNextMetricsRecalcRef.current = true;
+      setProject(tailoredProject);
+      setMilestones(syncedMilestones);
+      setTasks(newTasks);
+      setOnboardingData(data);
+      setOnboardingCompleted(true);
+      setTailoredAnalysis(analysis);
+      setArtifacts([blueprintArtifact]);
+      setExecutionLogs([]);
+      setPendingActions([]);
+      setIntelligenceReport(null);
+      setAgents((prev) =>
+        prev.map((a) => ({
+          ...a,
+          status: "idle",
+          routines: a.routines.map((r) => ({
+            ...r,
+            status: "ready",
+            lastRun: undefined,
+          })),
+        }))
+      );
+      setAiClone((prev) => ({
+        ...prev,
+        founderName: "Founder",
+        founderRole: "Founder & Lead Builder",
+      }));
+      setOrgKnowledge({
+        companyIdentity: analysis.orgKnowledge.companyIdentity,
+        brandVoice: analysis.orgKnowledge.brandVoice,
+        valueProposition: analysis.orgKnowledge.valueProposition,
+        targetICP: analysis.orgKnowledge.targetICP,
+        elevatorPitch: analysis.orgKnowledge.elevatorPitch,
+        competitors: analysis.competitorHypotheses,
+        pricingTiers: analysis.orgKnowledge.pricingTiers,
+      });
+
+      return { project: tailoredProject, analysis };
     },
     [applyWorkspaceState, refreshWorkspaceList]
   );
@@ -2233,6 +2622,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     setOrgKnowledge(initialOrgKnowledge);
     setIntegrations(initialChannelIntegrations);
     setOnboardingData(null);
+    setOnboardingCompleted(true);
+    setTailoredAnalysis(null);
     setPendingActions([]);
     setIntelligenceReport(null);
     try {
@@ -2382,6 +2773,8 @@ ${
         orgKnowledge,
         integrations,
         onboardingData,
+        onboardingCompleted,
+        tailoredAnalysis,
         pendingActions,
         intelligenceReport,
         isGeneratingIntelligence,
@@ -2396,6 +2789,7 @@ ${
         importLegacyLocalData,
         dismissLegacyLocalData,
         createProjectFromOnboarding,
+        analyzeAndCreateProjectFromOnboarding,
         toggleTaskStatus,
         updateTaskDependencies,
         addTask,
@@ -2403,6 +2797,7 @@ ${
         addMilestoneDeliverable,
         runAdaptiveReschedule,
         updateProject,
+        saveAndRunProjectMonitor,
         addBlocker,
         toggleBlockerResolved,
         deleteBlocker,

@@ -1,40 +1,198 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ConfidenceLevel, MemoryCategory } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
+import { analyzeStartupAndTailorPlan } from "@/lib/ai/startup-analyzer";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { prisma } from "@/lib/prisma";
 import { recordAuditEvent } from "@/lib/security/audit";
+import { onboardingSchema as sharedOnboardingSchema } from "@/lib/validation";
+import {
+  applyStartupContextToPrompt,
+  applyTailoredAnalysisToWorkspace,
+  buildStartupAgentContextSuffix,
+  parseTailoredAnalysis,
+  serializeWorkspaceState,
+  stripSecretsFromOnboardingData,
+  syncWorkspaceProgress,
+  type FounderProfileSeedFields,
+  type StartupProfileSeedOverrides,
+} from "@/lib/workspace-serializer";
+import type { OnboardingFormValues, StartupStage } from "@/types/startup";
 
-const onboardingSchema = z.object({
+const VALID_STAGES: ReadonlySet<StartupStage> = new Set([
+  "ideation",
+  "validation",
+  "mvp",
+  "launch",
+  "growth",
+]);
+
+const richExtrasSchema = z.object({
   background: z.string().max(2000).optional(),
   skills: z.array(z.string()).optional(),
   technicalExperience: z.string().max(500).optional(),
   businessExperience: z.string().max(500).optional(),
-  availableHoursPerWeek: z.number().int().min(1).max(120).optional(),
+  availableHoursPerWeek: z.number().min(0).max(168).optional(),
   availableBudget: z.number().min(0).optional(),
   strengths: z.string().max(1000).optional(),
   supportAreas: z.string().max(1000).optional(),
   workingStyle: z.string().max(500).optional(),
   personalGoals: z.string().max(1000).optional(),
-
-  name: z.string().min(1).max(120),
-  tagline: z.string().max(300).optional(),
-  idea: z.string().min(1).max(4000),
-  problemStatement: z.string().max(2000).optional(),
-  proposedSolution: z.string().max(2000).optional(),
-  industry: z.string().max(120).optional(),
   category: z.string().max(120).optional(),
-  targetCustomers: z.string().max(1000).optional(),
-  geographicMarket: z.string().max(500).optional(),
-  businessModel: z.string().max(500).optional(),
-  stage: z.string().max(60).default("ideation"),
-  currentTraction: z.string().max(1000).optional(),
-  teamSize: z.number().int().min(1).max(1000).default(1),
   budget: z.number().min(0).optional(),
   timeline: z.string().max(500).optional(),
-  revenueGoals: z.string().max(500).optional(),
-  majorChallenges: z.string().max(2000).optional(),
 });
+
+const richOnboardingSchema = richExtrasSchema.extend({
+  name: z.string().trim().min(1, "Startup name is required").max(120),
+  tagline: z.string().trim().max(300).optional(),
+  idea: z.string().trim().min(1, "Startup idea is required").max(4000),
+  problemStatement: z.string().trim().max(2000).optional(),
+  proposedSolution: z.string().trim().max(2000).optional(),
+  industry: z.string().trim().max(120).optional(),
+  targetCustomers: z.string().trim().max(1000).optional(),
+  geographicMarket: z.string().trim().max(500).optional(),
+  businessModel: z.string().trim().max(500).optional(),
+  stage: z.string().trim().max(60).default("ideation"),
+  currentTraction: z.string().trim().max(1000).optional(),
+  teamSize: z.number().int().min(1).max(1000).default(1),
+  revenueGoals: z.string().trim().max(500).optional(),
+  majorChallenges: z.string().trim().max(2000).optional(),
+});
+
+function normalizeStage(rawStage?: string): StartupStage {
+  const normalized = (rawStage ?? "").trim().toLowerCase();
+  if (VALID_STAGES.has(normalized as StartupStage)) {
+    return normalized as StartupStage;
+  }
+  if (normalized === "idea") return "ideation";
+  return "ideation";
+}
+
+function normalizeOnboardingPayload(body: unknown):
+  | {
+      ok: true;
+      onboardingValues: OnboardingFormValues;
+      founderProfile: FounderProfileSeedFields;
+      startupProfileOverrides: StartupProfileSeedOverrides;
+      replaceStarterPlan: boolean;
+      rawAnalysis: unknown;
+    }
+  | { ok: false; error: string } {
+  const replaceStarterPlan = Boolean(
+    body &&
+      typeof body === "object" &&
+      "replaceStarterPlan" in body &&
+      (body as { replaceStarterPlan?: unknown }).replaceStarterPlan === true
+  );
+  const rawAnalysis =
+    body && typeof body === "object" && "analysis" in body
+      ? (body as { analysis?: unknown }).analysis
+      : undefined;
+
+  const sharedParsed = sharedOnboardingSchema.safeParse(body);
+  if (sharedParsed.success) {
+    const extrasParsed = richExtrasSchema.safeParse(body);
+    const extras = extrasParsed.success ? extrasParsed.data : {};
+    const v = sharedParsed.data;
+    return {
+      ok: true,
+      onboardingValues: v,
+      founderProfile: {
+        background: extras.background ?? v.founderBackground ?? null,
+        skills: extras.skills ?? v.founderSkills ?? [],
+        technicalExperience: extras.technicalExperience ?? null,
+        businessExperience: extras.businessExperience ?? null,
+        availableHoursPerWeek:
+          v.availableHoursPerWeek != null
+            ? Math.round(v.availableHoursPerWeek)
+            : extras.availableHoursPerWeek != null
+            ? Math.round(extras.availableHoursPerWeek)
+            : null,
+        availableBudget: v.availableBudget ?? extras.availableBudget ?? null,
+        strengths: extras.strengths ?? null,
+        supportAreas: extras.supportAreas ?? v.supportAreas ?? null,
+        workingStyle: extras.workingStyle ?? null,
+        personalGoals: extras.personalGoals ?? null,
+      },
+      startupProfileOverrides: {
+        category: extras.category ?? v.industry ?? null,
+        budget: extras.budget ?? v.availableBudget ?? extras.availableBudget ?? null,
+        timeline: extras.timeline ?? null,
+      },
+      replaceStarterPlan,
+      rawAnalysis,
+    };
+  }
+
+  const richParsed = richOnboardingSchema.safeParse(body);
+  if (!richParsed.success) {
+    return {
+      ok: false,
+      error:
+        richParsed.error.issues[0]?.message ||
+        sharedParsed.error.issues[0]?.message ||
+        "Validation failed.",
+    };
+  }
+
+  const r = richParsed.data;
+  const stage = normalizeStage(r.stage);
+  const onboardingValues: OnboardingFormValues = {
+    name: r.name.trim(),
+    tagline: r.tagline?.trim() || r.idea.trim().slice(0, 240),
+    description: r.problemStatement?.trim() || r.idea.trim(),
+    targetAudience: r.targetCustomers?.trim() || "Early adopters & target buyers",
+    monetization: r.businessModel?.trim() || "",
+    currentStage: stage,
+    primaryGoal90Days:
+      r.revenueGoals?.trim() ||
+      r.timeline?.trim() ||
+      "Validate problem-solution fit and convert initial customers",
+    biggestChallenge: r.majorChallenges?.trim() || "",
+    ...(r.proposedSolution ? { proposedSolution: r.proposedSolution } : {}),
+    ...(r.industry || r.category
+      ? { industry: r.industry || r.category }
+      : {}),
+    ...(r.geographicMarket ? { geographicMarket: r.geographicMarket } : {}),
+    ...(r.currentTraction ? { currentTraction: r.currentTraction } : {}),
+    teamSize: r.teamSize,
+    ...(r.background ? { founderBackground: r.background } : {}),
+    ...(r.skills ? { founderSkills: r.skills } : {}),
+    ...(r.availableHoursPerWeek != null
+      ? { availableHoursPerWeek: r.availableHoursPerWeek }
+      : {}),
+    ...(r.availableBudget != null || r.budget != null
+      ? { availableBudget: r.availableBudget ?? r.budget }
+      : {}),
+    ...(r.supportAreas ? { supportAreas: r.supportAreas } : {}),
+  };
+
+  return {
+    ok: true,
+    onboardingValues,
+    founderProfile: {
+      background: r.background ?? null,
+      skills: r.skills ?? [],
+      technicalExperience: r.technicalExperience ?? null,
+      businessExperience: r.businessExperience ?? null,
+      availableHoursPerWeek:
+        r.availableHoursPerWeek != null ? Math.round(r.availableHoursPerWeek) : null,
+      availableBudget: r.availableBudget ?? null,
+      strengths: r.strengths ?? null,
+      supportAreas: r.supportAreas ?? null,
+      workingStyle: r.workingStyle ?? null,
+      personalGoals: r.personalGoals ?? null,
+    },
+    startupProfileOverrides: {
+      category: r.category ?? r.industry ?? null,
+      budget: r.budget ?? r.availableBudget ?? null,
+      timeline: r.timeline ?? null,
+    },
+    replaceStarterPlan,
+    rawAnalysis,
+  };
+}
 
 export async function GET(
   _request: Request,
@@ -69,268 +227,120 @@ export async function POST(
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const parsed = onboardingSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Validation failed." },
-      { status: 400 }
-    );
+  const normalized = normalizeOnboardingPayload(body);
+  if (!normalized.ok) {
+    return NextResponse.json({ error: normalized.error }, { status: 400 });
   }
 
-  const data = parsed.data;
+  const {
+    onboardingValues,
+    founderProfile,
+    startupProfileOverrides,
+    replaceStarterPlan,
+    rawAnalysis,
+  } = normalized;
+
+  const analysis =
+    parseTailoredAnalysis(rawAnalysis) ??
+    (await analyzeStartupAndTailorPlan(onboardingValues));
 
   const result = await prisma.$transaction(async (tx) => {
+    const existingStartupProfile = tx.startupProfile?.findUnique
+      ? await tx.startupProfile.findUnique({
+          where: { workspaceId },
+          select: { onboardingCompleted: true },
+        })
+      : null;
+
+    const shouldReplacePlan =
+      !existingStartupProfile?.onboardingCompleted || replaceStarterPlan;
+
     await tx.workspace.update({
       where: { id: workspaceId },
       data: {
-        name: data.name.trim(),
-        stage: data.stage,
-        ...(data.tagline ? { tagline: data.tagline.trim() } : {}),
-        ...(data.targetCustomers ? { targetMarket: data.targetCustomers.trim() } : {}),
+        name: onboardingValues.name,
+        tagline: onboardingValues.tagline,
+        description: onboardingValues.description || null,
+        targetMarket: onboardingValues.targetAudience,
+        stage: onboardingValues.currentStage,
+        onboardingData: stripSecretsFromOnboardingData(
+          onboardingValues
+        ) as unknown as Prisma.InputJsonValue,
       },
     });
 
-    const founderProfile = await tx.founderProfile.upsert({
-      where: { workspaceId_userId: { workspaceId, userId: access.user.id } },
-      update: {
-        background: data.background ?? null,
-        skills: data.skills ?? [],
-        technicalExperience: data.technicalExperience ?? null,
-        businessExperience: data.businessExperience ?? null,
-        availableHoursPerWeek: data.availableHoursPerWeek ?? null,
-        availableBudget: data.availableBudget ?? null,
-        strengths: data.strengths ?? null,
-        supportAreas: data.supportAreas ?? null,
-        workingStyle: data.workingStyle ?? null,
-        personalGoals: data.personalGoals ?? null,
-      },
-      create: {
+    const applied = await applyTailoredAnalysisToWorkspace(
+      tx,
+      workspaceId,
+      onboardingValues,
+      analysis,
+      {
         userId: access.user.id,
-        workspaceId,
-        background: data.background ?? null,
-        skills: data.skills ?? [],
-        technicalExperience: data.technicalExperience ?? null,
-        businessExperience: data.businessExperience ?? null,
-        availableHoursPerWeek: data.availableHoursPerWeek ?? null,
-        availableBudget: data.availableBudget ?? null,
-        strengths: data.strengths ?? null,
-        supportAreas: data.supportAreas ?? null,
-        workingStyle: data.workingStyle ?? null,
-        personalGoals: data.personalGoals ?? null,
-      },
-    });
+        replaceStarterPlan: shouldReplacePlan,
+        skipMilestonesAndTasks: !shouldReplacePlan,
+        skipOrgKnowledgeAndCompetitors: !shouldReplacePlan,
+        founderProfile,
+        startupProfileOverrides,
+      }
+    );
 
-    const startupProfile = await tx.startupProfile.upsert({
-      where: { workspaceId },
-      update: {
-        name: data.name.trim(),
-        tagline: data.tagline ?? null,
-        idea: data.idea,
-        problemStatement: data.problemStatement ?? null,
-        proposedSolution: data.proposedSolution ?? null,
-        industry: data.industry ?? null,
-        category: data.category ?? null,
-        targetCustomers: data.targetCustomers ?? null,
-        geographicMarket: data.geographicMarket ?? null,
-        businessModel: data.businessModel ?? null,
-        stage: data.stage,
-        currentTraction: data.currentTraction ?? null,
-        teamSize: data.teamSize,
-        budget: data.budget ?? data.availableBudget ?? null,
-        timeline: data.timeline ?? null,
-        revenueGoals: data.revenueGoals ?? null,
-        majorChallenges: data.majorChallenges ?? null,
-        onboardingCompleted: true,
-        readinessScore: 40,
-      },
-      create: {
-        workspaceId,
-        name: data.name.trim(),
-        tagline: data.tagline ?? null,
-        idea: data.idea,
-        problemStatement: data.problemStatement ?? null,
-        proposedSolution: data.proposedSolution ?? null,
-        industry: data.industry ?? null,
-        category: data.category ?? null,
-        targetCustomers: data.targetCustomers ?? null,
-        geographicMarket: data.geographicMarket ?? null,
-        businessModel: data.businessModel ?? null,
-        stage: data.stage,
-        currentTraction: data.currentTraction ?? null,
-        teamSize: data.teamSize,
-        budget: data.budget ?? data.availableBudget ?? null,
-        timeline: data.timeline ?? null,
-        revenueGoals: data.revenueGoals ?? null,
-        majorChallenges: data.majorChallenges ?? null,
-        onboardingCompleted: true,
-        readinessScore: 40,
-      },
-    });
-
-    const existingRoadmaps = await tx.roadmap.count({ where: { workspaceId } });
-    let roadmapId: string | null = null;
-    if (existingRoadmaps === 0) {
-      const roadmap = await tx.roadmap.create({
-        data: {
-          workspaceId,
-          title: `${data.name.trim()} — 90-Day Execution Roadmap`,
-          horizonDays: 90,
-        },
-      });
-      roadmapId = roadmap.id;
-
-      const dayMs = 24 * 60 * 60 * 1000;
-      const now = Date.now();
-      const isoDate = (days: number) => new Date(now + days * dayMs).toISOString().slice(0, 10);
-
-      const m1Delivs = [
-        "Customer discovery interview script",
-        "Competitor & alternative workaround matrix",
-        "Validated problem-solution fit brief",
-      ];
-      const m1 = await tx.milestone.create({
-        data: {
-          roadmapId: roadmap.id,
-          workspaceId,
-          month: 1,
-          monthName: "Month 1",
-          title: `Problem & Customer Discovery for ${data.name.trim()}`,
-          description: `Validate core problem with ${data.targetCustomers || "target customers"} and confirm willingness-to-pay.`,
-          targetDate: isoDate(30),
-          status: "in_progress",
-          metricTarget: "10+ customer discovery interviews & validated problem brief",
-          keyDeliverables: m1Delivs,
-          deliverablesJson: m1Delivs,
-        },
-      });
-
-      const m2Delivs = [
-        "MVP specification & core architecture",
-        "Working pilot release",
-        "Pilot feedback synthesis",
-      ];
-      const m2 = await tx.milestone.create({
-        data: {
-          roadmapId: roadmap.id,
-          workspaceId,
-          month: 2,
-          monthName: "Month 2",
-          title: "MVP Build & Closed Pilot",
-          description: `Deliver the minimal atomic product loop addressing ${data.problemStatement || data.idea.slice(0, 120)}.`,
-          targetDate: isoDate(60),
-          status: "planned",
-          metricTarget: "3-5 active pilot users testing core workflow",
-          keyDeliverables: m2Delivs,
-          deliverablesJson: m2Delivs,
-        },
-      });
-
-      const m3Delivs = [
-        "Go-to-market launch plan & landing page",
-        "Pricing tiers & checkout setup",
-        "Weekly growth experiment cadence",
-      ];
-      const m3 = await tx.milestone.create({
-        data: {
-          roadmapId: roadmap.id,
-          workspaceId,
-          month: 3,
-          monthName: "Month 3",
-          title: "Launch & Initial Revenue",
-          description: `Execute go-to-market launch (${data.businessModel || "core pricing"}) toward ${data.revenueGoals || "first paying customers"}.`,
-          targetDate: isoDate(90),
-          status: "planned",
-          metricTarget: data.revenueGoals || "First paying customers & repeatable acquisition loop",
-          keyDeliverables: m3Delivs,
-          deliverablesJson: m3Delivs,
-        },
-      });
-
-      await tx.task.createMany({
-        data: [
-          {
-            workspaceId,
-            milestoneId: m1.id,
-            title: `Draft 10 unbiased Mom Test questions for ${data.targetCustomers || "target users"}`,
-            status: "todo",
-            priority: "high",
-            category: "validation",
-            dueDate: isoDate(3),
-          },
-          {
-            workspaceId,
-            milestoneId: m1.id,
-            title: "Run SCOUT competitor & workaround analysis",
-            status: "todo",
-            priority: "high",
-            category: "validation",
-            dueDate: isoDate(5),
-          },
-          {
-            workspaceId,
-            milestoneId: m2.id,
-            title: "Define single-loop MVP scope with NEXUS",
-            status: "todo",
-            priority: "medium",
-            category: "product",
-            dueDate: isoDate(20),
-          },
-          {
-            workspaceId,
-            milestoneId: m3.id,
-            title: "Model initial pricing & runway with FINN",
-            status: "todo",
-            priority: "medium",
-            category: "tech",
-            dueDate: isoDate(45),
-          },
-        ],
-      });
+    if (shouldReplacePlan) {
+      const suffix = buildStartupAgentContextSuffix(onboardingValues, analysis);
+      if (suffix && tx.agent?.findMany && tx.agent?.update) {
+        const existingAgents = await tx.agent.findMany({
+          where: { workspaceId },
+          select: { id: true, systemPrompt: true },
+        });
+        for (const agent of existingAgents) {
+          await tx.agent.update({
+            where: { id: agent.id },
+            data: {
+              systemPrompt: applyStartupContextToPrompt(agent.systemPrompt, suffix),
+            },
+          });
+        }
+      }
+      if (suffix && tx.agentConfig?.findMany && tx.agentConfig?.update) {
+        const existingConfigs = await tx.agentConfig.findMany({
+          where: { workspaceId },
+          select: { id: true, systemPrompt: true },
+        });
+        for (const cfg of existingConfigs) {
+          await tx.agentConfig.update({
+            where: { id: cfg.id },
+            data: {
+              systemPrompt: applyStartupContextToPrompt(cfg.systemPrompt, suffix),
+            },
+          });
+        }
+      }
     }
 
-    await tx.memory.createMany({
-      data: [
-        {
-          workspaceId,
-          category: MemoryCategory.STARTUP,
-          content: `Startup "${data.name.trim()}" (${data.stage} stage): ${data.idea}`,
-          sourceType: "onboarding",
-          confidence: ConfidenceLevel.CONFIRMED,
-        },
-        ...(data.targetCustomers
-          ? [
-              {
-                workspaceId,
-                category: MemoryCategory.CUSTOMER,
-                content: `Target customers: ${data.targetCustomers}${data.geographicMarket ? ` in ${data.geographicMarket}` : ""}`,
-                sourceType: "onboarding",
-                confidence: ConfidenceLevel.CONFIRMED,
-              },
-            ]
-          : []),
-        ...(data.majorChallenges
-          ? [
-              {
-                workspaceId,
-                category: MemoryCategory.STARTUP,
-                content: `Key founder-reported challenges: ${data.majorChallenges}`,
-                sourceType: "onboarding",
-                confidence: ConfidenceLevel.CONFIRMED,
-              },
-            ]
-          : []),
-      ],
-    });
+    const synced = await syncWorkspaceProgress(tx, workspaceId);
+    const serializedState = serializeWorkspaceState(synced);
 
-    return { founderProfile, startupProfile, roadmapId };
+    return {
+      workspaceId,
+      state: serializedState,
+      startupProfile: applied.startupProfile,
+      founderProfile: applied.founderProfile,
+    };
   });
+
+  const startupProfileId =
+    result.startupProfile &&
+    typeof result.startupProfile === "object" &&
+    "id" in result.startupProfile &&
+    typeof (result.startupProfile as { id?: unknown }).id === "string"
+      ? (result.startupProfile as { id: string }).id
+      : null;
 
   await recordAuditEvent({
     workspaceId,
     userId: access.user.id,
     action: "onboarding.complete",
     entityType: "StartupProfile",
-    entityId: result.startupProfile.id,
+    entityId: startupProfileId,
   });
 
   return NextResponse.json(result, { status: 201 });

@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { requireAuth } from "@/lib/auth-helpers";
+import { analyzeStartupAndTailorPlan } from "@/lib/ai/startup-analyzer";
 import { prisma } from "@/lib/prisma";
 import { onboardingSchema } from "@/lib/validation";
 import {
+  parseTailoredAnalysis,
   seedDefaultWorkspaceRelations,
   serializeWorkspaceState,
+  stripSecretsFromOnboardingData,
   syncWorkspaceProgress,
 } from "@/lib/workspace-serializer";
 
@@ -15,7 +18,15 @@ export async function GET() {
 
   const memberships = await prisma.workspaceMember.findMany({
     where: { userId: auth.user.id },
-    include: { workspace: true },
+    include: {
+      workspace: {
+        include: {
+          startupProfile: {
+            select: { onboardingCompleted: true },
+          },
+        },
+      },
+    },
     orderBy: { workspace: { updatedAt: "desc" } },
   });
 
@@ -27,6 +38,9 @@ export async function GET() {
     role: m.role,
     progressPercent: m.workspace.progressPercent,
     readinessScore: m.workspace.readinessScore,
+    onboardingCompleted: m.workspace.startupProfile
+      ? m.workspace.startupProfile.onboardingCompleted
+      : true,
     updatedAt: m.workspace.updatedAt.toISOString(),
   }));
 
@@ -56,6 +70,13 @@ export async function POST(request: Request) {
   }
 
   const data = parsed.data;
+  const rawAnalysis =
+    body && typeof body === "object" && "analysis" in body
+      ? (body as { analysis?: unknown }).analysis
+      : undefined;
+  const analysis =
+    parseTailoredAnalysis(rawAnalysis) ?? (await analyzeStartupAndTailorPlan(data));
+
   const founderName = auth.user.name?.trim() || "Founder";
   const founderRole = "Founder & Lead Builder";
 
@@ -67,10 +88,13 @@ export async function POST(request: Request) {
         description: data.description || null,
         targetMarket: data.targetAudience,
         stage: data.currentStage,
-        currentWeeklyGoal: `Complete 5 customer discovery calls to validate: "${data.tagline}"`,
+        currentWeeklyGoal: analysis.weeklyGoal,
+        readinessScore: analysis.calibratedReadinessScore,
         founderName,
         founderRole,
-        onboardingData: data as unknown as Prisma.InputJsonValue,
+        onboardingData: stripSecretsFromOnboardingData(
+          data
+        ) as unknown as Prisma.InputJsonValue,
       },
     });
 
@@ -85,6 +109,8 @@ export async function POST(request: Request) {
     await seedDefaultWorkspaceRelations(tx, workspace.id, data, {
       founderName,
       founderRole,
+      analysis,
+      userId: auth.user.id,
     });
 
     const synced = await syncWorkspaceProgress(tx, workspace.id);

@@ -1,6 +1,7 @@
 "use client";
 
 import { ProgressCard } from "@/components/dashboard/ProgressCard";
+import { ProjectMonitorCard } from "@/components/dashboard/ProjectMonitorCard";
 import { RunwayCard } from "@/components/dashboard/RunwayCard";
 import { MilestoneList } from "@/components/dashboard/MilestoneList";
 import { TaskList } from "@/components/dashboard/TaskList";
@@ -13,6 +14,7 @@ export function DashboardClient() {
   return (
     <>
       <ProgressCard project={project} />
+      <ProjectMonitorCard />
       <RunwayCard />
       <AgentStatusWidget />
       <MilestoneList milestones={milestones} />

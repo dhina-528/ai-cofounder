@@ -7,6 +7,7 @@ import { signIn } from "next-auth/react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Button, buttonVariants } from "@/components/ui/Button";
 import {
   AlertCircle,
@@ -87,6 +88,9 @@ function LoginForm() {
       className="w-full max-w-md p-6 sm:p-8"
     >
       <div className="mb-6 text-center space-y-2">
+        <div className="flex justify-center mb-1">
+          <BrandLogo size="lg" showWordmark={false} />
+        </div>
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-cyan/10 border border-brand-cyan/25 text-xs font-semibold text-brand-cyan">
           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Founder Workspace Access</span>

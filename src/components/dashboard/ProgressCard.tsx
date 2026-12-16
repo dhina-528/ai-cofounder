@@ -42,6 +42,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
     intelligenceReport = null,
     isGeneratingIntelligence = false,
     generateIntelligence,
+    onboardingCompleted = true,
   } = useStartup();
 
   const evidenceReadiness = computeEvidenceReadiness(project, tasks, artifacts);
@@ -141,6 +142,40 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
   };
   return (
     <div className="space-y-6">
+      {onboardingCompleted === false && (
+        <GlassCard
+          variant="accent-border"
+          hasReflection
+          className="p-5 bg-gradient-to-r from-[#1a1a15] via-[#141410] to-[#1a1a15] border-[rgba(201,168,76,0.42)]"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-[2px] bg-[#c9a84c]/15 text-[#e8c97a] border border-[#c9a84c]/30 shrink-0">
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#e8c97a]">
+                  Action Recommended · AI Startup Analysis
+                </span>
+                <h2 className="text-base font-bold text-[#fbf7ef]">
+                  Complete your AI Startup Analysis to tailor this workspace
+                </h2>
+                <p className="text-xs text-[#d4cfc4] max-w-2xl">
+                  Share your startup idea, target ICP, traction, and founder constraints so your AI Co-Founder can calibrate your readiness score, 90-day milestones, and initial action queue.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/onboarding"
+              className="px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.08em] rounded-[2px] bg-[#c9a84c] hover:bg-[#e8c97a] text-[#17140c] border border-[#c9a84c] transition-colors inline-flex items-center justify-center gap-2 shrink-0"
+            >
+              <span>Complete AI Startup Analysis</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        </GlassCard>
+      )}
+
       {/* Top Banner / Project Focus */}
       <GlassCard
         hasReflection

@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { MockChatMessage } from "@/lib/mock-data";
-import { Sparkles, ArrowRight, User } from "lucide-react";
+import { Sparkles, ArrowRight, User, Volume2, Square, Loader2 } from "lucide-react";
 
 export interface ExtendedChatMessage extends MockChatMessage {
   agentName?: string;
@@ -13,9 +13,17 @@ export interface ExtendedChatMessage extends MockChatMessage {
 
 interface ChatMessageProps {
   message: ExtendedChatMessage;
+  isSpeaking?: boolean;
+  isLoadingVoice?: boolean;
+  onToggleSpeak?: (message: ExtendedChatMessage) => void;
 }
 
-export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
+export const ChatMessage: React.FC<ChatMessageProps> = ({
+  message,
+  isSpeaking = false,
+  isLoadingVoice = false,
+  onToggleSpeak,
+}) => {
   const isAi = message.sender === "ai";
   const senderLabel = isAi ? message.agentName || "AI Co-Founder" : "You (Founder)";
 
@@ -57,6 +65,33 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
             <span className="px-1.5 py-0.5 rounded bg-navy-950 border border-slate-800 text-[9px] font-mono text-brand-cyan uppercase">
               {message.provider || message.mode}
             </span>
+          )}
+          {isAi && onToggleSpeak && (
+            <button
+              type="button"
+              onClick={() => onToggleSpeak(message)}
+              aria-label={
+                isSpeaking
+                  ? `Stop voice playback for ${senderLabel}`
+                  : `Listen to ${senderLabel}`
+              }
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[10px] font-mono transition-colors ${
+                isSpeaking
+                  ? "bg-[#c9a84c]/20 border-[#e8c97a] text-[#e8c97a]"
+                  : "bg-[#141410] border-[rgba(201,168,76,0.22)] text-[#d4cfc4] hover:border-[#e8c97a] hover:text-[#fbf7ef]"
+              }`}
+            >
+              {isLoadingVoice ? (
+                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+              ) : isSpeaking ? (
+                <Square className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-3 h-3" aria-hidden="true" />
+              )}
+              <span>
+                {isLoadingVoice ? "Synthesizing..." : isSpeaking ? "Stop" : "Listen"}
+              </span>
+            </button>
           )}
         </div>
 
