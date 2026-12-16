@@ -612,6 +612,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   isAuthenticatedRef.current = isAuthenticated;
 
   const applyWorkspaceState = useCallback((state: SerializedWorkspaceState) => {
+    skipNextMetricsRecalcRef.current = true;
     readinessBonusRef.current =
       typeof state.readinessBonus === "number" ? state.readinessBonus : 0;
     appliedScopeBonusRoutineIdsRef.current.clear();
