@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Clock, Play, Pause } from "lucide-react";
+import { Plus, Clock, Play, Pause, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
@@ -31,16 +31,24 @@ export default function AutomationsPage() {
   const [name, setName] = useState("");
   const [agentKey, setAgentKey] = useState("ALEX");
   const [frequency, setFrequency] = useState("daily");
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/automations`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/automations`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to load automations.");
+        return;
+      }
       const data = await res.json();
       setRoutines(data.routines || []);
       setRuns(data.runs || []);
+    } catch {
+      setError("Network error loading automations.");
     }
   }, [activeWorkspaceId]);
 
@@ -51,30 +59,51 @@ export default function AutomationsPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspaceId || !name.trim()) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/automations`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/automations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, agentKey, frequency }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to create routine.");
+      return;
+    }
     setName("");
     await load();
   };
 
   const toggle = async (r: RoutineItem) => {
     if (!activeWorkspaceId) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/automations`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/automations`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: r.id, enabled: !r.enabled }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to update routine status.");
+      return;
+    }
     await load();
   };
 
   return (
     <WorkspacePlatformShell
       title="Proactive Automations & Routines"
-      subtitle="Configure scheduled daily briefings, overdue task sweeps, and milestone checks secured via CRON_SECRET."
+      subtitle="Configure scheduled daily briefings, overdue task sweeps, and automated milestone monitoring."
     >
+      {error && (
+        <div
+          role="alert"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
       <GlassCard className="p-4">
         <form onSubmit={handleCreate} className="flex flex-wrap gap-2 items-center">
           <input

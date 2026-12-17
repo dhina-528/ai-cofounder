@@ -108,8 +108,8 @@ export const AgentsHub: React.FC = () => {
         {/* Quick Stats Pill */}
         <div className="flex items-center gap-3 bg-navy-900/80 border border-navy-800 rounded-xl p-2 px-4 text-xs font-mono">
           <div className="text-center px-2 border-r border-navy-800">
-            <p className="text-slate-400 text-[10px] uppercase">Active Agents</p>
-            <p className="text-emerald-400 font-bold text-sm">{activeCount} / {agents.length}</p>
+            <p className="text-slate-400 text-[10px] uppercase whitespace-nowrap">Active Agents</p>
+            <p className="text-emerald-400 font-bold text-sm whitespace-nowrap">{activeCount} / {agents.length}</p>
           </div>
           <div className="text-center px-2 border-r border-navy-800">
             <p className="text-slate-400 text-[10px] uppercase">Routines</p>

@@ -92,7 +92,7 @@ export function computeEvidenceReadiness(
         evidence:
           mrr > 0
             ? `$${mrr.toLocaleString()}/mo MRR`
-            : `${artifacts.length} artifacts verified`,
+            : `${artifacts.length} ${artifacts.length === 1 ? "artifact" : "artifacts"} verified`,
       },
       {
         id: "velocity",

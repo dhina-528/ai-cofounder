@@ -302,7 +302,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
             <span data-testid="interviews-count" className="text-2xl font-bold text-white">
               {project.metrics.interviewsCompleted}
             </span>
-            <span className="text-xs font-medium text-slate-400">/ 15 target calls</span>
+            <span className="text-xs font-medium text-slate-400"> / 15 target calls</span>
           </div>
           <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
@@ -378,7 +378,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
             <span data-testid="waitlist-count" className="text-2xl font-bold text-white">
               {project.metrics.waitlistCount}
             </span>
-            <span className="text-xs font-medium text-indigo-300">/ 500 target signups</span>
+            <span className="text-xs font-medium text-indigo-300"> / 500 target signups</span>
           </div>
           <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
@@ -450,7 +450,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
             5-Pillar Evidence Readiness Breakdown
           </span>
           <span className="text-[11px] font-mono text-[#e8c97a]">
-            {evidenceReadiness.totalScore}/100 · {evidenceReadiness.confidenceLabel}
+            Evidence Score: {evidenceReadiness.totalScore}/100 · {evidenceReadiness.confidenceLabel}
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

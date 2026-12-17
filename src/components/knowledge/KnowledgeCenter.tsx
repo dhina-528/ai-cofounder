@@ -1024,7 +1024,7 @@ export const KnowledgeCenter: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                 {[
-                  { id: "gemini", name: "Google Gemini 1.5", badge: "Fast & High Token Limit" },
+                  { id: "gemini", name: "Google Gemini 2.5 / 3.5", badge: "Fast & Native TTS" },
                   { id: "anthropic", name: "Claude 3.5 Haiku / Sonnet", badge: "Agent SDK Optimized" },
                   { id: "openai", name: "OpenAI GPT-4o Mini", badge: "Direct Reasoning" },
                 ].map((item) => {

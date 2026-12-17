@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, DollarSign } from "lucide-react";
+import { Plus, Trash2, DollarSign, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
@@ -41,16 +41,24 @@ export default function FinancePage() {
   const [amount, setAmount] = useState("");
   const [isRecurring, setIsRecurring] = useState(true);
   const [isEstimate, setIsEstimate] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/finance`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/finance`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to load financial records.");
+        return;
+      }
       const data = await res.json();
       setRecords(data.records || []);
       setMetrics(data.metrics || null);
+    } catch {
+      setError("Network error loading financial records.");
     }
   }, [activeWorkspaceId]);
 
@@ -61,7 +69,8 @@ export default function FinancePage() {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspaceId || !amount) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/finance`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/finance`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -72,23 +81,43 @@ export default function FinancePage() {
         isEstimate,
       }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to save financial record.");
+      return;
+    }
     setAmount("");
     await load();
   };
 
   const remove = async (id: string) => {
     if (!activeWorkspaceId) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/finance?id=${id}`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/finance?id=${id}`, {
       method: "DELETE",
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to delete financial record.");
+      return;
+    }
     await load();
   };
 
   return (
     <WorkspacePlatformShell
       title="Finance & Runway Intelligence"
-      subtitle="Track actual income and expenses separately from estimated projections. Never fabricates financial figures."
+      subtitle="Track actual income and expenses separately from estimated projections without fabricated figures."
     >
+      {error && (
+        <div
+          role="alert"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
       {metrics && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <GlassCard className="p-5">
@@ -103,10 +132,10 @@ export default function FinancePage() {
             <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#928a79]">
               Monthly Burn Rate
             </div>
-            <div className="text-2xl font-bold text-[#fbf7ef] mt-1 font-mono">
+            <div className="text-xl sm:text-2xl font-bold text-[#fbf7ef] mt-1 font-mono whitespace-nowrap">
               {metrics.monthlyBurnRate !== null
                 ? `$${metrics.monthlyBurnRate.toLocaleString()}/mo`
-                : "Insufficient data"}
+                : "No burn data"}
             </div>
           </GlassCard>
           <GlassCard className="p-5">
@@ -157,6 +186,7 @@ export default function FinancePage() {
             <label className="block text-[11px] font-mono text-[#928a79] mb-1">Amount (USD)</label>
             <input
               type="number"
+              min="0.01"
               step="0.01"
               required
               value={amount}

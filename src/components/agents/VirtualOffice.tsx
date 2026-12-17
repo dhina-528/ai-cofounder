@@ -41,8 +41,9 @@ function deriveAgentDeskInfo(
   const lastRunLabel =
     latestLog?.executedAt || latestRoutineRun || "No persisted executions yet.";
   const startupLabel = project?.name || "your startup";
-  const weeklyGoalText = project?.currentWeeklyGoal?.trim()
-    ? `Goal: ${project.currentWeeklyGoal}`
+  const normalizedWeeklyGoal = project?.currentWeeklyGoal?.trim().replace(/\.+$/, "");
+  const weeklyGoalText = normalizedWeeklyGoal
+    ? `Goal: ${normalizedWeeklyGoal}`
     : `Supporting ${startupLabel}`;
 
   if (!agent.enabled) {
@@ -93,7 +94,7 @@ function deriveAgentDeskInfo(
   if (primaryRoutine) {
     return {
       statusLabel: "ready",
-      thought: `Ready for "${primaryRoutine.name}". ${weeklyGoalText}.`,
+      thought: `Ready for "${primaryRoutine.name.replace(/\.+$/, "")}". ${weeklyGoalText}.`,
       lastRunLabel,
       dotClass: "bg-emerald-400",
       textClass: "text-emerald-400",
@@ -103,7 +104,9 @@ function deriveAgentDeskInfo(
   return {
     statusLabel: "idle",
     thought: agent.systemPrompt
-      ? `${agent.systemPrompt} (${weeklyGoalText})`
+      ? agent.systemPrompt.includes("Weekly Goal:")
+        ? agent.systemPrompt
+        : `${agent.systemPrompt} (${weeklyGoalText})`
       : `Standing by. ${weeklyGoalText}.`,
     lastRunLabel,
     dotClass: "bg-cyan-400",

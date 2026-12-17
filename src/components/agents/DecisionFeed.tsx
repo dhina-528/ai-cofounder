@@ -128,7 +128,7 @@ export const DecisionFeed: React.FC = () => {
       agentAvatar: b.resolved ? "✓" : "⚠️",
       headline: b.title,
       detail: b.suggestedAction || "Review mitigation plan.",
-      timestamp: b.resolved ? "Resolved" : `${b.severity} severity`,
+      timestamp: b.resolved ? "Resolved blocker" : "Open blocker",
       badge: b.resolved ? "Resolved" : b.severity,
       badgeTone: b.resolved
         ? "emerald"

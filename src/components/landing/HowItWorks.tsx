@@ -43,7 +43,7 @@ const DELIVERABLES: DeliverableCard[] = [
   },
   {
     id: "next-moves",
-    title: "Your next moves",
+    title: "Weekly sprint moves",
     badge: "Playbook",
     subtitle: "Prioritized 7-day action queue",
     summary:
@@ -153,10 +153,24 @@ const WORKING_ROOMS = [
   },
 ];
 
-export const HowItWorks: React.FC = () => {
+export interface HowItWorksProps {
+  filmModalOpen?: boolean;
+  onFilmModalOpenChange?: (open: boolean) => void;
+}
+
+export const HowItWorks: React.FC<HowItWorksProps> = ({
+  filmModalOpen: controlledFilmOpen,
+  onFilmModalOpenChange,
+}) => {
   const [selectedDeliverable, setSelectedDeliverable] = useState<DeliverableCard | null>(null);
   const [activeStageIdx, setActiveStageIdx] = useState(0);
-  const [filmModalOpen, setFilmModalOpen] = useState(false);
+  const [internalFilmModalOpen, setInternalFilmModalOpen] = useState(false);
+  const filmModalOpen =
+    controlledFilmOpen !== undefined ? controlledFilmOpen : internalFilmModalOpen;
+  const setFilmModalOpen = (open: boolean) => {
+    setInternalFilmModalOpen(open);
+    onFilmModalOpenChange?.(open);
+  };
 
   const activeStage = STAGES[activeStageIdx];
 
@@ -164,12 +178,13 @@ export const HowItWorks: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSelectedDeliverable(null);
-        setFilmModalOpen(false);
+        setInternalFilmModalOpen(false);
+        onFilmModalOpenChange?.(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [onFilmModalOpenChange]);
 
   return (
     <>
@@ -246,53 +261,101 @@ export const HowItWorks: React.FC = () => {
         </div>
 
         <div className="mt-11 mask-edges marquee-pause overflow-hidden">
-          <ul className="flex w-max animate-fw-drift py-2">
-            {[...DELIVERABLES, ...DELIVERABLES].map((item, idx) => (
-              <li
-                key={`${item.id}-${idx}`}
-                className="w-[290px] sm:w-[390px] mr-5 sm:mr-7 shrink-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => setSelectedDeliverable(item)}
-                  aria-label={`${item.title}: see how it gets made`}
-                  className="group w-full text-left grid gap-3.5"
+          <div className="flex w-max animate-fw-drift py-2">
+            <ul className="flex items-stretch">
+              {DELIVERABLES.map((item) => (
+                <li
+                  key={`primary-${item.id}`}
+                  className="w-[290px] sm:w-[390px] mr-5 sm:mr-7 shrink-0"
                 >
-                  <div className="relative aspect-[3/2] w-full overflow-hidden border border-[rgba(201,168,76,0.28)] group-hover:border-[#c9a84c] bg-[#141410] rounded-[2px] p-5 flex flex-col justify-between transition-colors">
-                    <div className="absolute inset-0 bg-gradient-to-br from-[#1d1a11] via-[#141410] to-[#0d0d0b]" />
-                    <div className="relative z-10 flex items-center justify-between">
-                      {item.badge ? (
-                        <span className="px-2.5 py-1 bg-[#c9a84c] text-[#17140c] text-[10px] font-sans font-bold uppercase tracking-[0.12em]">
-                          {item.badge}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#928a79]">
-                          {item.agents}
-                        </span>
-                      )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDeliverable(item)}
+                    aria-label={`${item.title}: see how it gets made`}
+                    className="group w-full text-left grid gap-3.5"
+                  >
+                    <div className="relative aspect-[3/2] w-full overflow-hidden border border-[rgba(201,168,76,0.28)] group-hover:border-[#c9a84c] bg-[#141410] rounded-[2px] p-5 flex flex-col justify-between transition-colors">
+                      <div className="absolute inset-0 bg-gradient-to-br from-[#1d1a11] via-[#141410] to-[#0d0d0b]" />
+                      <div className="relative z-10 flex items-center justify-between">
+                        {item.badge ? (
+                          <span className="px-2.5 py-1 bg-[#c9a84c] text-[#17140c] text-[10px] font-sans font-bold uppercase tracking-[0.12em]">
+                            {item.badge}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#928a79]">
+                            {item.agents}
+                          </span>
+                        )}
+                      </div>
+                      <div className="relative z-10 pr-10">
+                        <p className="font-serif text-xl sm:text-2xl text-[#fbf7ef] leading-tight">
+                          {item.subtitle}
+                        </p>
+                        <p className="mt-1.5 text-xs text-[#928a79] line-clamp-2">
+                          {item.summary}
+                        </p>
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-3.5 bottom-3.5 z-10 w-9 h-9 rounded-full bg-[#0d0d0b]/85 group-hover:bg-[#c9a84c] border border-[rgba(201,168,76,0.3)] text-[#e8c97a] group-hover:text-[#17140c] flex items-center justify-center transition-colors"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </span>
                     </div>
-                    <div className="relative z-10 pr-10">
-                      <p className="font-serif text-xl sm:text-2xl text-[#fbf7ef] leading-tight">
-                        {item.subtitle}
-                      </p>
-                      <p className="mt-1.5 text-xs text-[#928a79] line-clamp-2">
-                        {item.summary}
-                      </p>
-                    </div>
-                    <span
-                      aria-hidden="true"
-                      className="absolute right-3.5 bottom-3.5 z-10 w-9 h-9 rounded-full bg-[#0d0d0b]/85 group-hover:bg-[#c9a84c] border border-[rgba(201,168,76,0.3)] text-[#e8c97a] group-hover:text-[#17140c] flex items-center justify-center transition-colors"
-                    >
-                      <Plus className="w-4 h-4" />
+                    <span className="font-serif text-xl sm:text-2xl font-medium text-[#fbf7ef]">
+                      {item.title}
                     </span>
-                  </div>
-                  <span className="font-serif text-xl sm:text-2xl font-medium text-[#fbf7ef]">
-                    {item.title}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <ul aria-hidden="true" className="flex items-stretch">
+              {DELIVERABLES.map((item) => (
+                <li
+                  key={`clone-${item.id}`}
+                  className="w-[290px] sm:w-[390px] mr-5 sm:mr-7 shrink-0"
+                >
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={() => setSelectedDeliverable(item)}
+                    className="group w-full text-left grid gap-3.5"
+                  >
+                    <div className="relative aspect-[3/2] w-full overflow-hidden border border-[rgba(201,168,76,0.28)] group-hover:border-[#c9a84c] bg-[#141410] rounded-[2px] p-5 flex flex-col justify-between transition-colors">
+                      <div className="absolute inset-0 bg-gradient-to-br from-[#1d1a11] via-[#141410] to-[#0d0d0b]" />
+                      <div className="relative z-10 flex items-center justify-between">
+                        {item.badge ? (
+                          <span className="px-2.5 py-1 bg-[#c9a84c] text-[#17140c] text-[10px] font-sans font-bold uppercase tracking-[0.12em]">
+                            {item.badge}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#928a79]">
+                            {item.agents}
+                          </span>
+                        )}
+                      </div>
+                      <div className="relative z-10 pr-10">
+                        <p className="font-serif text-xl sm:text-2xl text-[#fbf7ef] leading-tight">
+                          {item.subtitle}
+                        </p>
+                        <p className="mt-1.5 text-xs text-[#928a79] line-clamp-2">
+                          {item.summary}
+                        </p>
+                      </div>
+                      <span
+                        className="absolute right-3.5 bottom-3.5 z-10 w-9 h-9 rounded-full bg-[#0d0d0b]/85 group-hover:bg-[#c9a84c] border border-[rgba(201,168,76,0.3)] text-[#e8c97a] group-hover:text-[#17140c] flex items-center justify-center transition-colors"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <span className="font-serif text-xl sm:text-2xl font-medium text-[#fbf7ef]">
+                      {item.title}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
         <p className="max-w-[1240px] mx-auto px-5 sm:px-8 lg:px-12 mt-6 text-xs text-[#928a79]">
@@ -597,7 +660,7 @@ export const HowItWorks: React.FC = () => {
             <div className="mt-px p-4 border border-[rgba(201,168,76,0.2)] bg-[#0d0d0b]/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <strong className="text-[#fbf7ef] font-semibold">
                 All plans include all features.
-              </strong>
+              </strong>{" "}
               <span className="text-[#928a79]">
                 No feature gates. Hosting/custom domains start at $10/mo.
               </span>
@@ -610,7 +673,7 @@ export const HowItWorks: React.FC = () => {
       <section className="py-24 sm:py-32 px-5 sm:px-8 lg:px-12 text-center">
         <div className="max-w-4xl mx-auto">
           <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#c9a84c] mb-5">
-            Ready when you are
+            Always-on execution
           </p>
           <h2 className="font-serif font-medium text-[#fbf7ef] text-[clamp(44px,6vw,96px)] leading-[0.92]">
             Build with a cofounder that{" "}
@@ -619,7 +682,7 @@ export const HowItWorks: React.FC = () => {
           <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
             <Link href="/onboarding">
               <Button variant="primary" size="lg">
-                Sign Up Online
+                Create Your Workspace
               </Button>
             </Link>
             <Link href="/dashboard">
@@ -708,7 +771,7 @@ export const HowItWorks: React.FC = () => {
               id="film-modal-title"
               className="mt-5 font-serif text-3xl font-medium text-[#fbf7ef]"
             >
-              A partner, <em className="text-[#c9a84c] italic">not another tool.</em>
+              Built for momentum, <em className="text-[#c9a84c] italic">not busywork.</em>
             </h3>
             <p className="mt-4 text-sm text-[#d4cfc4] font-light leading-relaxed">
               Most founders don’t stall because they lack prompts — they stall because every tool

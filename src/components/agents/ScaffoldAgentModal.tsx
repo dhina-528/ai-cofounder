@@ -291,7 +291,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                 className="w-full px-3 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
               >
                 <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
-                <option value="gemini-1-5-flash">Gemini 1.5 Flash</option>
+                <option value="gemini-1-5-flash">Gemini Flash (2.5 / 3.5)</option>
                 <option value="gpt-4o-mini">GPT-4o Mini</option>
                 <option value="claude-3-5-haiku">Claude 3.5 Haiku</option>
               </select>

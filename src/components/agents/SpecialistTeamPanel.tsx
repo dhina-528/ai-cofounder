@@ -196,7 +196,7 @@ export const SpecialistTeamPanel: React.FC = () => {
           </h3>
         </div>
         <p className="text-xs text-[#928a79]">
-          Run ALEX → SCOUT → NEXUS → FINN → PULSE sequentially on a strategic objective. Outputs synthesize into deliverables and a Proposed Decision.
+          Run the default 5-agent executive sequence (ALEX → SCOUT → NEXUS → FINN → PULSE) on a strategic objective to synthesize deliverables and a Proposed Decision, or invoke all 6 specialists (including LEGALIS) individually below.
         </p>
         <form onSubmit={handleOrchestrate} className="flex flex-col sm:flex-row gap-2.5">
           <input

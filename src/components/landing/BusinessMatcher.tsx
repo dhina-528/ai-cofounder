@@ -45,15 +45,28 @@ export const IntegrationsMarquee: React.FC = () => {
       </p>
       <div className="mask-edges marquee-pause overflow-hidden">
         <div className="flex w-max animate-marquee-slow">
-          {[...TOOLS, ...TOOLS].map((tool, i) => (
-            <div
-              key={`${tool}-${i}`}
-              className="mx-6 sm:mx-10 flex items-center gap-2.5 text-sm sm:text-base font-sans font-medium text-[#d4cfc4]/75 hover:text-[#e8c97a] transition-colors whitespace-nowrap"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#c9a84c]/50" />
-              <span>{tool}</span>
-            </div>
-          ))}
+          <div className="flex items-center">
+            {TOOLS.map((tool, i) => (
+              <div
+                key={`primary-${tool}-${i}`}
+                className="mx-6 sm:mx-10 flex items-center gap-2.5 text-sm sm:text-base font-sans font-medium text-[#d4cfc4]/75 hover:text-[#e8c97a] transition-colors whitespace-nowrap"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#c9a84c]/50" />
+                <span>{tool}</span>
+              </div>
+            ))}
+          </div>
+          <div aria-hidden="true" className="flex items-center">
+            {TOOLS.map((tool, i) => (
+              <div
+                key={`clone-${tool}-${i}`}
+                className="mx-6 sm:mx-10 flex items-center gap-2.5 text-sm sm:text-base font-sans font-medium text-[#d4cfc4]/75 hover:text-[#e8c97a] transition-colors whitespace-nowrap"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#c9a84c]/50" />
+                <span>{tool}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </section>
@@ -88,8 +101,8 @@ export const BusinessMatcher: React.FC = () => {
             Built for <em className="text-[#c9a84c] italic font-normal">yours.</em>
           </h2>
           <p className="mt-5 text-[15px] sm:text-base text-[#928a79] font-light leading-[1.7] max-w-[420px]">
-            From food trucks to fintech, your cofounder is tuned to the language, metrics, and
-            first moves of 230+ business types across 12 industries.
+            From food trucks to fintech, your workspace adapts to the vocabulary, unit economics,
+            and launch playbooks of your exact category.
           </p>
         </div>
 

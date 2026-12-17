@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { BarChart3 } from "lucide-react";
+import { BarChart3, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useStartup } from "@/context/StartupContext";
@@ -43,17 +43,32 @@ interface ReportsPayload {
   };
 }
 
+function formatUsd(amount: number): string {
+  if (!Number.isFinite(amount) || amount === 0) return "$0.00";
+  if (Math.abs(amount) < 0.01) return `$${amount.toFixed(4)}`;
+  return `$${amount.toFixed(2)}`;
+}
+
 export default function ReportsPage() {
   const { activeWorkspaceId } = useStartup();
   const [data, setData] = useState<ReportsPayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/reports`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/reports`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Unable to load observability metrics.");
+        return;
+      }
       setData(await res.json());
+    } catch {
+      setError("Network error loading observability metrics.");
     }
   }, [activeWorkspaceId]);
 
@@ -66,7 +81,15 @@ export default function ReportsPage() {
       title="Startup Reports & AI Cost Observability"
       subtitle="Live execution velocity, agent reliability, CRM conversion, and token usage metrics."
     >
-      {!data ? (
+      {error ? (
+        <div
+          role="alert"
+          className="p-4 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      ) : !data ? (
         <GlassCard className="p-8 text-center text-sm text-[#928a79]">
           <BarChart3 className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
           Loading workspace observability metrics...
@@ -102,7 +125,7 @@ export default function ReportsPage() {
                 AI Tokens & Cost
               </div>
               <div className="text-2xl font-bold text-[#e8c97a] mt-1 font-mono">
-                ${data.aiUsage.totalEstimatedCostUsd}
+                {formatUsd(data.aiUsage.totalEstimatedCostUsd)}
               </div>
               <div className="text-[11px] text-[#928a79] mt-1">
                 {data.aiUsage.totalTokens.toLocaleString()} total tokens
@@ -139,7 +162,7 @@ export default function ReportsPage() {
                       </span>
                     </div>
                     <div className="text-[#d4cfc4] font-mono">
-                      {u.promptTokens + u.completionTokens} tok · ${u.estimatedCostUsd}
+                      {u.promptTokens + u.completionTokens} tok · {formatUsd(u.estimatedCostUsd)}
                     </div>
                   </div>
                 ))}

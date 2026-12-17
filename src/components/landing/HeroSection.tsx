@@ -106,11 +106,13 @@ const SMB_VERTICALS = [
 export interface HeroSectionProps {
   audienceMode?: "tech" | "smb";
   onAudienceChange?: (mode: "tech" | "smb") => void;
+  onWatchLaunchFilm?: () => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   audienceMode = "tech",
   onAudienceChange,
+  onWatchLaunchFilm,
 }) => {
   const [filter, setFilter] = useState<"all" | "women" | "men">("all");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -239,15 +241,27 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   Sign Up Online
                 </Button>
               </Link>
-              <a href="#launch-film">
+              {onWatchLaunchFilm ? (
                 <Button
+                  type="button"
                   variant="secondary"
                   size="lg"
+                  onClick={onWatchLaunchFilm}
                   rightIcon={<Play className="w-3.5 h-3.5 text-[#c9a84c] fill-[#c9a84c]" />}
                 >
                   Watch The Launch Film
                 </Button>
-              </a>
+              ) : (
+                <a href="#launch-film">
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    rightIcon={<Play className="w-3.5 h-3.5 text-[#c9a84c] fill-[#c9a84c]" />}
+                  >
+                    Watch The Launch Film
+                  </Button>
+                </a>
+              )}
             </div>
 
             {/* Social Proof */}
