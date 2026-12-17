@@ -289,7 +289,7 @@ export const AgentRoster: React.FC = () => {
 
                 {/* System Prompt snippet */}
                 <p className="text-xs text-slate-400 italic bg-navy-950/60 p-3 rounded-xl border border-slate-800/80 leading-relaxed">
-                  &ldquo;{agent.systemPrompt}&rdquo;
+                  &ldquo;{agent.systemPrompt.replace(/\.+\)\.?$/, ").")}&rdquo;
                 </p>
 
                 {/* Skills tags */}

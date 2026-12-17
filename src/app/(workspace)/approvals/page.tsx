@@ -29,12 +29,19 @@ export default function ApprovalsPage() {
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/approvals`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/approvals`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Unable to load approval queue.");
+        return;
+      }
       const data = await res.json();
       setActions(data.actions || []);
+    } catch {
+      setError("Network error loading approval queue.");
     }
   }, [activeWorkspaceId]);
 

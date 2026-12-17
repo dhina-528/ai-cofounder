@@ -25,12 +25,19 @@ export default function IntegrationsPage() {
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/integrations`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/integrations`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Unable to load integrations.");
+        return;
+      }
       const data = await res.json();
       setIntegrations(data.integrations || []);
+    } catch {
+      setError("Network error loading integrations.");
     }
   }, [activeWorkspaceId]);
 

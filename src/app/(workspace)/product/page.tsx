@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, Boxes } from "lucide-react";
+import { Plus, Trash2, Boxes, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
@@ -30,15 +30,23 @@ export default function ProductStudioPage() {
   const [impact, setImpact] = useState("3");
   const [confidence] = useState("0.8");
   const [effort, setEffort] = useState("2");
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to load product backlog.");
+        return;
+      }
       const data = await res.json();
       setFeatures(data.features || []);
+    } catch {
+      setError("Network error loading product backlog.");
     }
   }, [activeWorkspaceId]);
 
@@ -49,37 +57,55 @@ export default function ProductStudioPage() {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspaceId || !title.trim()) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title,
         priorityFramework: framework,
-        reach: Number(reach),
-        impact: Number(impact),
+        reach: Math.max(0, Number(reach) || 0),
+        impact: Math.max(1, Number(impact) || 1),
         confidence: Number(confidence),
-        effort: Number(effort),
+        effort: Math.max(0.5, Number(effort) || 1),
       }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to add product feature.");
+      return;
+    }
     setTitle("");
     await load();
   };
 
   const updateStatus = async (id: string, status: string) => {
     if (!activeWorkspaceId) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to update feature status.");
+      return;
+    }
     await load();
   };
 
   const remove = async (id: string) => {
     if (!activeWorkspaceId) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/product?id=${id}`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product?id=${id}`, {
       method: "DELETE",
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to delete feature.");
+      return;
+    }
     await load();
   };
 
@@ -88,6 +114,15 @@ export default function ProductStudioPage() {
       title="Product Studio & Feature Prioritization"
       subtitle="Score MVP features using RICE, ICE, or MoSCoW, manage feature lifecycle, and prevent scope creep."
     >
+      {error && (
+        <div
+          role="alert"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
       <GlassCard className="p-5">
         <form onSubmit={handleAdd} className="grid grid-cols-2 md:grid-cols-7 gap-3 items-end">
           <div className="col-span-2">
@@ -119,6 +154,7 @@ export default function ProductStudioPage() {
             <label className="block text-[11px] font-mono text-[#928a79] mb-1">Reach</label>
             <input
               type="number"
+              min="0"
               value={reach}
               onChange={(e) => setReach(e.target.value)}
               className="w-full px-2.5 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
@@ -128,6 +164,8 @@ export default function ProductStudioPage() {
             <label className="block text-[11px] font-mono text-[#928a79] mb-1">Impact (1-10)</label>
             <input
               type="number"
+              min="1"
+              max="10"
               step="0.5"
               value={impact}
               onChange={(e) => setImpact(e.target.value)}
@@ -138,6 +176,7 @@ export default function ProductStudioPage() {
             <label className="block text-[11px] font-mono text-[#928a79] mb-1">Effort (wks)</label>
             <input
               type="number"
+              min="0.5"
               step="0.5"
               value={effort}
               onChange={(e) => setEffort(e.target.value)}

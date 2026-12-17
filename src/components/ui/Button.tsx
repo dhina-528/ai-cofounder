@@ -79,7 +79,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ) : (
           leftIcon
         )}
-        {children !== undefined && children !== null && <span>{children}</span>}
+        {children !== undefined && children !== null && (
+          <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+            {children}
+          </span>
+        )}
         {!isLoading && rightIcon}
       </button>
     );

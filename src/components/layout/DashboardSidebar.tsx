@@ -362,24 +362,24 @@ export const DashboardSidebar: React.FC = () => {
                   href={link.href}
                   aria-current={isActive ? "page" : undefined}
                   onClick={onNavigate}
-                  className={`group flex items-center justify-between px-3 py-2.5 rounded-[2px] text-xs font-medium transition-all ${
+                  className={`group flex items-center justify-between gap-2 px-3 py-2.5 rounded-[2px] text-xs font-medium transition-all ${
                     isActive
                       ? "bg-gradient-to-r from-[#c9a84c]/18 via-[#c9a84c]/6 to-transparent text-[#fbf7ef] border-l-2 border-[#c9a84c] font-semibold"
                       : "text-[#928a79] hover:text-[#f5f0e8] hover:bg-[#141410]"
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <Icon
                       aria-hidden="true"
-                      className={`w-4 h-4 ${
+                      className={`w-4 h-4 shrink-0 ${
                         isActive ? "text-[#e8c97a]" : "text-[#928a79]"
                       }`}
                     />
-                    <span>{link.label}</span>
+                    <span className="truncate">{link.label}</span>
                   </div>
                   {link.badge && (
                     <span
-                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] ${
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] whitespace-nowrap shrink-0 ${
                         isActive
                           ? "bg-[#c9a84c]/20 text-[#e8c97a]"
                           : "bg-[#1a1a15] text-[#928a79]"

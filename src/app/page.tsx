@@ -14,6 +14,7 @@ import { HowItWorks } from "@/components/landing/HowItWorks";
 export default function HomePage() {
   const [audienceMode, setAudienceMode] = useState<"tech" | "smb">("tech");
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
+  const [launchFilmOpen, setLaunchFilmOpen] = useState(false);
 
   useEffect(() => {
     const onScroll = () => {
@@ -34,11 +35,15 @@ export default function HomePage() {
         <HeroSection
           audienceMode={audienceMode}
           onAudienceChange={setAudienceMode}
+          onWatchLaunchFilm={() => setLaunchFilmOpen(true)}
         />
         <IntegrationsMarquee />
         <BusinessMatcher />
         <FeatureSection />
-        <HowItWorks />
+        <HowItWorks
+          filmModalOpen={launchFilmOpen}
+          onFilmModalOpenChange={setLaunchFilmOpen}
+        />
       </main>
       <Footer />
     </div>

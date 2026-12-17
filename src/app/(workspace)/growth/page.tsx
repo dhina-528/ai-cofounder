@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Rocket, Megaphone, Briefcase } from "lucide-react";
+import { Plus, Rocket, Megaphone, Briefcase, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
@@ -24,15 +24,23 @@ export default function GrowthAndLaunchPage() {
   const [launchTitle, setLaunchTitle] = useState("");
   const [invName, setInvName] = useState("");
   const [invFirm, setInvFirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, { cache: "no-store" });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, { cache: "no-store" });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to load growth pipeline.");
+        return;
+      }
       const data = await res.json();
       setCampaigns(data.campaigns || []);
       setLaunchItems(data.launchItems || []);
       setInvestors(data.investors || []);
+    } catch {
+      setError("Network error loading growth pipeline.");
     }
   }, [activeWorkspaceId]);
 
@@ -43,11 +51,17 @@ export default function GrowthAndLaunchPage() {
   const addCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspaceId || !campName.trim()) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ entity: "campaign", name: campName, channel: campChannel }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to add campaign.");
+      return;
+    }
     setCampName("");
     await load();
   };
@@ -55,18 +69,25 @@ export default function GrowthAndLaunchPage() {
   const addLaunchItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspaceId || !launchTitle.trim()) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ entity: "launch", title: launchTitle }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to add launch checklist item.");
+      return;
+    }
     setLaunchTitle("");
     await load();
   };
 
   const toggleLaunch = async (id: string, current: string) => {
     if (!activeWorkspaceId) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -75,17 +96,28 @@ export default function GrowthAndLaunchPage() {
         status: current === "done" ? "todo" : "done",
       }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to update launch checklist item.");
+      return;
+    }
     await load();
   };
 
   const addInvestor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspaceId || !invName.trim()) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/growth`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ entity: "investor", name: invName, firm: invFirm }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to add investor.");
+      return;
+    }
     setInvName("");
     setInvFirm("");
     await load();
@@ -96,6 +128,15 @@ export default function GrowthAndLaunchPage() {
       title="Growth, Launch & Fundraising"
       subtitle="Manage marketing campaigns, launch readiness checklist, and investor pipeline."
     >
+      {error && (
+        <div
+          role="alert"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <GlassCard className="p-5 space-y-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#fbf7ef]">
@@ -126,17 +167,23 @@ export default function GrowthAndLaunchPage() {
             </div>
           </form>
           <div className="space-y-2">
-            {campaigns.map((c) => (
-              <div
-                key={c.id}
-                className="p-3 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] text-xs"
-              >
-                <div className="font-semibold text-[#fbf7ef]">{c.name}</div>
-                <div className="text-[#928a79]">
-                  {c.channel} · {c.status}
+            {campaigns.length === 0 ? (
+              <p className="text-xs text-[#928a79] p-3 rounded-[2px] border border-dashed border-[rgba(201,168,76,0.16)] text-center">
+                No marketing campaigns added yet.
+              </p>
+            ) : (
+              campaigns.map((c) => (
+                <div
+                  key={c.id}
+                  className="p-3 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] text-xs"
+                >
+                  <div className="font-semibold text-[#fbf7ef]">{c.name}</div>
+                  <div className="text-[#928a79]">
+                    {c.channel} · {c.status}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </GlassCard>
 
@@ -155,23 +202,30 @@ export default function GrowthAndLaunchPage() {
               className="flex-1 px-3 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
             />
             <Button type="submit" size="sm" variant="outline">
+              <Plus className="w-3.5 h-3.5" />
               Add
             </Button>
           </form>
           <div className="space-y-2">
-            {launchItems.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                onClick={() => toggleLaunch(l.id, l.status)}
-                className="w-full text-left p-3 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] text-xs flex items-center justify-between"
-              >
-                <span className={l.status === "done" ? "line-through text-[#928a79]" : "text-[#fbf7ef]"}>
-                  {l.title}
-                </span>
-                <span className="text-[10px] font-mono uppercase text-[#e8c97a]">{l.status}</span>
-              </button>
-            ))}
+            {launchItems.length === 0 ? (
+              <p className="text-xs text-[#928a79] p-3 rounded-[2px] border border-dashed border-[rgba(201,168,76,0.16)] text-center">
+                No launch checklist items yet.
+              </p>
+            ) : (
+              launchItems.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => toggleLaunch(l.id, l.status)}
+                  className="w-full text-left p-3 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] text-xs flex items-center justify-between"
+                >
+                  <span className={l.status === "done" ? "line-through text-[#928a79]" : "text-[#fbf7ef]"}>
+                    {l.title}
+                  </span>
+                  <span className="text-[10px] font-mono uppercase text-[#e8c97a]">{l.status}</span>
+                </button>
+              ))
+            )}
           </div>
         </GlassCard>
 
@@ -197,23 +251,30 @@ export default function GrowthAndLaunchPage() {
                 placeholder="Firm"
                 className="flex-1 px-3 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
               />
-              <Button type="submit" size="sm" variant="secondary">
+              <Button type="submit" size="sm" variant="outline">
+                <Plus className="w-3.5 h-3.5" />
                 Add
               </Button>
             </div>
           </form>
           <div className="space-y-2">
-            {investors.map((inv) => (
-              <div
-                key={inv.id}
-                className="p-3 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] text-xs"
-              >
-                <div className="font-semibold text-[#fbf7ef]">{inv.name}</div>
-                <div className="text-[#928a79]">
-                  {inv.firm || "Angel"} · {inv.status}
+            {investors.length === 0 ? (
+              <p className="text-xs text-[#928a79] p-3 rounded-[2px] border border-dashed border-[rgba(201,168,76,0.16)] text-center">
+                No investors tracked yet.
+              </p>
+            ) : (
+              investors.map((inv) => (
+                <div
+                  key={inv.id}
+                  className="p-3 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] text-xs"
+                >
+                  <div className="font-semibold text-[#fbf7ef]">{inv.name}</div>
+                  <div className="text-[#928a79]">
+                    {inv.firm || "Angel"} · {inv.status}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </GlassCard>
       </div>

@@ -103,8 +103,8 @@ export const FeatureSection: React.FC = () => {
               <em className="text-[#c9a84c] italic font-normal">work with.</em>
             </h2>
             <p className="mt-5 text-[15px] sm:text-base text-[#928a79] font-light leading-[1.7] max-w-[420px]">
-              For startup founders, your cofounder keeps GTM, product, fundraising, metrics, and
-              the next five moves in view — then briefs AI specialists who move traction forward.
+              For startup founders, your partner keeps GTM, product, fundraising, and core metrics
+              in focus — then dispatches AI specialists who turn strategy into shipped traction.
             </p>
           </div>
 
@@ -331,7 +331,7 @@ export const FeatureSection: React.FC = () => {
             </p>
             <h2 className="font-serif font-medium text-[#fbf7ef] text-[clamp(38px,4.5vw,68px)] leading-[0.98]">
               One founder.{" "}
-              <em className="text-[#c9a84c] italic font-normal block">One cofounder.</em>
+              <em className="text-[#c9a84c] italic font-normal block">One cofounder.</em>{" "}
               One AI team.
             </h2>
             <p className="mt-5 text-[15px] sm:text-base text-[#928a79] font-light leading-[1.7] max-w-[420px]">

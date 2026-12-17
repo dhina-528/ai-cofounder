@@ -542,7 +542,7 @@ export function buildStartupAgentContextSuffix(
 
   return `\n\nActive Startup Context: ${name} — "${tagline}" (Stage: ${stage}, Target Market: ${targetMarket}${
     industry ? `, Industry: ${industry}` : ""
-  }${weeklyGoal ? `, Weekly Goal: ${weeklyGoal}` : ""}).`;
+  }).${weeklyGoal ? ` Weekly Goal: ${weeklyGoal}` : ""}`;
 }
 
 export function applyStartupContextToPrompt(basePrompt: string, suffix: string): string {

@@ -43,7 +43,8 @@ export const Footer: React.FC = () => {
           </Link>
 
           <p className="text-xs sm:text-sm text-[#d4cfc4] font-light tracking-wide">
-            Your dream cofounder. Zero equity. Zero drama. All execution.
+            Your persistent AI executive partner — strategy, execution, and accountability in one
+            place.
           </p>
 
           {/* Certified Partner Pill */}
@@ -63,7 +64,7 @@ export const Footer: React.FC = () => {
           {/* Industries */}
           <div className="max-w-3xl space-y-3 pt-2">
             <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#c9a84c]">
-              Built For Every Industry
+              Supported Venture Verticals
             </p>
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[#928a79]">
               {INDUSTRIES.map((ind) => (

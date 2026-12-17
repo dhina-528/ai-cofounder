@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Users, MessageSquare } from "lucide-react";
+import { Plus, Users, MessageSquare, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
@@ -36,14 +36,22 @@ export default function CrmPage() {
   const [fbTitle, setFbTitle] = useState("");
   const [fbContent, setFbContent] = useState("");
   const [fbSentiment, setFbSentiment] = useState("neutral");
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/crm`, { cache: "no-store" });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/crm`, { cache: "no-store" });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to load CRM data.");
+        return;
+      }
       const data = await res.json();
       setLeads(data.leads || []);
       setFeedback(data.feedback || []);
+    } catch {
+      setError("Network error loading CRM data.");
     }
   }, [activeWorkspaceId]);
 
@@ -54,11 +62,17 @@ export default function CrmPage() {
   const addLead = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspaceId || !leadName.trim()) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/crm`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/crm`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ kind: "lead", name: leadName, organization: leadOrg }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to add lead.");
+      return;
+    }
     setLeadName("");
     setLeadOrg("");
     await load();
@@ -66,18 +80,25 @@ export default function CrmPage() {
 
   const updateStage = async (id: string, stage: string) => {
     if (!activeWorkspaceId) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/crm`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/crm`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, stage }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to update lead stage.");
+      return;
+    }
     await load();
   };
 
   const addFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspaceId || !fbTitle.trim() || !fbContent.trim()) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/crm`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/crm`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -87,6 +108,11 @@ export default function CrmPage() {
         sentiment: fbSentiment,
       }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to log customer feedback.");
+      return;
+    }
     setFbTitle("");
     setFbContent("");
     await load();
@@ -97,6 +123,15 @@ export default function CrmPage() {
       title="CRM & Customer Feedback"
       subtitle="Track leads, sales pipeline stages, and verified customer discovery interviews."
     >
+      {error && (
+        <div
+          role="alert"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="space-y-4">
           <GlassCard className="p-4">

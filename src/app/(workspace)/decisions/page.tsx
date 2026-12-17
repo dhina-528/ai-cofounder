@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Scale, CheckCircle2, XCircle } from "lucide-react";
+import { Plus, Scale, CheckCircle2, XCircle, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
@@ -22,15 +22,23 @@ export default function DecisionsPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [recommendation, setRecommendation] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/decisions`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/decisions`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to load decisions.");
+        return;
+      }
       const data = await res.json();
       setDecisions(data.decisions || []);
+    } catch {
+      setError("Network error loading decisions.");
     }
   }, [activeWorkspaceId]);
 
@@ -41,11 +49,17 @@ export default function DecisionsPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspaceId || !title.trim() || !description.trim()) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/decisions`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/decisions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title, description, recommendation }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to log decision.");
+      return;
+    }
     setTitle("");
     setDescription("");
     setRecommendation("");
@@ -54,11 +68,17 @@ export default function DecisionsPage() {
 
   const updateStatus = async (id: string, status: string) => {
     if (!activeWorkspaceId) return;
-    await fetch(`/api/workspaces/${activeWorkspaceId}/decisions`, {
+    setError(null);
+    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/decisions`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to update decision.");
+      return;
+    }
     await load();
   };
 
@@ -67,6 +87,15 @@ export default function DecisionsPage() {
       title="Decision Intelligence Center"
       subtitle="Persistent record of strategic decisions, options, evidence, and post-decision outcomes."
     >
+      {error && (
+        <div
+          role="alert"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
       <GlassCard className="p-5">
         <form onSubmit={handleCreate} className="space-y-3">
           <input
