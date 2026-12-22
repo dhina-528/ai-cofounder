@@ -574,7 +574,7 @@ export const DashboardSidebar: React.FC = () => {
       )}
 
       {/* Desktop Sticky Sidebar */}
-      <aside className="w-64 border-r border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/90 backdrop-blur-xl flex-col justify-between h-[calc(100vh-70px)] sticky top-[70px] shrink-0 hidden lg:flex p-4 overflow-y-auto">
+      <aside className="relative z-10 w-64 border-r border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/90 backdrop-blur-xl flex-col justify-between h-[calc(100vh-70px)] sticky top-[70px] shrink-0 hidden lg:flex p-4 overflow-y-auto">
         {renderSidebarBody()}
       </aside>
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />

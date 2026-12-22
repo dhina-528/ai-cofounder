@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Phone, MessageSquare, FileText, Code2, LayoutGrid, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Tilt3DCard, Reveal3D } from "@/components/ui/Spatial3D";
 
 const ONBOARDING_STEPS = [
   {
@@ -109,7 +110,9 @@ export const FeatureSection: React.FC = () => {
           </div>
 
           {/* Right 3 Flush Hairline Columns */}
-          <div className="grid grid-cols-1 md:grid-cols-3 border border-[rgba(201,168,76,0.2)] bg-[#141410] divide-y md:divide-y-0 md:divide-x divide-[rgba(201,168,76,0.16)]">
+          <Reveal3D delayMs={80}>
+            <Tilt3DCard intensity={5} lift={5} className="rounded-[2px]">
+              <div className="grid grid-cols-1 md:grid-cols-3 border border-[rgba(201,168,76,0.2)] bg-[#141410] divide-y md:divide-y-0 md:divide-x divide-[rgba(201,168,76,0.16)]">
             {/* Column 01 */}
             <div className="p-6 sm:p-7 flex flex-col justify-between gap-8">
               <div>
@@ -192,7 +195,9 @@ export const FeatureSection: React.FC = () => {
                 </p>
               </div>
             </div>
-          </div>
+              </div>
+            </Tilt3DCard>
+          </Reveal3D>
         </div>
       </section>
 
@@ -228,8 +233,10 @@ export const FeatureSection: React.FC = () => {
             </div>
           </div>
 
-          {/* Interactive Browser Chrome Frame */}
-          <div className="atelier-surface-strong rounded-[2px] overflow-hidden">
+          {/* Interactive 3D Browser Chrome Frame */}
+          <Reveal3D delayMs={100}>
+            <Tilt3DCard intensity={5} lift={6} className="rounded-[2px]">
+              <div className="atelier-surface-strong rounded-[2px] overflow-hidden">
             {/* Top Chrome Bar */}
             <div className="h-10 px-4 border-b border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/80 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
@@ -315,7 +322,9 @@ export const FeatureSection: React.FC = () => {
                 </div>
               </div>
             </div>
-          </div>
+              </div>
+            </Tilt3DCard>
+          </Reveal3D>
         </div>
       </section>
 

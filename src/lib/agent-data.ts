@@ -3,7 +3,7 @@ import { Agent, RoutineExecutionResult } from "@/types/agent";
 export const initialAgents: Agent[] = [
   {
     id: "vanguard-strategy",
-    displayName: "Alex Vanguard",
+    displayName: "Anu",
     role: "Chief of Staff & Milestone Copilot",
     department: "strategy",
     avatar: "⚡",
@@ -45,7 +45,7 @@ export const initialAgents: Agent[] = [
   },
   {
     id: "scout-validation",
-    displayName: "Scout",
+    displayName: "Kavin",
     role: "Head of Customer Discovery & Intel",
     department: "validation",
     avatar: "🔍",
@@ -61,7 +61,7 @@ export const initialAgents: Agent[] = [
       "Competitive Intel Analysis",
     ],
     systemPrompt:
-      "You are Scout, the relentless customer validation researcher. You extract honest feedback from busy buyers without asking biased hypothetical questions.",
+      "You are Kavin, the relentless customer validation researcher. You extract honest feedback from busy buyers without asking biased hypothetical questions.",
     routines: [
       {
         id: "routine-interview-guide",
@@ -87,7 +87,7 @@ export const initialAgents: Agent[] = [
   },
   {
     id: "pulse-growth",
-    displayName: "Pulse",
+    displayName: "Yazhini",
     role: "Head of Growth & Outbound Distribution",
     department: "growth",
     avatar: "🚀",
@@ -103,7 +103,7 @@ export const initialAgents: Agent[] = [
       "Product Hunt Playbooks",
     ],
     systemPrompt:
-      "You are Pulse, growth and distribution engine. You craft high-converting, personalized outreach copy that gets 30%+ response rates from cold decision makers.",
+      "You are Yazhini, growth and distribution engine. You craft high-converting, personalized outreach copy that gets 30%+ response rates from cold decision makers.",
     routines: [
       {
         id: "routine-cold-outreach",
@@ -129,7 +129,7 @@ export const initialAgents: Agent[] = [
   },
   {
     id: "nexus-product",
-    displayName: "Nexus",
+    displayName: "Arjun",
     role: "Principal Product & Technical Architect",
     department: "product",
     avatar: "🛠️",
@@ -145,7 +145,7 @@ export const initialAgents: Agent[] = [
       "Technical Risk De-escalation",
     ],
     systemPrompt:
-      "You are Nexus, technical co-founder. You ruthlessly cut non-essential features so solo founders can ship a working core product in under 14 days.",
+      "You are Arjun, technical co-founder. You ruthlessly cut non-essential features so solo founders can ship a working core product in under 14 days.",
     routines: [
       {
         id: "routine-scope-reduction",
@@ -166,7 +166,7 @@ export const initialExecutionLogs: RoutineExecutionResult[] = [
     id: "log-init-1",
     routineId: "routine-triage",
     agentId: "vanguard-strategy",
-    agentName: "Alex Vanguard",
+    agentName: "Anu",
     agentAvatar: "⚡",
     executedAt: "Today at 08:30 AM",
     headline: "Morning Sprint Triage: 4 Active Tasks Reviewed",

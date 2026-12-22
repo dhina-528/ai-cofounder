@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth-helpers";
+import { extractByokKeysFromRequest } from "@/lib/ai/byok";
 import {
   getAgentVoiceProfile,
   pcm16ToWavBuffer,
@@ -53,7 +54,9 @@ export async function POST(request: Request) {
     );
   }
 
+  const byokKeys = extractByokKeysFromRequest(request);
   const apiKey =
+    byokKeys.google?.trim() ||
     process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
     process.env.GEMINI_API_KEY?.trim() ||
     "";

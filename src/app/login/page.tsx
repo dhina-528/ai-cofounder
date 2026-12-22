@@ -9,6 +9,7 @@ import { Footer } from "@/components/layout/Footer";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Button, buttonVariants } from "@/components/ui/Button";
+import { Ambient3DBackdrop, Reveal3D } from "@/components/ui/Spatial3D";
 import {
   AlertCircle,
   ArrowRight,
@@ -231,7 +232,8 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-navy-950 flex flex-col">
+    <div className="min-h-screen bg-navy-950 flex flex-col relative">
+      <Ambient3DBackdrop className="opacity-55" />
       <Navbar />
 
       <main className="relative flex-1 flex items-center justify-center px-4 py-12 sm:px-6 lg:px-8 overflow-hidden">
@@ -239,7 +241,7 @@ export default function LoginPage() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-hero-glow opacity-80"
         />
-        <div className="relative z-10 w-full flex justify-center">
+        <Reveal3D className="relative z-10 w-full flex justify-center">
           <Suspense
             fallback={
               <GlassCard variant="elevated" className="w-full max-w-md p-8 text-center text-sm text-slate-400">
@@ -249,7 +251,7 @@ export default function LoginPage() {
           >
             <LoginForm />
           </Suspense>
-        </div>
+        </Reveal3D>
       </main>
 
       <Footer />

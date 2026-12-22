@@ -10,6 +10,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import type { ByokKeyOverrides } from "@/lib/ai/byok";
 
 export const aiProviderSchema = z.enum([
   "google",
@@ -128,7 +129,14 @@ export function toLegacyProviderName(
   return provider === "google" ? "gemini" : provider;
 }
 
-function getServerApiKey(provider: CanonicalAiProvider): string | null {
+function getServerApiKey(
+  provider: CanonicalAiProvider,
+  byokKeys?: ByokKeyOverrides | null
+): string | null {
+  const override = byokKeys?.[provider]?.trim();
+  if (override && override.length > 0) {
+    return override;
+  }
   if (provider === "google") {
     const key =
       process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
@@ -154,10 +162,12 @@ export function getDefaultModelId(provider: CanonicalAiProvider): string {
   return process.env.AI_ANTHROPIC_MODEL?.trim() || "claude-3-5-haiku-latest";
 }
 
-export function getProviderStatus(): ProviderStatus {
-  const google = getServerApiKey("google") !== null;
-  const openai = getServerApiKey("openai") !== null;
-  const anthropic = getServerApiKey("anthropic") !== null;
+export function getProviderStatus(
+  byokKeys?: ByokKeyOverrides | null
+): ProviderStatus {
+  const google = getServerApiKey("google", byokKeys) !== null;
+  const openai = getServerApiKey("openai", byokKeys) !== null;
+  const anthropic = getServerApiKey("anthropic", byokKeys) !== null;
 
   const configuredProviders = DEFAULT_ORDER.filter((p) => {
     if (p === "google") return google;
@@ -176,29 +186,37 @@ export function getProviderStatus(): ProviderStatus {
 }
 
 export function resolveProviderOrder(
-  preferred?: RequestedAiProvider | string | null
+  preferred?: RequestedAiProvider | string | null,
+  byokKeys?: ByokKeyOverrides | null
 ): CanonicalAiProvider[] {
-  const status = getProviderStatus();
+  const status = getProviderStatus(byokKeys);
   if (!status.anyConfigured) {
     return [];
   }
 
   const normalized = normalizeProviderName(preferred ?? undefined);
+  const byokFirst = DEFAULT_ORDER.filter((p) => Boolean(byokKeys?.[p]?.trim()));
+  const baseOrder: CanonicalAiProvider[] =
+    byokFirst.length > 0
+      ? [...byokFirst, ...DEFAULT_ORDER.filter((p) => !byokFirst.includes(p))]
+      : [...DEFAULT_ORDER];
+
   const candidates: CanonicalAiProvider[] = normalized
-    ? [normalized, ...DEFAULT_ORDER.filter((p) => p !== normalized)]
-    : [...DEFAULT_ORDER];
+    ? [normalized, ...baseOrder.filter((p) => p !== normalized)]
+    : baseOrder;
 
   return candidates.filter((p) => status.configuredProviders.includes(p));
 }
 
 export function buildLanguageModel(
   provider: CanonicalAiProvider,
-  modelIdOverride?: string
+  modelIdOverride?: string,
+  byokKeys?: ByokKeyOverrides | null
 ): ResolvedModel {
-  const apiKey = getServerApiKey(provider);
+  const apiKey = getServerApiKey(provider, byokKeys);
   if (!apiKey) {
     throw new AiProviderNotConfiguredError(
-      `API key for provider "${provider}" is not configured on the server.`
+      `API key for provider "${provider}" is not configured.`
     );
   }
 
@@ -235,6 +253,7 @@ export function buildLanguageModel(
 
 export interface TextRoutingParams {
   preferredProvider?: RequestedAiProvider | string | null;
+  byokKeys?: ByokKeyOverrides | null;
   system: string;
   prompt?: string;
   messages?: ModelMessage[];
@@ -253,7 +272,7 @@ export interface TextRoutingResult {
 export async function generateTextWithRouting(
   params: TextRoutingParams
 ): Promise<TextRoutingResult> {
-  const order = resolveProviderOrder(params.preferredProvider);
+  const order = resolveProviderOrder(params.preferredProvider, params.byokKeys);
   if (order.length === 0) {
     throw new AiProviderNotConfiguredError();
   }
@@ -264,7 +283,7 @@ export async function generateTextWithRouting(
     const primaryModelId = getDefaultModelId(provider);
     const candidateModels = getCandidateModelIds(provider, primaryModelId);
     for (const modelId of candidateModels) {
-      const resolved = buildLanguageModel(provider, modelId);
+      const resolved = buildLanguageModel(provider, modelId, params.byokKeys);
       try {
         const abortSignal = params.timeoutMs
           ? AbortSignal.timeout(params.timeoutMs)
@@ -314,13 +333,13 @@ export async function generateTextWithRouting(
 }
 
 export function streamTextWithRouting(params: TextRoutingParams) {
-  const order = resolveProviderOrder(params.preferredProvider);
+  const order = resolveProviderOrder(params.preferredProvider, params.byokKeys);
   if (order.length === 0) {
     throw new AiProviderNotConfiguredError();
   }
 
   const provider = order[0];
-  const resolved = buildLanguageModel(provider);
+  const resolved = buildLanguageModel(provider, undefined, params.byokKeys);
 
   const baseCall = {
     model: resolved.model,
@@ -344,6 +363,7 @@ export function streamTextWithRouting(params: TextRoutingParams) {
 export interface StructuredRoutingParams<TSchema extends z.ZodTypeAny> {
   schema: TSchema;
   preferredProvider?: RequestedAiProvider | string | null;
+  byokKeys?: ByokKeyOverrides | null;
   system: string;
   prompt: string;
   maxOutputTokens?: number;
@@ -359,7 +379,7 @@ export async function generateStructuredWithRouting<TSchema extends z.ZodTypeAny
   legacyProviderName: "gemini" | "openai" | "anthropic";
   modelId: string;
 }> {
-  const order = resolveProviderOrder(params.preferredProvider);
+  const order = resolveProviderOrder(params.preferredProvider, params.byokKeys);
   if (order.length === 0) {
     throw new AiProviderNotConfiguredError();
   }
@@ -370,7 +390,7 @@ export async function generateStructuredWithRouting<TSchema extends z.ZodTypeAny
     const primaryModelId = getDefaultModelId(provider);
     const candidateModels = getCandidateModelIds(provider, primaryModelId);
     for (const modelId of candidateModels) {
-      const resolved = buildLanguageModel(provider, modelId);
+      const resolved = buildLanguageModel(provider, modelId, params.byokKeys);
       try {
         const abortSignal = params.timeoutMs
           ? AbortSignal.timeout(params.timeoutMs)
@@ -463,8 +483,8 @@ export type TextStreamResult =
     }
   | { ok: false; reason: string; errors?: ProviderFailureDetail[] };
 
-export function hasAnyLlmKey(): boolean {
-  return getProviderStatus().anyConfigured;
+export function hasAnyLlmKey(byokKeys?: ByokKeyOverrides | null): boolean {
+  return getProviderStatus(byokKeys).anyConfigured;
 }
 
 export function getOrderedProviders(
@@ -524,6 +544,7 @@ export async function generateStructuredWithFailover<T extends z.ZodTypeAny>(opt
   system: string;
   prompt: string;
   preferredProvider?: PreferredLlmProvider | string | null;
+  byokKeys?: ByokKeyOverrides | null;
   agentModel?: string;
   temperature?: number;
   maxOutputTokens?: number;
@@ -531,7 +552,9 @@ export async function generateStructuredWithFailover<T extends z.ZodTypeAny>(opt
 }): Promise<StructuredGenerationResult<z.infer<T>>> {
   const ordered = getOrderedProviders(options.preferredProvider);
   if (ordered.length === 0) return { ok: false, reason: "local_heuristic_selected" };
-  const available = ordered.filter((p) => getServerApiKey(toCanonical(p)) !== null);
+  const available = ordered.filter(
+    (p) => getServerApiKey(toCanonical(p), options.byokKeys) !== null
+  );
   if (available.length === 0) return { ok: false, reason: "no_api_keys_configured" };
 
   const errors: ProviderFailureDetail[] = [];
@@ -542,7 +565,7 @@ export async function generateStructuredWithFailover<T extends z.ZodTypeAny>(opt
     const primaryModelId = resolveModelIdForProvider(provider, options.agentModel);
     for (const modelId of getCandidateModelIds(canonical, primaryModelId)) {
       try {
-        const resolved = buildLanguageModel(canonical, modelId);
+        const resolved = buildLanguageModel(canonical, modelId, options.byokKeys);
         const response = await generateText({
           model: resolved.model,
           system: options.system,
@@ -578,6 +601,7 @@ export async function generateTextWithFailover(options: {
   prompt?: string;
   messages?: ModelMessage[];
   preferredProvider?: PreferredLlmProvider | string | null;
+  byokKeys?: ByokKeyOverrides | null;
   agentModel?: string;
   temperature?: number;
   maxOutputTokens?: number;
@@ -585,7 +609,9 @@ export async function generateTextWithFailover(options: {
 }): Promise<TextGenerationResult> {
   const ordered = getOrderedProviders(options.preferredProvider);
   if (ordered.length === 0) return { ok: false, reason: "local_heuristic_selected" };
-  const available = ordered.filter((p) => getServerApiKey(toCanonical(p)) !== null);
+  const available = ordered.filter(
+    (p) => getServerApiKey(toCanonical(p), options.byokKeys) !== null
+  );
   if (available.length === 0) return { ok: false, reason: "no_api_keys_configured" };
 
   const errors: ProviderFailureDetail[] = [];
@@ -596,7 +622,7 @@ export async function generateTextWithFailover(options: {
     const primaryModelId = resolveModelIdForProvider(provider, options.agentModel);
     for (const modelId of getCandidateModelIds(canonical, primaryModelId)) {
       try {
-        const resolved = buildLanguageModel(canonical, modelId);
+        const resolved = buildLanguageModel(canonical, modelId, options.byokKeys);
         const baseCall = {
           model: resolved.model,
           system: options.system,
@@ -631,6 +657,7 @@ export function streamTextWithFailover(options: {
   prompt?: string;
   messages?: ModelMessage[];
   preferredProvider?: PreferredLlmProvider | string | null;
+  byokKeys?: ByokKeyOverrides | null;
   agentModel?: string;
   temperature?: number;
   maxOutputTokens?: number;
@@ -638,7 +665,9 @@ export function streamTextWithFailover(options: {
 }): TextStreamResult {
   const ordered = getOrderedProviders(options.preferredProvider);
   if (ordered.length === 0) return { ok: false, reason: "local_heuristic_selected" };
-  const available = ordered.filter((p) => getServerApiKey(toCanonical(p)) !== null);
+  const available = ordered.filter(
+    (p) => getServerApiKey(toCanonical(p), options.byokKeys) !== null
+  );
   if (available.length === 0) return { ok: false, reason: "no_api_keys_configured" };
 
   const errors: ProviderFailureDetail[] = [];
@@ -647,7 +676,11 @@ export function streamTextWithFailover(options: {
   for (const provider of available) {
     const modelId = resolveModelIdForProvider(provider, options.agentModel);
     try {
-      const resolved = buildLanguageModel(toCanonical(provider), modelId);
+      const resolved = buildLanguageModel(
+        toCanonical(provider),
+        modelId,
+        options.byokKeys
+      );
       const baseCall = {
         model: resolved.model,
         system: options.system,
@@ -711,9 +744,10 @@ const TASK_MODEL_ROUTING: Record<AIProviderName, Record<AITaskKind, string>> = {
 
 export function resolveLanguageModel(
   task: AITaskKind = "chat",
-  preferredProvider?: AIProviderName | RequestedAiProvider | null
+  preferredProvider?: AIProviderName | RequestedAiProvider | null,
+  byokKeys?: ByokKeyOverrides | null
 ): { model: LanguageModel; provider: AIProviderName; modelId: string } {
-  const ordered = resolveProviderOrder(preferredProvider);
+  const ordered = resolveProviderOrder(preferredProvider, byokKeys);
   if (ordered.length === 0) {
     throw new AiProviderNotConfiguredError(
       "No AI provider API key is configured on the server."
@@ -721,7 +755,7 @@ export function resolveLanguageModel(
   }
   const provider = ordered[0];
   const modelId = TASK_MODEL_ROUTING[provider][task];
-  const resolved = buildLanguageModel(provider, modelId);
+  const resolved = buildLanguageModel(provider, modelId, byokKeys);
   return { model: resolved.model, provider, modelId: resolved.modelId };
 }
 
@@ -781,11 +815,12 @@ export async function generateTextAI(params: {
   operation: string;
   task?: AITaskKind;
   preferredProvider?: AIProviderName | RequestedAiProvider | null;
+  byokKeys?: ByokKeyOverrides | null;
   system: string;
   prompt: string;
   maxOutputTokens?: number;
 }) {
-  const ordered = resolveProviderOrder(params.preferredProvider);
+  const ordered = resolveProviderOrder(params.preferredProvider, params.byokKeys);
   if (ordered.length === 0) {
     throw new AiProviderNotConfiguredError();
   }
@@ -795,7 +830,7 @@ export async function generateTextAI(params: {
     const primaryModelId = TASK_MODEL_ROUTING[provider][params.task ?? "chat"];
     for (const modelId of getCandidateModelIds(provider, primaryModelId)) {
       try {
-        const { model } = buildLanguageModel(provider, modelId);
+        const { model } = buildLanguageModel(provider, modelId, params.byokKeys);
         const result = await generateText({
           model,
           system: params.system,
@@ -841,6 +876,7 @@ export async function generateStructuredAI<T extends z.ZodTypeAny>(params: {
   operation: string;
   task?: AITaskKind;
   preferredProvider?: AIProviderName | RequestedAiProvider | null;
+  byokKeys?: ByokKeyOverrides | null;
   system: string;
   prompt: string;
   schema: T;
@@ -852,7 +888,7 @@ export async function generateStructuredAI<T extends z.ZodTypeAny>(params: {
   completionTokens: number;
   estimatedCostUsd: number;
 }> {
-  const ordered = resolveProviderOrder(params.preferredProvider);
+  const ordered = resolveProviderOrder(params.preferredProvider, params.byokKeys);
   if (ordered.length === 0) {
     throw new AiProviderNotConfiguredError();
   }
@@ -862,7 +898,7 @@ export async function generateStructuredAI<T extends z.ZodTypeAny>(params: {
     const primaryModelId = TASK_MODEL_ROUTING[provider][params.task ?? "analytical"];
     for (const modelId of getCandidateModelIds(provider, primaryModelId)) {
       try {
-        const { model } = buildLanguageModel(provider, modelId);
+        const { model } = buildLanguageModel(provider, modelId, params.byokKeys);
         const result = await generateText({
           model,
           system: params.system,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { executeSkill } from "@/lib/ai/agent-runner";
+import { resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import {
   AiProviderNotConfiguredError,
   type CanonicalAiProvider,
@@ -26,6 +27,8 @@ export async function POST(
   const { workspaceId, skillId } = await params;
   const access = await requireWorkspaceAccess(workspaceId, "EDITOR");
   if (!access.ok) return access.response;
+
+  const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
 
   const rateLimit = await checkRateLimit(`ai-run:${access.user.id}`, 20, 60_000);
   if (!rateLimit.allowed) {
@@ -95,6 +98,7 @@ export async function POST(
         preferredProvider: parsedPlatform.data.preferredProvider as
           | CanonicalAiProvider
           | undefined,
+        byokKeys,
       });
       return NextResponse.json(result, { status: 201 });
     } catch (err) {
@@ -150,6 +154,7 @@ export async function POST(
     orgKnowledge: state.orgKnowledge,
     preferredProvider:
       parsed.data.preferredProvider ?? state.integrations.preferredLlmProvider,
+    byokKeys,
     skill,
     agent,
     instructionsOverride: parsed.data.instructionsOverride,

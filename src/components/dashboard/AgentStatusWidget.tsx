@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
+import { AssistantAvatar3D } from "@/components/agents/AssistantAvatar3D";
 import { useStartup } from "@/context/StartupContext";
 import {
   Bot,
@@ -113,10 +114,19 @@ export const AgentStatusWidget: React.FC = () => {
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl p-1.5 rounded-xl bg-navy-950 border border-slate-800">
-                      {agent.avatar}
-                    </span>
+                  <div className="flex items-center gap-2.5">
+                    <AssistantAvatar3D
+                      agentKeyOrId={agent.id}
+                      size="sm"
+                      state={
+                        !agent.enabled
+                          ? "paused"
+                          : isRunning
+                          ? "running"
+                          : "assigned"
+                      }
+                      colorOverride={agent.color}
+                    />
                     <div>
                       <h3 className="text-xs font-bold text-white line-clamp-1">
                         {agent.displayName}

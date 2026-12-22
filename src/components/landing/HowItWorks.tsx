@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
+import { Tilt3DCard, Reveal3D } from "@/components/ui/Spatial3D";
 import {
   Play,
   X,
@@ -216,35 +217,39 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setFilmModalOpen(true)}
-            className="group relative aspect-video w-full overflow-hidden border border-[rgba(201,168,76,0.3)] bg-[#141410] rounded-[2px] text-left shadow-[0_28px_80px_rgba(0,0,0,0.45)]"
-          >
-            <div className="absolute inset-0 bg-gradient-to-br from-[#1f1c12] via-[#141410] to-[#090907]" />
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_72%_40%,rgba(201,168,76,0.18),transparent_55%)]" />
-            <div className="relative z-10 h-full p-7 sm:p-10 flex flex-col justify-center">
-              <p className="font-serif text-3xl sm:text-5xl font-medium text-[#fbf7ef] leading-[0.95] tracking-tight">
-                ZERO
-                <br />
-                EQUITY
-                <br />
-                ZERO
-                <br />
-                DRAMA
-                <br />
-                <span className="text-[#c9a84c]">ALL EXECUTION</span>
-              </p>
-            </div>
-            <div className="absolute inset-0 flex items-center justify-center z-20">
-              <span className="w-16 h-16 rounded-full border border-[#e8c97a]/70 bg-[#0d0d0b]/85 group-hover:bg-[#c9a84c] text-[#e8c97a] group-hover:text-[#17140c] flex items-center justify-center transition-all shadow-[0_0_32px_rgba(201,168,76,0.3)]">
-                <Play className="w-6 h-6 fill-current ml-0.5" />
-              </span>
-            </div>
-            <span className="absolute right-4 bottom-3 z-20 px-2.5 py-1 rounded-[2px] bg-[#0d0d0b]/85 border border-[rgba(201,168,76,0.22)] text-[#d4cfc4] font-mono text-[10px] uppercase tracking-[0.12em]">
-              5 MIN
-            </span>
-          </button>
+          <Reveal3D delayMs={80}>
+            <Tilt3DCard intensity={7} lift={8} className="rounded-[2px]">
+              <button
+                type="button"
+                onClick={() => setFilmModalOpen(true)}
+                className="group relative aspect-video w-full overflow-hidden border border-[rgba(201,168,76,0.3)] bg-[#141410] rounded-[2px] text-left shadow-[0_28px_80px_rgba(0,0,0,0.45)] transition-colors duration-300 hover:border-[#e8c97a]"
+              >
+                <div className="absolute inset-0 bg-gradient-to-br from-[#1f1c12] via-[#141410] to-[#090907]" />
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_72%_40%,rgba(201,168,76,0.18),transparent_55%)]" />
+                <div className="relative z-10 h-full p-7 sm:p-10 flex flex-col justify-center">
+                  <p className="font-serif text-3xl sm:text-5xl font-medium text-[#fbf7ef] leading-[0.95] tracking-tight">
+                    ZERO
+                    <br />
+                    EQUITY
+                    <br />
+                    ZERO
+                    <br />
+                    DRAMA
+                    <br />
+                    <span className="text-[#c9a84c]">ALL EXECUTION</span>
+                  </p>
+                </div>
+                <div className="absolute inset-0 flex items-center justify-center z-20">
+                  <span className="w-16 h-16 rounded-full border border-[#e8c97a]/70 bg-[#0d0d0b]/85 group-hover:bg-[#c9a84c] text-[#e8c97a] group-hover:text-[#17140c] flex items-center justify-center transition-all duration-300 smooth-spring group-hover:scale-110 shadow-[0_0_32px_rgba(201,168,76,0.3)]">
+                    <Play className="w-6 h-6 fill-current ml-0.5" />
+                  </span>
+                </div>
+                <span className="absolute right-4 bottom-3 z-20 px-2.5 py-1 rounded-[2px] bg-[#0d0d0b]/85 border border-[rgba(201,168,76,0.22)] text-[#d4cfc4] font-mono text-[10px] uppercase tracking-[0.12em]">
+                  5 MIN
+                </span>
+              </button>
+            </Tilt3DCard>
+          </Reveal3D>
         </div>
       </section>
 
@@ -380,7 +385,9 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
             </p>
           </div>
 
-          <div className="atelier-surface-strong rounded-[2px] p-5 sm:p-8">
+          <Reveal3D delayMs={80}>
+            <Tilt3DCard intensity={5} lift={5} className="rounded-[2px]">
+              <div className="atelier-surface-strong rounded-[2px] p-5 sm:p-8">
             <svg viewBox="0 0 720 320" className="w-full h-auto overflow-visible">
               {/* Subtle grid lines */}
               {[80, 160, 240].map((y) => (
@@ -424,12 +431,25 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
                     className="cursor-pointer"
                   >
                     {isActive && (
-                      <circle
-                        cx={st.x}
-                        cy={st.y}
-                        r="18"
-                        fill="rgba(232,201,122,0.16)"
-                      />
+                      <>
+                        <circle
+                          cx={st.x}
+                          cy={st.y}
+                          r="22"
+                          fill="rgba(232,201,122,0.16)"
+                          className="animate-pulse"
+                        />
+                        <circle
+                          cx={st.x}
+                          cy={st.y}
+                          r="12"
+                          fill="none"
+                          stroke="#e8c97a"
+                          strokeWidth="1.5"
+                          className="animate-ping origin-center"
+                          style={{ transformBox: "fill-box" }}
+                        />
+                      </>
                     )}
                     <rect
                       x={st.x - 7}
@@ -482,7 +502,9 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
                 </Button>
               </Link>
             </div>
-          </div>
+              </div>
+            </Tilt3DCard>
+          </Reveal3D>
         </div>
       </section>
 
@@ -506,15 +528,16 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 border border-[rgba(201,168,76,0.2)] bg-[#141410] divide-y sm:divide-y-0 sm:divide-x divide-[rgba(201,168,76,0.16)]">
-            {WORKING_ROOMS.map((room) => {
-              const Icon = room.icon;
-              return (
-                <Link
-                  key={room.title}
-                  href={room.href}
-                  className="group p-5 flex flex-col justify-between gap-6 hover:bg-[#1a1a15] transition-colors"
-                >
+          <Reveal3D delayMs={80}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 border border-[rgba(201,168,76,0.2)] bg-[#141410] divide-y sm:divide-y-0 sm:divide-x divide-[rgba(201,168,76,0.16)] perspective-1200">
+              {WORKING_ROOMS.map((room) => {
+                const Icon = room.icon;
+                return (
+                  <Link
+                    key={room.title}
+                    href={room.href}
+                    className="group p-5 flex flex-col justify-between gap-6 hover:bg-[#1a1a15] transition-all duration-300 smooth-spring hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
+                  >
                   <div>
                     <div className="w-9 h-9 rounded-[2px] border border-[rgba(201,168,76,0.24)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c] group-hover:border-[#e8c97a] transition-colors">
                       <Icon className="w-4 h-4" />
@@ -532,7 +555,8 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
                 </Link>
               );
             })}
-          </div>
+            </div>
+          </Reveal3D>
         </div>
       </section>
 

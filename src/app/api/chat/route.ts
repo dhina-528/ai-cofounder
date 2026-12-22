@@ -3,6 +3,11 @@ import { z } from "zod";
 import { getSessionUser, requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import {
+  extractByokKeysFromRequest,
+  hasAnyByokKey,
+  resolveWorkspaceByokKeys,
+} from "@/lib/ai/byok";
 import { chatRequestSchema } from "@/lib/validation";
 import {
   generateTextWithRouting,
@@ -306,7 +311,10 @@ export async function POST(request: Request) {
     );
   }
 
-  // Unauthenticated Live Demo mode: NEVER call paid external LLM APIs
+  const byokKeys = extractByokKeysFromRequest(request);
+
+  // Unauthenticated Live Demo mode: NEVER call server-funded external LLM APIs;
+  // only call live LLMs when the founder supplies their own BYOK key headers.
   if (!sessionUser) {
     const requestedAgentId = body.agentId || "vanguard-strategy";
     const defaultPersona = getAgentPersona(requestedAgentId);
@@ -315,6 +323,78 @@ export async function POST(request: Request) {
     const projectName = body.projectName || "your startup";
     const targetMarket = body.targetMarket || "early adopters";
     const stage = body.stage || "validation";
+
+    if (hasAnyByokKey(byokKeys) && body.preferredProvider !== "local_heuristic") {
+      const demoProvider: PreferredProvider =
+        body.preferredProvider && body.preferredProvider !== "auto"
+          ? body.preferredProvider
+          : byokKeys.google
+          ? "gemini"
+          : byokKeys.openai
+          ? "openai"
+          : "anthropic";
+
+      const demoSystem = [
+        `You are ${agentName}, ${agentRole} for ${projectName}.`,
+        `Focus: ${defaultPersona.focus}`,
+        `Target Market: ${targetMarket} (Stage: ${stage})`,
+        "Style Guidelines: Direct, concise, zero corporate jargon, tailored to this startup.",
+      ].join("\n\n");
+
+      const demoMessages = [{ role: "user" as const, content: userQuery }];
+
+      if (wantsStream) {
+        try {
+          const streamed = streamTextWithFailover({
+            preferredProvider: demoProvider,
+            byokKeys,
+            system: demoSystem,
+            messages: demoMessages,
+            maxOutputTokens: 800,
+            temperature: 0.7,
+          });
+          if (streamed.ok) {
+            return new Response(streamed.result.textStream, {
+              status: 200,
+              headers: {
+                "Content-Type": "text/plain; charset=utf-8",
+                "Cache-Control": "no-cache, no-transform",
+                "X-Chat-Mode": "live_llm",
+                "X-Chat-Provider": streamed.provider,
+                "X-AI-Provider": streamed.provider,
+                "X-AI-Model": streamed.modelId,
+              },
+            });
+          }
+        } catch {
+          // Fall through to non-streaming / heuristic fallback
+        }
+      }
+
+      try {
+        const generated = await generateTextWithRouting({
+          preferredProvider: demoProvider,
+          byokKeys,
+          system: demoSystem,
+          messages: demoMessages,
+          maxOutputTokens: 800,
+          temperature: 0.7,
+          timeoutMs: CHAT_TIMEOUT_MS,
+        });
+        return NextResponse.json({
+          mode: "live_llm",
+          provider: generated.legacyProviderName,
+          agent: {
+            id: requestedAgentId,
+            name: agentName,
+            role: agentRole,
+          },
+          message: generated.text,
+        });
+      } catch {
+        // Fall back safely to local heuristic if BYOK key fails
+      }
+    }
 
     const demoMessage = buildHeuristicReply(
       requestedAgentId,
@@ -449,6 +529,8 @@ export async function POST(request: Request) {
       ? dbPreferred
       : "auto";
 
+  const resolvedByokKeys = await resolveWorkspaceByokKeys(workspace.id, request);
+
   let llmResponse: string | null = null;
   let mode: "live_llm" | "local_heuristic" = "local_heuristic";
   let providerUsed: LlmProvider | "local_heuristic" = "local_heuristic";
@@ -459,10 +541,11 @@ export async function POST(request: Request) {
       content: t.text,
     }));
 
-    if (wantsStream && hasAnyLlmKey()) {
+    if (wantsStream && hasAnyLlmKey(resolvedByokKeys)) {
       try {
         const streamed = streamTextWithFailover({
           preferredProvider,
+          byokKeys: resolvedByokKeys,
           agentModel,
           system: systemInstruction,
           messages: sdkMessages,
@@ -546,6 +629,7 @@ export async function POST(request: Request) {
     try {
       const generated = await generateTextWithRouting({
         preferredProvider,
+        byokKeys: resolvedByokKeys,
         system: systemInstruction,
         messages: sdkMessages,
         maxOutputTokens: 800,

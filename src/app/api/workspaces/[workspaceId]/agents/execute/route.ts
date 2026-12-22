@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import {
   AiProviderExecutionError,
   AiProviderNotConfiguredError,
@@ -47,12 +48,14 @@ export async function POST(
   }
 
   try {
+    const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
     const result = await executeAgentWorkOnServer({
       workspaceId,
       agentId: parsed.data.agentId,
       routineId: parsed.data.routineId,
       skillId: parsed.data.skillId,
       objective: parsed.data.objective,
+      byokKeys,
     });
 
     return NextResponse.json(result, { status: 201 });

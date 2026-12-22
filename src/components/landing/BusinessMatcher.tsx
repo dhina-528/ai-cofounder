@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, ArrowRight, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Tilt3DCard, Reveal3D } from "@/components/ui/Spatial3D";
 
 const TOOLS = [
   "Linear",
@@ -93,7 +94,7 @@ export const BusinessMatcher: React.FC = () => {
     <section className="py-20 sm:py-24 px-5 sm:px-8 lg:px-12 border-b border-[rgba(201,168,76,0.16)]">
       <div className="max-w-[1240px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(280px,0.78fr)_minmax(0,1.22fr)] gap-10 lg:gap-16 items-start">
         {/* Left Copy */}
-        <div>
+        <Reveal3D>
           <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#c9a84c] mb-4">
             Every kind of business
           </p>
@@ -104,10 +105,12 @@ export const BusinessMatcher: React.FC = () => {
             From food trucks to fintech, your workspace adapts to the vocabulary, unit economics,
             and launch playbooks of your exact category.
           </p>
-        </div>
+        </Reveal3D>
 
-        {/* Right Interactive Matcher */}
-        <div className="atelier-surface-strong rounded-[2px] p-6 sm:p-8 space-y-6">
+        {/* Right Interactive 3D Matcher */}
+        <Reveal3D delayMs={100}>
+          <Tilt3DCard intensity={6} lift={6} className="rounded-[2px]">
+            <div className="atelier-surface-strong rounded-[2px] p-6 sm:p-8 space-y-6">
           <div>
             <label
               htmlFor="business-type-input"
@@ -216,7 +219,9 @@ export const BusinessMatcher: React.FC = () => {
               </Link>
             </div>
           </div>
-        </div>
+            </div>
+          </Tilt3DCard>
+        </Reveal3D>
       </div>
     </section>
   );

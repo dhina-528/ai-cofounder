@@ -10,7 +10,7 @@ async function navigateViaNavbar(
     await page.getByRole("button", { name: "Toggle navigation menu" }).click();
     const drawer = page.locator("#mobile-nav-drawer");
     await expect(drawer).toBeVisible();
-    await drawer.getByRole("link", { name: linkName, exact: true }).click();
+    await drawer.getByRole("link", { name: new RegExp(`^${linkName}\\b`, "i") }).click();
   } else {
     await page
       .getByRole("navigation", { name: "Primary navigation" })
@@ -20,19 +20,56 @@ async function navigateViaNavbar(
   await expect(page).toHaveURL(new RegExp(`${expectedPath}$`));
 }
 
-test.describe("AI Co-Founder smoke suite", () => {
-  test("landing page navigates to onboarding wizard and creates a startup workspace", async ({
+test.describe("AI Co-Founder full-stack & 3D smoke suite", () => {
+  test("3D landing page supports cofounder selection, voice preview, assistant takeover, and onboarding flow", async ({
     page,
   }) => {
+    test.slow();
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: /turn your raw startup idea into/i })
+      page.getByRole("heading", { name: /your dream cofounder is ready when you are/i })
     ).toBeVisible();
 
-    await page.getByRole("link", { name: /build my 90-day plan/i }).click();
-    await expect(page).toHaveURL(/\/onboarding$/);
+    // Verify 3D canvas backdrop is mounted
+    await expect(page.locator("canvas").first()).toBeVisible();
 
-    // Step 1: Core Hypothesis
+    // Switch cofounder in Hero card
+    await page.getByRole("button", { name: /next cofounder/i }).click();
+    await expect(
+      page.getByRole("heading", { name: "Layla Qur" })
+    ).toBeVisible();
+
+    // Click voice preview button
+    const hearBtn = page.getByRole("button", { name: /hear layla/i });
+    await hearBtn.click();
+
+    // Click an assistant AI in Hero card to trigger site-wide 3D takeover
+    const heroCard = page.locator("aside[aria-label='Choose your AI cofounder']");
+    await heroCard.getByRole("button", { name: /select kavin assistant/i }).click();
+    const heroTakeover = page.getByTestId("assistant-takeover-stage").first();
+    await expect(heroTakeover).toBeVisible();
+    await expect(heroTakeover).toHaveAttribute("data-active-assistant", "SCOUT");
+
+    // Scroll to #ai-squad-3d and verify project AI assignment + per-assistant animations
+    const squadSection = page.locator("#ai-squad-3d");
+    await squadSection.scrollIntoViewIfNeeded();
+    await expect(
+      squadSection.getByRole("heading", { name: /assign your ai team/i })
+    ).toBeVisible();
+
+    await squadSection.getByRole("button", { name: /select nila assistant/i }).click();
+    await expect(
+      squadSection.getByTestId("assistant-takeover-stage")
+    ).toHaveAttribute("data-active-assistant", "FINN");
+
+    // Navigate to onboarding with chosen cofounder
+    await heroCard.getByRole("link", { name: /choose layla/i }).click();
+    await expect(page).toHaveURL(/\/onboarding\?cofounder=layla$/);
+
+    // Step 1: Core Idea & Venture
     await page.getByLabel(/startup or project name/i).fill("PulseOps AI");
     await page
       .getByLabel(/one-line value proposition/i)
@@ -42,14 +79,14 @@ test.describe("AI Co-Founder smoke suite", () => {
       .fill("Teams waste hours stitching Slack threads and metrics after outages.");
     await page.getByRole("button", { name: /continue to target market/i }).click();
 
-    // Step 2: Target Audience & Stage
+    // Step 2: Market, Stage & Business Model
     await page
       .getByLabel(/ideal customer profile/i)
       .fill("Engineering managers at Series A SaaS startups");
     await page.getByLabel(/current execution stage/i).selectOption("validation");
     await page.getByRole("button", { name: /continue to goals/i }).click();
 
-    // Step 3: Commercial Model & 90-Day Target
+    // Step 3: Founder Profile, AI Assignment & 90-Day Goal
     await page
       .getByLabel(/90-day north star metric/i)
       .fill("Onboard 5 paying pilot engineering teams");
@@ -58,29 +95,32 @@ test.describe("AI Co-Founder smoke suite", () => {
       .fill("Booking 15-minute discovery calls with VPs of Engineering");
     await page.getByRole("button", { name: /synthesize 90-day plan/i }).click();
 
-    // Step 4: Preview & Redirect to Dashboard
+    // Step 4: Synthesized Matrix + Post-Assignment 3D Squad Stage + Redirect to Dashboard
     await expect(
       page.getByRole("heading", { name: /90-day execution matrix synthesized/i })
-    ).toBeVisible();
-    await expect(page.getByText("PulseOps AI")).toBeVisible();
+    ).toBeVisible({ timeout: 25000 });
+    await expect(page.getByText("PulseOps AI").first()).toBeVisible();
+    await expect(page.getByTestId("squad-assignment-stage")).toBeVisible();
 
     await page.getByRole("link", { name: /go to founder dashboard/i }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
-    await expect(page.getByRole("heading", { name: "PulseOps AI" })).toBeVisible();
+    await expect(page.locator("h1", { hasText: "PulseOps AI" })).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
   });
 
   test("dashboard supports task creation, task toggle, and metric increment", async ({
     page,
   }) => {
     await page.goto("/dashboard");
-    await expect(page.getByRole("heading", { name: "Synthetix AI" })).toBeVisible();
+    await expect(page.locator("h1", { hasText: "Synthetix AI" })).toBeVisible();
 
     // Add a new task
     const newTaskTitle = "Interview 3 engineering leads about QA bottlenecks";
     await page.getByRole("button", { name: /add task/i }).click();
     await page.getByLabel(/new task title/i).fill(newTaskTitle);
     await page.getByRole("button", { name: /^save$/i }).click();
-    await expect(page.getByText(newTaskTitle)).toBeVisible();
+    await expect(page.getByText(newTaskTitle).first()).toBeVisible();
 
     // Toggle task completion
     const markCompleteButtons = page.getByRole("button", {
@@ -102,10 +142,13 @@ test.describe("AI Co-Founder smoke suite", () => {
     await expect(interviewsCount).toHaveText("15");
   });
 
-  test("navigation across planner, agents, artifacts, knowledge, chat, and login", async ({
+  test("navigation across planner, agents 3D office, artifacts, knowledge, chat, login, and register", async ({
     page,
     isMobile,
   }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
     await page.goto("/dashboard");
 
     await navigateViaNavbar(page, isMobile, "Roadmap", "/planner");
@@ -117,6 +160,11 @@ test.describe("AI Co-Founder smoke suite", () => {
     await expect(
       page.getByRole("heading", { name: /autonomous co-founder squad/i })
     ).toBeVisible();
+    await expect(page.getByTestId("assistant-3d-alex").first()).toBeVisible();
+
+    // Open inline AI Assignment stage inside Virtual Office
+    await page.getByRole("button", { name: /assign ai co-founders/i }).click();
+    await expect(page.getByTestId("squad-assignment-stage")).toBeVisible();
 
     await navigateViaNavbar(page, isMobile, "Artifacts", "/artifacts");
     await expect(
@@ -128,6 +176,15 @@ test.describe("AI Co-Founder smoke suite", () => {
       page.getByRole("heading", { name: /knowledge base & founder clone/i })
     ).toBeVisible();
 
+    // Expand BYOK & Existing AI Project Importer inside Knowledge
+    await page.getByRole("button", { name: /import ai project/i }).first().click();
+    await expect(page.getByLabel(/previous ai project notes/i)).toBeVisible();
+
+    await page.goto("/integrations");
+    await expect(page).toHaveURL(/\/integrations$/);
+    await expect(page.getByLabel("Google Gemini API Key")).toBeVisible();
+    await expect(page.getByLabel("OpenAI API Key")).toBeVisible();
+
     await navigateViaNavbar(page, isMobile, "Chat", "/chat");
     await expect(page.getByLabel(/message to ai co-founder/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /clear chat/i })).toBeVisible();
@@ -137,6 +194,14 @@ test.describe("AI Co-Founder smoke suite", () => {
     await expect(
       page.getByRole("heading", { name: /sign in to ai co-founder/i })
     ).toBeVisible();
+
+    await page.goto("/register");
+    await expect(page).toHaveURL(/\/register$/);
+    await expect(
+      page.getByRole("heading", { name: /create your founder account/i })
+    ).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
   });
 
   test("mobile viewport (Pixel 5) toggles workspace sidebar drawer", async ({
@@ -157,7 +222,7 @@ test.describe("AI Co-Founder smoke suite", () => {
 
     const drawer = page.getByRole("dialog", { name: /workspace sidebar/i });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByText("Core Workspace")).toBeVisible();
+    await expect(drawer.getByText("Working Rooms")).toBeVisible();
 
     await drawer
       .getByRole("button", { name: /close workspace sidebar/i })

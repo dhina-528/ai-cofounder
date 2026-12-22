@@ -13,9 +13,9 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
   label,
 }) => {
   const sizeMap = {
-    sm: "w-4 h-4 border-2",
-    md: "w-8 h-8 border-[3px]",
-    lg: "w-12 h-12 border-4",
+    sm: "w-5 h-5",
+    md: "w-9 h-9",
+    lg: "w-14 h-14",
   };
 
   return (
@@ -26,13 +26,14 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
     >
       <div
         aria-hidden="true"
-        className={cn(
-          "rounded-full border-slate-700/60 border-t-brand-cyan border-r-brand-violet animate-spin",
-          sizeMap[size]
-        )}
-      />
+        className={cn("relative preserve-3d flex items-center justify-center", sizeMap[size])}
+      >
+        <div className="absolute inset-0 rounded-full border-2 border-[#c9a84c]/30 border-t-[#e8c97a] animate-spin" />
+        <div className="absolute inset-1 rounded-full border border-dashed border-[#c9a84c]/60 animate-orbit-reverse" />
+        <div className="w-1.5 h-1.5 rounded-full bg-[#e8c97a] shadow-[0_0_12px_#e8c97a] animate-pulse" />
+      </div>
       {label ? (
-        <span className="text-xs font-medium text-slate-400 tracking-wide">{label}</span>
+        <span className="text-xs font-medium text-[#d4cfc4] tracking-wide">{label}</span>
       ) : (
         <span className="sr-only">Loading</span>
       )}

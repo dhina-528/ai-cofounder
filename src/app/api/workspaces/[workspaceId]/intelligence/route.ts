@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { IntelligenceType, Prisma } from "@prisma/client";
 import { generateStartupIntelligence } from "@/lib/ai/agent-runner";
+import { resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import { retrieveWorkspaceContext, sanitizeUntrustedText } from "@/lib/ai/context";
 import { AiProviderNotConfiguredError, generateStructuredAI } from "@/lib/ai/providers";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
@@ -68,6 +69,8 @@ export async function POST(
   const { workspaceId } = await params;
   const access = await requireWorkspaceAccess(workspaceId, "EDITOR");
   if (!access.ok) return access.response;
+
+  const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
 
   const rateLimit = await checkRateLimit(`ai-intel:${access.user.id}`, 20, 60_000);
   if (!rateLimit.allowed) {
@@ -137,6 +140,7 @@ Additional Focus: ${sanitizeUntrustedText(
           userId: access.user.id,
           operation: `intelligence.${parsedReport.data.type.toLowerCase()}`,
           task: "research",
+          byokKeys,
           system,
           prompt,
           schema: intelligenceOutputSchema,
@@ -203,6 +207,7 @@ Additional Focus: ${sanitizeUntrustedText(
     orgKnowledge: state.orgKnowledge,
     preferredProvider:
       parsedBody.preferredProvider ?? state.integrations.preferredLlmProvider,
+    byokKeys,
     focusArea: parsedBody.focusArea,
   });
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { analyzeStartupAndTailorPlan } from "@/lib/ai/startup-analyzer";
+import { hasAnyByokKey, resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { recordAuditEvent } from "@/lib/security/audit";
@@ -240,9 +241,12 @@ export async function POST(
     rawAnalysis,
   } = normalized;
 
+  const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
   const analysis =
     parseTailoredAnalysis(rawAnalysis) ??
-    (await analyzeStartupAndTailorPlan(onboardingValues));
+    (hasAnyByokKey(byokKeys)
+      ? await analyzeStartupAndTailorPlan(onboardingValues, { byokKeys })
+      : await analyzeStartupAndTailorPlan(onboardingValues));
 
   const result = await prisma.$transaction(async (tx) => {
     const existingStartupProfile = tx.startupProfile?.findUnique

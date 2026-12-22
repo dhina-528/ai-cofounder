@@ -3,6 +3,11 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { retrieveWorkspaceContext, sanitizeUntrustedText } from "@/lib/ai/context";
 import {
+  mergeByokKeys,
+  resolveWorkspaceByokKeys,
+  type ByokKeyOverrides,
+} from "@/lib/ai/byok";
+import {
   AIProviderNotConfiguredError,
   AIProviderName,
   AITaskKind,
@@ -67,6 +72,7 @@ export async function executeAgent(params: {
   prompt: string;
   triggerType?: string;
   preferredProvider?: AIProviderName;
+  byokKeys?: ByokKeyOverrides | null;
 }) {
   await ensureAgentConfigs(params.workspaceId);
 
@@ -135,12 +141,16 @@ Request: ${sanitizeUntrustedText(params.prompt, 2000)}
 
 Produce a structured, actionable deliverable tailored to ${ctx.startupName} (${ctx.stage} stage).`;
 
+    const storedByokKeys = await resolveWorkspaceByokKeys(params.workspaceId);
+    const resolvedByokKeys = mergeByokKeys(storedByokKeys, params.byokKeys);
+
     const aiResult = await generateStructuredAI({
       workspaceId: params.workspaceId,
       userId: params.userId,
       operation: `agent.${params.agentKey.toLowerCase()}`,
       task: mapAgentTaskKind(params.agentKey),
       preferredProvider: params.preferredProvider,
+      byokKeys: resolvedByokKeys,
       system,
       prompt,
       schema: agentOutputSchema,

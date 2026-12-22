@@ -10,6 +10,8 @@ import {
 } from "@/components/landing/BusinessMatcher";
 import { FeatureSection } from "@/components/landing/FeatureSection";
 import { HowItWorks } from "@/components/landing/HowItWorks";
+import { CofounderSquad3DSection } from "@/components/landing/CofounderSquad3DSection";
+import { Ambient3DBackdrop } from "@/components/ui/Spatial3D";
 
 export default function HomePage() {
   const [audienceMode, setAudienceMode] = useState<"tech" | "smb">("tech");
@@ -25,18 +27,20 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col relative">
+      <Ambient3DBackdrop />
       <Navbar
         audienceMode={audienceMode}
         onAudienceChange={setAudienceMode}
         showAudienceToggle={scrolledPastHero}
       />
-      <main className="flex-1">
+      <main className="flex-1 relative z-10">
         <HeroSection
           audienceMode={audienceMode}
           onAudienceChange={setAudienceMode}
           onWatchLaunchFilm={() => setLaunchFilmOpen(true)}
         />
+        <CofounderSquad3DSection />
         <IntegrationsMarquee />
         <BusinessMatcher />
         <FeatureSection />

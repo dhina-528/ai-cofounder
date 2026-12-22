@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ByokKeyOverrides } from "@/lib/ai/byok";
 import {
   generateStructuredWithRouting,
   getProviderStatus,
@@ -540,13 +541,13 @@ function buildAnalysisPrompts(input: OnboardingFormValues): {
 
 export async function analyzeStartupAndTailorPlan(
   input: OnboardingFormValues,
-  options?: { preferredProvider?: string }
+  options?: { preferredProvider?: string; byokKeys?: ByokKeyOverrides | null }
 ): Promise<TailoredStartupAnalysis> {
   if (options?.preferredProvider === "local_heuristic") {
     return buildHeuristicStartupAnalysis(input);
   }
 
-  const status = getProviderStatus();
+  const status = getProviderStatus(options?.byokKeys);
   if (!status.anyConfigured) {
     return buildHeuristicStartupAnalysis(input);
   }
@@ -557,6 +558,7 @@ export async function analyzeStartupAndTailorPlan(
     const result = await generateStructuredWithRouting({
       schema: startupAnalysisOutputSchema,
       preferredProvider: options?.preferredProvider ?? "auto",
+      byokKeys: options?.byokKeys,
       system,
       prompt,
       temperature: 0.35,

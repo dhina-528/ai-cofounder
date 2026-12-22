@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { ChatMessage, ExtendedChatMessage } from "./ChatMessage";
 import { useStartup } from "@/context/StartupContext";
+import { getByokHeaders } from "@/lib/ai/byok-client";
 import { getAgentVoiceProfile } from "@/lib/ai/voice";
 import {
   Send,
@@ -253,7 +254,10 @@ export const ChatWindow: React.FC = () => {
     try {
       const res = await fetch("/api/ai/tts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...getByokHeaders(),
+        },
         body: JSON.stringify({
           text: message.text,
           agentId: targetAgentId,
@@ -365,9 +369,26 @@ export const ChatWindow: React.FC = () => {
   };
 
   useEffect(() => {
+    const audioRef = audioPlayerRef;
+    const objUrlRef = audioObjectUrlRef;
+    const recRef = recognitionRef;
     return () => {
-      stopVoicePlayback();
-      recognitionRef.current?.stop();
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      if (
+        objUrlRef.current &&
+        typeof URL !== "undefined" &&
+        typeof URL.revokeObjectURL === "function"
+      ) {
+        URL.revokeObjectURL(objUrlRef.current);
+        objUrlRef.current = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      recRef.current?.stop();
     };
   }, []);
 
@@ -588,7 +609,10 @@ export const ChatWindow: React.FC = () => {
 
     fetch("/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...getByokHeaders(),
+      },
       body: JSON.stringify(requestBody),
       signal: controller.signal,
     })

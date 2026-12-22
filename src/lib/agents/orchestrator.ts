@@ -1,5 +1,6 @@
 import { AgentKey, DecisionStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import type { ByokKeyOverrides } from "@/lib/ai/byok";
 import { executeAgent } from "./executor";
 import { recordAuditEvent } from "@/lib/security/audit";
 
@@ -18,6 +19,7 @@ export async function runMultiAgentWorkflow(params: {
   userId: string;
   objective: string;
   agents?: AgentKey[];
+  byokKeys?: ByokKeyOverrides | null;
 }) {
   const sequence: AgentKey[] = (
     params.agents && params.agents.length > 0
@@ -39,6 +41,7 @@ Your role in this multi-agent collaboration is ${agentKey}. Build directly on pr
       agentKey,
       prompt,
       triggerType: "orchestration",
+      byokKeys: params.byokKeys,
     });
 
     results.push({

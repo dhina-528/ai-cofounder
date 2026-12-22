@@ -1,12 +1,23 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button, buttonVariants } from "@/components/ui/Button";
+import { Ambient3DBackdrop } from "@/components/ui/Spatial3D";
+import { AiKeyAndImportPanel, type ImportedProjectPayload } from "@/components/ai/AiKeyAndImportPanel";
+import { AssistantAvatar3D } from "@/components/agents/AssistantAvatar3D";
+import { SquadAssignmentStage } from "@/components/agents/SquadAssignmentStage";
+import {
+  ASSISTANT_COFOUNDERS,
+  getCofounderPersona,
+  loadProjectAiAssignment,
+  saveProjectAiAssignment,
+  type AssistantAgentKey,
+} from "@/lib/cofounder-personas";
 import type {
   OnboardingFormValues,
   StartupStage,
@@ -119,11 +130,15 @@ function parseOptionalTeamSize(raw: string): number | undefined {
 function OnboardingWizardContent() {
   const searchParams = useSearchParams();
   const isWelcome = searchParams.get("welcome") === "1";
+  const initialCofounderParam = searchParams.get("cofounder");
 
   const {
     analyzeAndCreateProjectFromOnboarding,
     milestones,
     tailoredAnalysis,
+    activeWorkspaceId,
+    isAuthenticated,
+    applyImportedAiProject,
   } = useStartup();
 
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -135,10 +150,80 @@ function OnboardingWizardContent() {
   const [submittedPayload, setSubmittedPayload] =
     useState<OnboardingFormValues | null>(null);
 
+  const [selectedCofounderId, setSelectedCofounderId] = useState<string>(() => {
+    if (initialCofounderParam) {
+      return getCofounderPersona(initialCofounderParam).id;
+    }
+    return "jordan";
+  });
+  const [assignedAgentKeys, setAssignedAgentKeys] = useState<AssistantAgentKey[]>([
+    "ALEX",
+    "SCOUT",
+    "PULSE",
+    "NEXUS",
+    "FINN",
+    "LEGALIS",
+  ]);
+
+  useEffect(() => {
+    if (initialCofounderParam) return;
+    const saved = loadProjectAiAssignment();
+    if (saved) {
+      setSelectedCofounderId(saved.cofounderId);
+      setAssignedAgentKeys(saved.assignedAgentKeys);
+    }
+  }, [initialCofounderParam]);
+
   const [formData, setFormData] =
     useState<OnboardingWizardFormState>(INITIAL_FORM_STATE);
 
   const activeAnalysis = resultAnalysis ?? tailoredAnalysis;
+
+  const handleImportedAiProject = (payload: ImportedProjectPayload) => {
+    const p = payload.project;
+    const mappedStage: StartupStage =
+      p.currentStage === "idea"
+        ? "ideation"
+        : p.currentStage === "launched"
+        ? "launch"
+        : p.currentStage === "revenue"
+        ? "growth"
+        : p.currentStage;
+
+    setFormData((prev) => ({
+      ...prev,
+      name: p.name || prev.name,
+      tagline: p.tagline || prev.tagline,
+      description: p.description || prev.description,
+      proposedSolution: p.proposedSolution || prev.proposedSolution,
+      industry: p.industry || prev.industry,
+      geographicMarket: p.geographicMarket || prev.geographicMarket,
+      targetAudience: p.targetAudience || prev.targetAudience,
+      currentStage: mappedStage,
+      currentTraction: p.currentTraction || prev.currentTraction,
+      monetization: p.monetization || prev.monetization,
+      founderBackground: p.founderBackground || prev.founderBackground,
+      founderSkillsInput:
+        p.founderSkills && p.founderSkills.length > 0
+          ? p.founderSkills.join(", ")
+          : prev.founderSkillsInput,
+      availableHoursPerWeekInput: p.availableHoursPerWeek
+        ? String(p.availableHoursPerWeek)
+        : prev.availableHoursPerWeekInput,
+      availableBudgetInput:
+        typeof p.availableBudget === "number"
+          ? String(p.availableBudget)
+          : prev.availableBudgetInput,
+      teamSizeInput: p.teamSize ? String(p.teamSize) : prev.teamSizeInput,
+      primaryGoal90Days: p.primaryGoal90Days || prev.primaryGoal90Days,
+      biggestChallenge: p.biggestChallenge || prev.biggestChallenge,
+      websiteUrl: p.projectLinks?.websiteUrl || prev.websiteUrl,
+      githubRepoUrl: p.projectLinks?.githubRepoUrl || prev.githubRepoUrl,
+      demoUrl: p.projectLinks?.demoUrl || prev.demoUrl,
+      docsUrl: p.projectLinks?.docsUrl || prev.docsUrl,
+    }));
+    applyImportedAiProject(p);
+  };
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -227,6 +312,12 @@ function OnboardingWizardContent() {
   };
 
   const runAnalysis = async (payload: OnboardingFormValues) => {
+    saveProjectAiAssignment({
+      cofounderId: selectedCofounderId,
+      assignedAgentKeys,
+      projectName: payload.name,
+      assignedAt: new Date().toISOString(),
+    });
     setSubmittedPayload(payload);
     setCurrentStep(4);
     setIsAnalyzing(true);
@@ -327,10 +418,11 @@ function OnboardingWizardContent() {
         }));
 
   return (
-    <div className="min-h-screen bg-[#0d0d0b] flex flex-col">
+    <div className="min-h-screen bg-[#0d0d0b] flex flex-col relative">
+      <Ambient3DBackdrop className="opacity-55" />
       <Navbar />
 
-      <main className="flex-1 py-10 sm:py-12 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
+      <main className="flex-1 py-10 sm:py-12 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full relative z-10">
         {/* Welcome Banner for newly registered founders */}
         {isWelcome && (
           <div
@@ -427,6 +519,22 @@ function OnboardingWizardContent() {
             </ol>
           </nav>
         </div>
+
+        {/* Optional BYOK API Keys + Existing AI Project Importer */}
+        {currentStep === 1 && (
+          <div className="mb-6">
+            <AiKeyAndImportPanel
+              workspaceId={activeWorkspaceId}
+              isAuthenticated={isAuthenticated}
+              defaultOpen={false}
+              defaultTab="keys"
+              compactHeader
+              title="Have your own AI API key or an existing AI project?"
+              subtitle="Optional: Connect Gemini, OpenAI, or Claude to run live AI analysis — or import an existing ChatGPT/AI project to prefill Steps 1–3 automatically."
+              onProjectImported={handleImportedAiProject}
+            />
+          </div>
+        )}
 
         {/* Form Container */}
         <GlassCard
@@ -917,6 +1025,17 @@ function OnboardingWizardContent() {
                     </div>
                   </div>
                 </div>
+
+                {/* AI Co-Founder & Assistant Squad Assignment */}
+                <div className="pt-4 mt-2 border-t border-[rgba(201,168,76,0.16)] space-y-3">
+                  <SquadAssignmentStage
+                    projectName={formData.name.trim() || "your venture"}
+                    selectedCofounderId={selectedCofounderId}
+                    onSelectCofounder={setSelectedCofounderId}
+                    assignedAgentKeys={assignedAgentKeys}
+                    onChangeAssignedAgents={setAssignedAgentKeys}
+                  />
+                </div>
               </div>
 
               <div className="pt-4 flex items-center justify-between">
@@ -979,6 +1098,28 @@ function OnboardingWizardContent() {
                 <div className="p-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] animate-pulse">
                   Queueing Tasks
                 </div>
+              </div>
+
+              {/* Live 3D Per-Assistant Animation while calibrating project */}
+              <div className="pt-2 flex items-center justify-center gap-3 flex-wrap">
+                {ASSISTANT_COFOUNDERS.filter((spec) =>
+                  assignedAgentKeys.includes(spec.key)
+                ).map((spec, idx) => (
+                  <div
+                    key={spec.key}
+                    className="flex flex-col items-center gap-1.5 animate-deploy-pop"
+                    style={{ animationDelay: `${idx * 120}ms` }}
+                  >
+                    <AssistantAvatar3D
+                      agentKeyOrId={spec.key}
+                      size="md"
+                      state="deploying"
+                    />
+                    <span className="text-[10px] font-mono text-[#e8c97a]">
+                      {spec.displayName}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -1100,6 +1241,17 @@ function OnboardingWizardContent() {
                   </div>
                 </div>
               </div>
+
+              {/* Post-Assignment 3D Animation Stage for Each Assigned Assistant Co-Founder AI */}
+              <SquadAssignmentStage
+                projectName={formData.name.trim() || "Your Startup"}
+                selectedCofounderId={selectedCofounderId}
+                onSelectCofounder={setSelectedCofounderId}
+                assignedAgentKeys={assignedAgentKeys}
+                onChangeAssignedAgents={setAssignedAgentKeys}
+                autoAnimateOnMount
+                showAssignmentControls={false}
+              />
 
               {/* Strengths & Key Risks */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

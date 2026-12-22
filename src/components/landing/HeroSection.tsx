@@ -3,89 +3,29 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
+import { Tilt3DCard, Reveal3D } from "@/components/ui/Spatial3D";
+import { AssistantAvatar3D } from "@/components/agents/AssistantAvatar3D";
+import { AssistantTakeoverStage } from "@/components/agents/AssistantTakeoverStage";
+import {
+  COFOUNDER_PERSONAS,
+  ASSISTANT_COFOUNDERS,
+  dispatchAssistantTakeover,
+  saveProjectAiAssignment,
+  type AssistantAgentKey,
+} from "@/lib/cofounder-personas";
 import {
   ChevronLeft,
   ChevronRight,
   Play,
   Volume2,
+  VolumeX,
   ArrowRight,
   Sparkles,
   Code2,
 } from "lucide-react";
+import { speakAgentText, stopAllSpeech } from "@/lib/ai/speech-client";
 
-interface CofounderPersona {
-  id: string;
-  name: string;
-  initials: string;
-  gender: "women" | "men";
-  tagline: string;
-  bio: string;
-  trait: string;
-  accentGradient: string;
-}
-
-const PERSONAS: CofounderPersona[] = [
-  {
-    id: "jordan",
-    name: "Jordan Ellis",
-    initials: "JE",
-    gender: "men",
-    tagline: "Fluid, boundary-crossing, and deeply intuitive.",
-    bio: "Jordan brings together worlds that don't usually talk — the connective tissue your vision needs.",
-    trait: "Deeply technical — so you don't have to be",
-    accentGradient: "from-[#e8c97a]/30 via-[#2a2414] to-[#0d0d0b]",
-  },
-  {
-    id: "layla",
-    name: "Layla Qur",
-    initials: "LQ",
-    gender: "women",
-    tagline: "Incisive, compassionate, and tireless.",
-    bio: "Layla works while you sleep and always has a plan — the relentless execution partner you need.",
-    trait: "Turns ambiguity into a 90-day sprint",
-    accentGradient: "from-[#c9a84c]/30 via-[#221d12] to-[#0d0d0b]",
-  },
-  {
-    id: "marcus",
-    name: "Marcus Vance",
-    initials: "MV",
-    gender: "men",
-    tagline: "Calm under pressure, razor-sharp on unit economics.",
-    bio: "Marcus stress-tests pricing, retention, and capital allocation before you spend a dollar.",
-    trait: "Former operator instincts on demand",
-    accentGradient: "from-[#d4b663]/25 via-[#1f1c14] to-[#0d0d0b]",
-  },
-  {
-    id: "elena",
-    name: "Elena Rostova",
-    initials: "ER",
-    gender: "women",
-    tagline: "Editorial taste, zero-fluff GTM precision.",
-    bio: "Elena crafts positioning, launch narratives, and high-converting funnels that feel unmistakable.",
-    trait: "Brand & distribution strategist",
-    accentGradient: "from-[#e8c97a]/25 via-[#262013] to-[#0d0d0b]",
-  },
-  {
-    id: "devon",
-    name: "Devon Park",
-    initials: "DP",
-    gender: "men",
-    tagline: "Systems-minded, fast-shipping, allergic to bloat.",
-    bio: "Devon cuts scope down to the sharpest wedge and ships working prototypes in days.",
-    trait: "Ruthless MVP scope architect",
-    accentGradient: "from-[#c9a84c]/25 via-[#1d1a11] to-[#0d0d0b]",
-  },
-  {
-    id: "nadia",
-    name: "Nadia Chen",
-    initials: "NC",
-    gender: "women",
-    tagline: "Analytical clarity meets customer empathy.",
-    bio: "Nadia synthesizes discovery interviews into clear product bets and repeatable sales loops.",
-    trait: "Customer discovery & PMF specialist",
-    accentGradient: "from-[#e8c97a]/30 via-[#241e12] to-[#0d0d0b]",
-  },
-];
+const PERSONAS = COFOUNDER_PERSONAS;
 
 const TECH_VERTICALS = [
   "EdTech teams",
@@ -118,6 +58,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [verticalIdx, setVerticalIdx] = useState(0);
   const [isPlayingVoice, setIsPlayingVoice] = useState(false);
+  const [isLoadingVoice, setIsLoadingVoice] = useState(false);
+  const [activeTakeoverKey, setActiveTakeoverKey] =
+    useState<AssistantAgentKey | null>(null);
 
   const filteredPersonas = PERSONAS.filter((p) =>
     filter === "all" ? true : p.gender === filter
@@ -134,25 +77,56 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   }, [verticals.length]);
 
   useEffect(() => {
-    if (!isPlayingVoice) return;
-    const timeout = setTimeout(() => setIsPlayingVoice(false), 3200);
-    return () => clearTimeout(timeout);
-  }, [isPlayingVoice]);
+    return () => {
+      stopAllSpeech();
+    };
+  }, []);
+
+  const handleTogglePersonaVoice = () => {
+    if (isPlayingVoice || isLoadingVoice) {
+      stopAllSpeech();
+      setIsPlayingVoice(false);
+      setIsLoadingVoice(false);
+      return;
+    }
+
+    const introText = `Hi, I'm ${activePersona.name}. ${activePersona.tagline} ${activePersona.bio}`;
+    void speakAgentText(introText, activePersona.id, {
+      onLoading: () => {
+        setIsLoadingVoice(true);
+        setIsPlayingVoice(false);
+      },
+      onStart: () => {
+        setIsLoadingVoice(false);
+        setIsPlayingVoice(true);
+      },
+      onEnd: () => {
+        setIsLoadingVoice(false);
+        setIsPlayingVoice(false);
+      },
+    });
+  };
 
   const handleFilterChange = (next: "all" | "women" | "men") => {
+    stopAllSpeech();
     setFilter(next);
     setSelectedIndex(0);
     setIsPlayingVoice(false);
+    setIsLoadingVoice(false);
   };
 
   const handlePrev = () => {
+    stopAllSpeech();
     setSelectedIndex((prev) => (prev - 1 + filteredPersonas.length) % filteredPersonas.length);
     setIsPlayingVoice(false);
+    setIsLoadingVoice(false);
   };
 
   const handleNext = () => {
+    stopAllSpeech();
     setSelectedIndex((prev) => (prev + 1) % filteredPersonas.length);
     setIsPlayingVoice(false);
+    setIsLoadingVoice(false);
   };
 
   return (
@@ -163,7 +137,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       <div className="max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12 pt-10 pb-16 lg:pt-14 lg:pb-24 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(360px,0.92fr)] gap-10 xl:gap-20 items-center">
           {/* Left Editorial Column */}
-          <div className="max-w-[720px]">
+          <Reveal3D className="max-w-[720px]">
             {/* Audience Switcher */}
             <div className="inline-flex flex-wrap items-center gap-3 mb-7">
               <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#928a79]">
@@ -270,162 +244,267 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               building with a cofounder who can answer, decide, brief your AI team, and keep the
               company moving.
             </p>
-          </div>
+          </Reveal3D>
 
-          {/* Right Interactive Cofounder Atelier Card */}
-          <aside
-            aria-label="Choose your AI cofounder"
-            className="relative atelier-surface-strong rounded-[2px] p-6 sm:p-8"
-          >
-            {/* Brushed brass top specular */}
-            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#e8c97a]/55 to-transparent" />
-
-            <div className="flex flex-col items-center text-center">
-              <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Choose Your AI Cofounder</span>
-              </div>
-
-              {/* Filter Pills */}
-              <div className="mt-4 inline-flex items-center gap-1.5">
-                {(
-                  [
-                    { id: "all", label: `All ${PERSONAS.length}` },
-                    { id: "women", label: "Women" },
-                    { id: "men", label: "Men" },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleFilterChange(tab.id)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-sans transition-all border ${
-                      filter === tab.id
-                        ? "border-[#c9a84c] bg-[#c9a84c]/15 text-[#e8c97a] font-medium"
-                        : "border-[rgba(201,168,76,0.18)] text-[#928a79] hover:text-[#f5f0e8]"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Portrait Ring with Prev/Next */}
-              <div className="mt-6 flex items-center justify-center gap-5 sm:gap-7">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  aria-label="Previous cofounder"
-                  className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.22)] hover:border-[#c9a84c] flex items-center justify-center text-[#928a79] hover:text-[#e8c97a] transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-
-                <div className="relative">
-                  <div
-                    className={`w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-gradient-to-b ${activePersona.accentGradient} border border-[#e8c97a]/80 shadow-gold-halo flex items-center justify-center`}
-                  >
-                    <span className="font-serif text-4xl sm:text-[42px] font-medium text-[#fbf7ef] tracking-wide">
-                      {activePersona.initials}
-                    </span>
-                  </div>
-                  <span
-                    className="absolute -bottom-1 right-2 w-3.5 h-3.5 rounded-full bg-[#e8c97a] border-2 border-[#141410]"
-                    title="Online & ready"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  aria-label="Next cofounder"
-                  className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.22)] hover:border-[#c9a84c] flex items-center justify-center text-[#928a79] hover:text-[#e8c97a] transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Persona Name & Tagline */}
-              <h2 className="mt-5 font-serif text-3xl sm:text-[34px] font-medium text-[#fbf7ef] leading-tight">
-                {activePersona.name}
-              </h2>
-              <p className="mt-1 text-xs sm:text-[13px] text-[#928a79] font-light">
-                {activePersona.tagline}
-              </p>
-
-              {/* Voice Preview Button */}
-              <button
-                type="button"
-                onClick={() => setIsPlayingVoice((prev) => !prev)}
-                className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[rgba(201,168,76,0.28)] bg-[#0d0d0b]/80 hover:border-[#e8c97a] text-xs text-[#f5f0e8] transition-colors"
+          {/* Right Interactive 3D Cofounder Atelier Card */}
+          <Reveal3D delayMs={120}>
+            <Tilt3DCard intensity={7} lift={8} className="rounded-[2px]">
+              <aside
+                aria-label="Choose your AI cofounder"
+                className="relative atelier-surface-strong rounded-[2px] p-6 sm:p-8 preserve-3d overflow-hidden"
               >
-                <Volume2 className="w-3.5 h-3.5 text-[#c9a84c]" />
-                <span>
-                  {isPlayingVoice ? `Listening to ${activePersona.name.split(" ")[0]}...` : `Hear ${activePersona.name.split(" ")[0]}`}
-                </span>
-                {isPlayingVoice && (
-                  <span className="inline-flex items-end gap-0.5 h-3">
-                    <span className="w-0.5 h-2 bg-[#e8c97a] animate-pulse" />
-                    <span className="w-0.5 h-3 bg-[#c9a84c] animate-pulse" />
-                    <span className="w-0.5 h-1.5 bg-[#e8c97a] animate-pulse" />
-                  </span>
-                )}
-              </button>
+                {/* Brushed brass top specular */}
+                <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#e8c97a]/55 to-transparent" />
 
-              {/* Persona Bio */}
-              <p className="mt-4 text-xs sm:text-[13px] text-[#d4cfc4] font-light leading-relaxed max-w-[340px]">
-                {activePersona.bio}
-              </p>
+                <div className="flex flex-col items-center text-center preserve-3d">
+                  <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Choose Your AI Cofounder</span>
+                  </div>
 
-              {/* Trait Pill */}
-              <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[rgba(201,168,76,0.3)] bg-[#1a1a15] text-[11px] text-[#e8c97a]">
-                <Code2 className="w-3.5 h-3.5 text-[#c9a84c]" />
-                <span>{activePersona.trait}</span>
-              </div>
+                  {/* Filter Pills */}
+                  <div className="mt-4 inline-flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: "all", label: `All ${PERSONAS.length}` },
+                        { id: "women", label: "Women" },
+                        { id: "men", label: "Men" },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => handleFilterChange(tab.id)}
+                        className={`px-3 py-1 rounded-full text-[11px] font-sans transition-all duration-300 smooth-spring border ${
+                          filter === tab.id
+                            ? "border-[#c9a84c] bg-[#c9a84c]/15 text-[#e8c97a] font-medium"
+                            : "border-[rgba(201,168,76,0.18)] text-[#928a79] hover:text-[#f5f0e8]"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
 
-              {/* Filmstrip Avatars */}
-              <div className="mt-6 flex items-center justify-center gap-2 flex-wrap">
-                {filteredPersonas.map((persona, idx) => {
-                  const isActive = idx === selectedIndex % filteredPersonas.length;
-                  return (
+                  {/* 3D Orbital Portrait Ring with Prev/Next */}
+                  <div className="mt-6 flex items-center justify-center gap-5 sm:gap-7 perspective-1200">
                     <button
-                      key={persona.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedIndex(idx);
-                        setIsPlayingVoice(false);
-                      }}
-                      aria-label={`Select ${persona.name}`}
-                      className={`w-8 h-8 rounded-full text-[10px] font-serif font-semibold flex items-center justify-center transition-all border ${
-                        isActive
-                          ? "border-[#e8c97a] bg-[#c9a84c]/25 text-[#fbf7ef] scale-110 shadow-[0_0_16px_rgba(201,168,76,0.4)]"
-                          : "border-[rgba(201,168,76,0.18)] bg-[#0d0d0b] text-[#928a79] hover:text-[#f5f0e8]"
-                      }`}
+                      onClick={handlePrev}
+                      aria-label="Previous cofounder"
+                      className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.22)] hover:border-[#c9a84c] flex items-center justify-center text-[#928a79] hover:text-[#e8c97a] transition-all duration-300 hover:scale-110"
                     >
-                      {persona.initials}
+                      <ChevronLeft className="w-4 h-4" />
                     </button>
-                  );
-                })}
-              </div>
 
-              <p className="mt-2.5 text-[11px] font-mono text-[#928a79]">
-                Cofounder {(selectedIndex % filteredPersonas.length) + 1} of {filteredPersonas.length}
-                {filter !== "all" ? " · filtered" : ""}
-              </p>
+                    <div
+                      key={activePersona.id}
+                      className="relative w-36 h-36 sm:w-40 sm:h-40 flex items-center justify-center preserve-3d animate-deploy-pop"
+                    >
+                      {/* Outer 3D Orbit Ring */}
+                      <div
+                        aria-hidden="true"
+                        className="absolute -inset-3 rounded-full border border-[#c9a84c]/50 animate-orbit-slow pointer-events-none shadow-[0_0_24px_rgba(201,168,76,0.18)]"
+                      >
+                        <span className="absolute -top-1 left-1/2 w-2 h-2 rounded-full bg-[#e8c97a] shadow-[0_0_12px_#e8c97a]" />
+                      </div>
+                      {/* Middle 3D Gyro Ring */}
+                      <div
+                        aria-hidden="true"
+                        className="absolute -inset-1 rounded-full border border-dashed border-[#e8c97a]/45 animate-orbit-reverse pointer-events-none"
+                      />
+                      {/* Third 3D Diagonal Halo */}
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full border border-[#c9a84c]/30 animate-spin-3d-slow pointer-events-none"
+                      />
+                      <div
+                        className={`w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-gradient-to-b ${activePersona.accentGradient} border border-[#e8c97a]/90 shadow-gold-halo flex items-center justify-center animate-float-3d`}
+                      >
+                        <span className="font-serif text-4xl sm:text-[42px] font-medium text-[#fbf7ef] tracking-wide">
+                          {activePersona.initials}
+                        </span>
+                      </div>
+                      <span
+                        className="absolute bottom-2 right-4 w-3.5 h-3.5 rounded-full bg-[#e8c97a] border-2 border-[#141410] animate-pulse"
+                        title="Online & ready"
+                      />
+                    </div>
 
-              <Link href="/onboarding" className="mt-5 w-full max-w-[230px]">
-                <Button
-                  variant="primary"
-                  size="md"
-                  className="w-full rounded-full"
-                  rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-                >
-                  Choose {activePersona.name.split(" ")[0]}
-                </Button>
-              </Link>
-            </div>
-          </aside>
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      aria-label="Next cofounder"
+                      className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.22)] hover:border-[#c9a84c] flex items-center justify-center text-[#928a79] hover:text-[#e8c97a] transition-all duration-300 hover:scale-105"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Persona Name & Tagline */}
+                  <div key={`info-${activePersona.id}`} className="animate-fade-in">
+                    <h2 className="mt-5 font-serif text-3xl sm:text-[34px] font-medium text-[#fbf7ef] leading-tight">
+                      {activePersona.name}
+                    </h2>
+                    <p className="mt-1 text-xs sm:text-[13px] text-[#928a79] font-light">
+                      {activePersona.tagline}
+                    </p>
+                  </div>
+
+                  {/* Voice Preview Button */}
+                  <button
+                    type="button"
+                    onClick={handleTogglePersonaVoice}
+                    aria-pressed={isPlayingVoice}
+                    className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[rgba(201,168,76,0.28)] bg-[#0d0d0b]/80 hover:border-[#e8c97a] text-xs text-[#f5f0e8] transition-all duration-300"
+                  >
+                    {isPlayingVoice ? (
+                      <VolumeX className="w-3.5 h-3.5 text-[#e8c97a]" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-[#c9a84c]" />
+                    )}
+                    <span>
+                      {isLoadingVoice
+                        ? `Preparing ${activePersona.name.split(" ")[0]}'s voice...`
+                        : isPlayingVoice
+                        ? `Stop ${activePersona.name.split(" ")[0]}`
+                        : `Hear ${activePersona.name.split(" ")[0]}`}
+                    </span>
+                    {isPlayingVoice && (
+                      <span className="inline-flex items-end gap-0.5 h-3">
+                        <span className="w-0.5 h-2 bg-[#e8c97a] animate-pulse" />
+                        <span className="w-0.5 h-3 bg-[#c9a84c] animate-pulse" />
+                        <span className="w-0.5 h-1.5 bg-[#e8c97a] animate-pulse" />
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Persona Bio */}
+                  <p className="mt-4 text-xs sm:text-[13px] text-[#d4cfc4] font-light leading-relaxed max-w-[340px]">
+                    {activePersona.bio}
+                  </p>
+
+                  {/* Trait Pill */}
+                  <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[rgba(201,168,76,0.3)] bg-[#1a1a15] text-[11px] text-[#e8c97a]">
+                    <Code2 className="w-3.5 h-3.5 text-[#c9a84c]" />
+                    <span>{activePersona.trait}</span>
+                  </div>
+
+                  {/* Assigned 3D Assistant Co-Founder Squad Preview */}
+                  <div className="mt-5 w-full pt-4 border-t border-[rgba(201,168,76,0.14)]">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#928a79] mb-2.5">
+                      Click Any Assistant AI To Take Over Site
+                    </p>
+                    <div
+                      key={`squad-${activePersona.id}`}
+                      className="flex items-center justify-center gap-2 flex-wrap"
+                    >
+                      {ASSISTANT_COFOUNDERS.map((spec, idx) => {
+                        const isSelected = activeTakeoverKey === spec.key;
+                        return (
+                          <button
+                            key={spec.key}
+                            type="button"
+                            onClick={() => {
+                              setActiveTakeoverKey(spec.key);
+                              dispatchAssistantTakeover(spec.key);
+                            }}
+                            aria-label={`Select ${spec.displayName} assistant`}
+                            aria-pressed={isSelected}
+                            className={`animate-deploy-pop rounded-xl transition-transform duration-300 hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e8c97a] ${
+                              isSelected ? "scale-110 ring-2 ring-[#e8c97a]" : ""
+                            }`}
+                            style={{ animationDelay: `${idx * 70}ms` }}
+                            title={`Activate ${spec.displayName} — ${spec.role}`}
+                          >
+                            <AssistantAvatar3D
+                              agentKeyOrId={spec.key}
+                              size="sm"
+                              state={
+                                isSelected || activePersona.leadAgentKey === spec.key
+                                  ? "running"
+                                  : "assigned"
+                              }
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Filmstrip Avatars */}
+                  <div className="mt-5 flex items-center justify-center gap-2 flex-wrap">
+                    {filteredPersonas.map((persona, idx) => {
+                      const isActive = idx === selectedIndex % filteredPersonas.length;
+                      return (
+                        <button
+                          key={persona.id}
+                          type="button"
+                          onClick={() => {
+                            stopAllSpeech();
+                            setSelectedIndex(idx);
+                            setIsPlayingVoice(false);
+                            setIsLoadingVoice(false);
+                          }}
+                          aria-label={`Select ${persona.name}`}
+                          className={`w-8 h-8 rounded-full text-[10px] font-serif font-semibold flex items-center justify-center transition-all duration-300 smooth-spring border ${
+                            isActive
+                              ? "border-[#e8c97a] bg-[#c9a84c]/25 text-[#fbf7ef] scale-110 shadow-[0_0_16px_rgba(201,168,76,0.4)]"
+                              : "border-[rgba(201,168,76,0.18)] bg-[#0d0d0b] text-[#928a79] hover:text-[#f5f0e8]"
+                          }`}
+                        >
+                          {persona.initials}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="mt-2.5 text-[11px] font-mono text-[#928a79]">
+                    Cofounder {(selectedIndex % filteredPersonas.length) + 1} of{" "}
+                    {filteredPersonas.length}
+                    {filter !== "all" ? " · filtered" : ""}
+                  </p>
+
+                  <Link
+                    href={`/onboarding?cofounder=${encodeURIComponent(activePersona.id)}`}
+                    onClick={() => {
+                      saveProjectAiAssignment({
+                        cofounderId: activePersona.id,
+                        assignedAgentKeys: activePersona.recommendedSquad,
+                        assignedAt: new Date().toISOString(),
+                      });
+                    }}
+                    className="mt-5 w-full max-w-[230px]"
+                  >
+                    <Button
+                      variant="primary"
+                      size="md"
+                      className="w-full rounded-full"
+                      rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
+                    >
+                      Choose {activePersona.name.split(" ")[0]}
+                    </Button>
+                  </Link>
+                </div>
+              </aside>
+            </Tilt3DCard>
+          </Reveal3D>
         </div>
+
+        {/* Hero Assistant Takeover Stage when user selects any assistant */}
+        {activeTakeoverKey && (
+          <div className="mt-8">
+            <AssistantTakeoverStage
+              activeAssistantKey={activeTakeoverKey}
+              projectName="Your Startup"
+              onSelectAssistant={(key) => {
+                setActiveTakeoverKey(key);
+                dispatchAssistantTakeover(key);
+              }}
+              onClose={() => setActiveTakeoverKey(null)}
+            />
+          </div>
+        )}
       </div>
     </section>
   );
