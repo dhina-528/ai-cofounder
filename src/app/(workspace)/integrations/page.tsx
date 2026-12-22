@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Plug, CheckCircle2, Trash2, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
+import { AiKeyAndImportPanel } from "@/components/ai/AiKeyAndImportPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
@@ -15,7 +16,7 @@ interface IntegrationItem {
 }
 
 export default function IntegrationsPage() {
-  const { activeWorkspaceId } = useStartup();
+  const { activeWorkspaceId, isAuthenticated, applyImportedAiProject } = useStartup();
   const [integrations, setIntegrations] = useState<IntegrationItem[]>([]);
   const [provider, setProvider] = useState("DISCORD");
   const [secret, setSecret] = useState("");
@@ -90,6 +91,14 @@ export default function IntegrationsPage() {
       title="External Integrations"
       subtitle="Encrypted credential storage (AES-256-GCM). Secrets stay server-side; outbound dispatches require founder approval."
     >
+      <AiKeyAndImportPanel
+        workspaceId={activeWorkspaceId}
+        isAuthenticated={isAuthenticated}
+        defaultOpen
+        defaultTab="keys"
+        onProjectImported={(payload) => applyImportedAiProject(payload.project)}
+      />
+
       {message && (
         <div className="p-3 rounded-[2px] bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />

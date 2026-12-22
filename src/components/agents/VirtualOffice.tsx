@@ -1,8 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button, buttonVariants } from "@/components/ui/Button";
+import { Tilt3DCard } from "@/components/ui/Spatial3D";
+import { AssistantAvatar3D } from "./AssistantAvatar3D";
+import { SquadAssignmentStage } from "./SquadAssignmentStage";
+import {
+  dispatchAssistantTakeover,
+  getCofounderPersona,
+  loadProjectAiAssignment,
+  resolveAssistantSpec,
+  type AssistantAgentKey,
+} from "@/lib/cofounder-personas";
 import { useStartup } from "@/context/StartupContext";
 import type { Agent, PendingActionItem, RoutineExecutionResult } from "@/types/agent";
 import type { StartupProject } from "@/types/startup";
@@ -127,6 +137,24 @@ export const VirtualOffice: React.FC = () => {
   );
   const [runningRoutineId, setRunningRoutineId] = useState<string | null>(null);
   const [officeError, setOfficeError] = useState<string | null>(null);
+  const [showAssignmentStage, setShowAssignmentStage] = useState(false);
+  const [selectedCofounderId, setSelectedCofounderId] = useState("jordan");
+  const [assignedAgentKeys, setAssignedAgentKeys] = useState<AssistantAgentKey[]>([
+    "ALEX",
+    "SCOUT",
+    "PULSE",
+    "NEXUS",
+    "FINN",
+    "LEGALIS",
+  ]);
+
+  useEffect(() => {
+    const saved = loadProjectAiAssignment();
+    if (saved) {
+      setSelectedCofounderId(saved.cofounderId);
+      setAssignedAgentKeys(saved.assignedAgentKeys);
+    }
+  }, []);
 
   const enabledCount = agents.filter((a) => a.enabled).length;
 
@@ -170,11 +198,35 @@ export const VirtualOffice: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Clock className="w-3.5 h-3.5 text-brand-cyan" />
-          <span>Active Stage: {(project?.stage || "validation").toUpperCase()}</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+          <Button
+            type="button"
+            size="sm"
+            variant={showAssignmentStage ? "primary" : "outline"}
+            onClick={() => setShowAssignmentStage((v) => !v)}
+            leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+          >
+            {showAssignmentStage ? "Hide AI Assignment" : "Assign AI Co-Founders"}
+          </Button>
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-navy-950/70 border border-slate-800">
+            <Clock className="w-3.5 h-3.5 text-brand-cyan" />
+            <span>
+              Partner: <strong className="text-[#e8c97a]">{getCofounderPersona(selectedCofounderId).name}</strong> · Stage: {(project?.stage || "validation").toUpperCase()}
+            </span>
+          </div>
         </div>
       </div>
+
+      {showAssignmentStage && (
+        <SquadAssignmentStage
+          projectName={project?.name || "your startup"}
+          selectedCofounderId={selectedCofounderId}
+          onSelectCofounder={setSelectedCofounderId}
+          assignedAgentKeys={assignedAgentKeys}
+          onChangeAssignedAgents={setAssignedAgentKeys}
+          autoAnimateOnMount
+        />
+      )}
 
       {officeError && (
         <div
@@ -186,89 +238,119 @@ export const VirtualOffice: React.FC = () => {
         </div>
       )}
 
-      {/* Isometric Office Floor Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {agents.map((agent) => {
-          const isSelected = agent.id === activeAgent?.id;
-          const deskInfo = deriveAgentDeskInfo(
-            agent,
-            executionLogs,
-            pendingActions,
-            project
-          );
+      {/* 3D Isometric Office Floor Grid */}
+      <div className="relative rounded-2xl border border-[rgba(201,168,76,0.16)] bg-[#090907]/70 p-4 sm:p-5 overflow-hidden perspective-1600">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 isometric-floor-grid opacity-30 [transform:perspective(900px)_rotateX(52deg)] origin-bottom"
+        />
+        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {agents.map((agent) => {
+            const isSelected = agent.id === activeAgent?.id;
+            const deskInfo = deriveAgentDeskInfo(
+              agent,
+              executionLogs,
+              pendingActions,
+              project
+            );
+            const spec = resolveAssistantSpec(agent.id);
+            const isAssigned = assignedAgentKeys.includes(spec.key);
+            const avatarState = !agent.enabled
+              ? "paused"
+              : agent.status === "running"
+              ? "running"
+              : isAssigned
+              ? "assigned"
+              : "idle";
 
-          return (
-            <button
-              type="button"
-              key={agent.id}
-              onClick={() => setSelectedAgentId(agent.id)}
-              aria-pressed={isSelected}
-              className={`p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between text-left select-none ${
-                isSelected
-                  ? "bg-navy-950/90 border-brand-cyan/60 shadow-glass-glow ring-1 ring-brand-cyan/40"
-                  : "bg-navy-950/60 border-slate-800 hover:border-slate-700"
-              } ${!agent.enabled ? "opacity-65" : ""}`}
-            >
-              {/* Desk Lighting Glow */}
-              <div
-                className="absolute -top-10 -right-10 w-24 h-24 rounded-full blur-2xl pointer-events-none opacity-30"
-                style={{ backgroundColor: agent.color }}
-              />
-
-              <div className="space-y-3 w-full">
-                {/* Desk Label & Status */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono uppercase font-bold text-slate-400 px-2 py-0.5 rounded bg-slate-800/80 border border-slate-700/60">
-                    Station #{agent.department.slice(0, 3).toUpperCase()}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${deskInfo.dotClass}`} />
-                    <span
-                      className={`text-[10px] font-semibold capitalize ${deskInfo.textClass}`}
-                    >
-                      {deskInfo.statusLabel}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Worker Avatar & Name */}
-                <div className="flex items-center gap-3 pt-1">
+            return (
+              <Tilt3DCard
+                key={agent.id}
+                intensity={8}
+                lift={8}
+                glareColor={`${agent.color}28`}
+                className="rounded-2xl"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedAgentId(agent.id);
+                    dispatchAssistantTakeover(agent.id);
+                  }}
+                  aria-pressed={isSelected}
+                  className={`w-full h-full p-4 rounded-2xl border transition-all duration-300 smooth-spring cursor-pointer relative overflow-hidden flex flex-col justify-between text-left select-none ${
+                    isSelected
+                      ? "bg-navy-950/95 border-brand-cyan/60 shadow-glass-glow ring-1 ring-brand-cyan/40"
+                      : "bg-navy-950/75 border-slate-800 hover:border-[rgba(201,168,76,0.45)]"
+                  } ${!agent.enabled ? "opacity-65" : ""}`}
+                >
+                  {/* Desk Lighting Glow */}
                   <div
-                    className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner border border-white/10"
-                    style={{ backgroundColor: `${agent.color}20` }}
-                  >
-                    {agent.avatar}
+                    className="absolute -top-10 -right-10 w-24 h-24 rounded-full blur-2xl pointer-events-none opacity-30"
+                    style={{ backgroundColor: agent.color }}
+                  />
+
+                  <div className="space-y-3 w-full">
+                    {/* Desk Label & Status */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-mono uppercase font-bold text-slate-400 px-2 py-0.5 rounded bg-slate-800/80 border border-slate-700/60">
+                        Station #{agent.department.slice(0, 3).toUpperCase()}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${deskInfo.dotClass}`} />
+                        <span
+                          className={`text-[10px] font-semibold capitalize ${deskInfo.textClass}`}
+                        >
+                          {deskInfo.statusLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 3D Animated Worker Avatar & Name */}
+                    <div className="flex items-center gap-3 pt-1">
+                      <AssistantAvatar3D
+                        agentKeyOrId={agent.id}
+                        size="md"
+                        state={avatarState}
+                        colorOverride={agent.color}
+                      />
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-bold text-white line-clamp-1">
+                          {agent.displayName}
+                        </h4>
+                        <span className="text-[10px] text-slate-400 block line-clamp-1">
+                          {agent.role}
+                        </span>
+                        {isAssigned && (
+                          <span className="text-[9px] font-mono uppercase text-[#e8c97a]">
+                            Assigned · {spec.animationLabel}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Live Thought Bubble */}
+                    <div className="p-2.5 rounded-xl bg-navy-900/80 border border-slate-800 text-[11px] text-slate-300 relative">
+                      <div className="text-[9px] uppercase font-bold text-brand-cyan mb-0.5 flex items-center gap-1">
+                        <Sparkles className="w-2.5 h-2.5" />
+                        <span>{agent.enabled ? "Active Focus" : "Standing By (Paused)"}</span>
+                      </div>
+                      <p className="line-clamp-2 leading-snug">{deskInfo.thought}</p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-white line-clamp-1">
-                      {agent.displayName}
-                    </h4>
-                    <span className="text-[10px] text-slate-400 block line-clamp-1">
-                      {agent.role}
+
+                  {/* Last-Run & Schedule Footer */}
+                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[10px] text-slate-400 w-full">
+                    <span>Last Run:</span>
+                    <span className="font-semibold text-slate-200 truncate">
+                      {deskInfo.lastRunLabel}
                     </span>
                   </div>
-                </div>
-
-                {/* Live Thought Bubble */}
-                <div className="p-2.5 rounded-xl bg-navy-900/80 border border-slate-800 text-[11px] text-slate-300 relative">
-                  <div className="text-[9px] uppercase font-bold text-brand-cyan mb-0.5 flex items-center gap-1">
-                    <Sparkles className="w-2.5 h-2.5" />
-                    <span>{agent.enabled ? "Active Focus" : "Standing By (Paused)"}</span>
-                  </div>
-                  <p className="line-clamp-2 leading-snug">{deskInfo.thought}</p>
-                </div>
-              </div>
-
-              {/* Last-Run & Schedule Footer */}
-              <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[10px] text-slate-400 w-full">
-                <span>Last Run:</span>
-                <span className="font-semibold text-slate-200 truncate">
-                  {deskInfo.lastRunLabel}
-                </span>
-              </div>
-            </button>
-          );
-        })}
+                </button>
+              </Tilt3DCard>
+            );
+          })}
+        </div>
       </div>
 
       {/* Selected Agent Workstation Control Panel */}

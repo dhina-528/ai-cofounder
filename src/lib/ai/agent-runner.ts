@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ByokKeyOverrides } from "@/lib/ai/byok";
 import {
   generateStructuredWithFailover,
   hasAnyLlmKey,
@@ -33,6 +34,7 @@ export interface AgentRunnerWorkspaceContext {
   aiClone?: AICloneProfile | null;
   orgKnowledge?: OrgKnowledgeBase | null;
   preferredProvider?: PreferredLlmProvider | string | null;
+  byokKeys?: ByokKeyOverrides | null;
 }
 
 export interface ExecuteAgentRoutineContext extends AgentRunnerWorkspaceContext {
@@ -856,7 +858,7 @@ export async function executeAgentRoutine(
   ctx: ExecuteAgentRoutineContext
 ): Promise<AgentRoutineRunOutput> {
   const fallback = buildFallbackRoutineOutput(ctx);
-  if (!hasAnyLlmKey() || ctx.preferredProvider === "local_heuristic") {
+  if (!hasAnyLlmKey(ctx.byokKeys) || ctx.preferredProvider === "local_heuristic") {
     return fallback;
   }
 
@@ -894,6 +896,7 @@ export async function executeAgentRoutine(
     prompt,
     preferredProvider: ctx.preferredProvider,
     agentModel: ctx.agent.model,
+    byokKeys: ctx.byokKeys,
   });
 
   if (!result.ok) {
@@ -1098,7 +1101,7 @@ export async function executeSkill(
   ctx: ExecuteSkillContext
 ): Promise<SkillRunOutput> {
   const fallback = buildFallbackSkillOutput(ctx);
-  if (!hasAnyLlmKey() || ctx.preferredProvider === "local_heuristic") {
+  if (!hasAnyLlmKey(ctx.byokKeys) || ctx.preferredProvider === "local_heuristic") {
     return fallback;
   }
 
@@ -1134,6 +1137,7 @@ export async function executeSkill(
     prompt,
     preferredProvider: ctx.preferredProvider,
     agentModel: ctx.agent?.model,
+    byokKeys: ctx.byokKeys,
   });
 
   if (!result.ok) {
@@ -1313,7 +1317,7 @@ export async function generateStartupIntelligence(
   ctx: GenerateIntelligenceContext
 ): Promise<StartupIntelligenceReport> {
   const fallback = buildFallbackIntelligenceReport(ctx);
-  if (!hasAnyLlmKey() || ctx.preferredProvider === "local_heuristic") {
+  if (!hasAnyLlmKey(ctx.byokKeys) || ctx.preferredProvider === "local_heuristic") {
     return fallback;
   }
 
@@ -1340,6 +1344,7 @@ export async function generateStartupIntelligence(
     system,
     prompt,
     preferredProvider: ctx.preferredProvider,
+    byokKeys: ctx.byokKeys,
   });
 
   if (!result.ok) {

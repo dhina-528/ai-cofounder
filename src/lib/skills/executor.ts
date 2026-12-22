@@ -1,6 +1,11 @@
 import { ExecutionStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import {
+  mergeByokKeys,
+  resolveWorkspaceByokKeys,
+  type ByokKeyOverrides,
+} from "@/lib/ai/byok";
 import { retrieveWorkspaceContext, sanitizeUntrustedText } from "@/lib/ai/context";
 import { AIProviderName, generateStructuredAI } from "@/lib/ai/providers";
 import { AGENT_UI_META } from "@/lib/agents/defaults";
@@ -22,6 +27,7 @@ export async function executePlatformSkill(params: {
   skillKey: string;
   inputs: Record<string, string>;
   preferredProvider?: AIProviderName;
+  byokKeys?: ByokKeyOverrides | null;
 }) {
   const skill = getSkillByKey(params.skillKey);
   if (!skill) {
@@ -70,12 +76,16 @@ ${formattedInputs || "No extra inputs provided; use startup workspace context."}
 
 Generate the complete ${skill.displayName} deliverable in clean Markdown.`;
 
+    const storedByokKeys = await resolveWorkspaceByokKeys(params.workspaceId);
+    const resolvedByokKeys = mergeByokKeys(storedByokKeys, params.byokKeys);
+
     const aiRes = await generateStructuredAI({
       workspaceId: params.workspaceId,
       userId: params.userId,
       operation: `skill.${skill.key}`,
       task: skill.category === "finance" ? "analytical" : "strategic",
       preferredProvider: params.preferredProvider,
+      byokKeys: resolvedByokKeys,
       system,
       prompt,
       schema: skillOutputSchema,

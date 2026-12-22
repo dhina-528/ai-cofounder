@@ -58,6 +58,12 @@ export function maskChannelIntegration(
     discordEnabled: boolean;
     discordWebhookUrlEncrypted: string;
     preferredLlmProvider: string;
+    geminiApiKeyEncrypted?: string;
+    openaiApiKeyEncrypted?: string;
+    anthropicApiKeyEncrypted?: string;
+    geminiKeyHint?: string;
+    openaiKeyHint?: string;
+    anthropicKeyHint?: string;
   } | null
 ) {
   return {
@@ -67,6 +73,12 @@ export function maskChannelIntegration(
     discordEnabled: record?.discordEnabled ?? false,
     hasDiscordWebhookUrl: Boolean(record?.discordWebhookUrlEncrypted),
     preferredLlmProvider: record?.preferredLlmProvider ?? "gemini",
+    hasGeminiApiKey: Boolean(record?.geminiApiKeyEncrypted),
+    hasOpenaiApiKey: Boolean(record?.openaiApiKeyEncrypted),
+    hasAnthropicApiKey: Boolean(record?.anthropicApiKeyEncrypted),
+    geminiKeyHint: record?.geminiKeyHint ?? "",
+    openaiKeyHint: record?.openaiKeyHint ?? "",
+    anthropicKeyHint: record?.anthropicKeyHint ?? "",
     encryptionConfigured: isEncryptionConfigured(),
   };
 }

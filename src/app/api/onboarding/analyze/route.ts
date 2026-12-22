@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth-helpers";
+import { extractByokKeysFromRequest, hasAnyByokKey } from "@/lib/ai/byok";
 import { analyzeStartupAndTailorPlan } from "@/lib/ai/startup-analyzer";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { onboardingSchema } from "@/lib/validation";
@@ -63,7 +64,22 @@ export async function POST(request: Request) {
     );
   }
 
-  const analysis = await analyzeStartupAndTailorPlan(parsed.data);
+  const byokKeys = extractByokKeysFromRequest(request);
+  const preferredProvider =
+    body &&
+    typeof body === "object" &&
+    "preferredProvider" in body &&
+    typeof (body as { preferredProvider?: unknown }).preferredProvider === "string"
+      ? (body as { preferredProvider: string }).preferredProvider
+      : undefined;
+
+  const hasCustomOptions = hasAnyByokKey(byokKeys) || Boolean(preferredProvider);
+  const analysis = hasCustomOptions
+    ? await analyzeStartupAndTailorPlan(parsed.data, {
+        ...(preferredProvider ? { preferredProvider } : {}),
+        ...(hasAnyByokKey(byokKeys) ? { byokKeys } : {}),
+      })
+    : await analyzeStartupAndTailorPlan(parsed.data);
 
   return NextResponse.json(
     {

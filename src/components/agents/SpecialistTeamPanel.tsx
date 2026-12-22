@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Bot, Sparkles, Play, Workflow, Pause, AlertCircle, CheckCircle2 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
+import { AssistantAvatar3D } from "./AssistantAvatar3D";
 import { useStartup } from "@/context/StartupContext";
 
 interface PlatformAgentConfig {
@@ -33,15 +34,6 @@ interface PlatformExecution {
   errorMessage?: string | null;
   startedAt: string;
 }
-
-const AGENT_EMOJIS: Record<string, string> = {
-  ALEX: "⚡",
-  SCOUT: "🔍",
-  PULSE: "🚀",
-  NEXUS: "🛠️",
-  FINN: "💰",
-  LEGALIS: "⚖️",
-};
 
 export const SpecialistTeamPanel: React.FC = () => {
   const { activeWorkspaceId, isAuthenticated } = useStartup();
@@ -221,12 +213,20 @@ export const SpecialistTeamPanel: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {agents.map((agent) => (
-            <GlassCard key={agent.id} className="p-5 space-y-3">
+            <GlassCard key={agent.id} variant="hoverable" className="p-5 space-y-3">
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xl" aria-hidden="true">
-                    {AGENT_EMOJIS[agent.agentKey] || "🤖"}
-                  </span>
+                <div className="flex items-center gap-3">
+                  <AssistantAvatar3D
+                    agentKeyOrId={agent.agentKey}
+                    size="sm"
+                    state={
+                      !agent.enabled
+                        ? "paused"
+                        : runningKey === agent.agentKey
+                        ? "running"
+                        : "assigned"
+                    }
+                  />
                   <div>
                     <div className="text-sm font-bold text-[#fbf7ef]">
                       {agent.displayName}{" "}

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { ScaffoldAgentModal } from "./ScaffoldAgentModal";
+import { AssistantAvatar3D } from "./AssistantAvatar3D";
 
 export const AgentRoster: React.FC = () => {
   const {
@@ -244,12 +245,18 @@ export const AgentRoster: React.FC = () => {
                 {/* Agent Header */}
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3.5">
-                    <div
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner border border-white/10"
-                      style={{ backgroundColor: `${agent.color}20` }}
-                    >
-                      {agent.avatar}
-                    </div>
+                    <AssistantAvatar3D
+                      agentKeyOrId={agent.id}
+                      size="md"
+                      state={
+                        !agent.enabled
+                          ? "paused"
+                          : isRunning
+                          ? "running"
+                          : "assigned"
+                      }
+                      colorOverride={agent.color}
+                    />
                     <div>
                       <div className="flex items-center gap-2">
                         <h2 className="text-base font-bold text-white">

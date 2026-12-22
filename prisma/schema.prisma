@@ -517,6 +517,12 @@ model ChannelIntegration {
   discordWebhookUrlEncrypted String   @default("")
   discordEnabled             Boolean  @default(false)
   preferredLlmProvider       String   @default("gemini")
+  geminiApiKeyEncrypted      String   @default("")
+  openaiApiKeyEncrypted      String   @default("")
+  anthropicApiKeyEncrypted   String   @default("")
+  geminiKeyHint              String   @default("")
+  openaiKeyHint              String   @default("")
+  anthropicKeyHint           String   @default("")
   createdAt                  DateTime @default(now())
   updatedAt                  DateTime @updatedAt
 

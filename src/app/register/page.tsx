@@ -9,6 +9,7 @@ import { Footer } from "@/components/layout/Footer";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Button, buttonVariants } from "@/components/ui/Button";
+import { Ambient3DBackdrop, Reveal3D } from "@/components/ui/Spatial3D";
 import {
   AlertCircle,
   ArrowRight,
@@ -103,7 +104,8 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-navy-950 flex flex-col">
+    <div className="min-h-screen bg-navy-950 flex flex-col relative">
+      <Ambient3DBackdrop className="opacity-55" />
       <Navbar />
 
       <main className="relative flex-1 flex items-center justify-center px-4 py-12 sm:px-6 lg:px-8 overflow-hidden">
@@ -112,7 +114,7 @@ export default function RegisterPage() {
           className="pointer-events-none absolute inset-0 bg-hero-glow opacity-80"
         />
 
-        <div className="relative z-10 w-full flex justify-center">
+        <Reveal3D className="relative z-10 w-full flex justify-center">
           <GlassCard
             variant="elevated"
             hasReflection
@@ -281,7 +283,7 @@ export default function RegisterPage() {
               </p>
             </div>
           </GlassCard>
-        </div>
+        </Reveal3D>
       </main>
 
       <Footer />

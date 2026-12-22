@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AgentKey } from "@prisma/client";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { runMultiAgentWorkflow } from "@/lib/agents/orchestrator";
+import { resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import { AIProviderNotConfiguredError } from "@/lib/ai/providers";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -37,11 +38,13 @@ export async function POST(
   }
 
   try {
+    const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
     const result = await runMultiAgentWorkflow({
       workspaceId,
       userId: access.user.id,
       objective: parsed.data.objective,
       agents: parsed.data.agents,
+      byokKeys,
     });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

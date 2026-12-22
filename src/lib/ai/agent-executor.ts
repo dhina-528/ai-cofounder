@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  mergeByokKeys,
+  resolveWorkspaceByokKeys,
+  type ByokKeyOverrides,
+} from "@/lib/ai/byok";
 import { prisma } from "@/lib/prisma";
 import { generateStructuredWithRouting } from "@/lib/ai/providers";
 import { skillCatalog } from "@/lib/skills";
@@ -77,6 +82,7 @@ export async function executeAgentWorkOnServer(params: {
   routineId?: string;
   skillId?: string;
   objective?: string;
+  byokKeys?: ByokKeyOverrides | null;
 }) {
   const workspace = await prisma.workspace.findUnique({
     where: { id: params.workspaceId },
@@ -173,10 +179,13 @@ export async function executeAgentWorkOnServer(params: {
 
   const preferredProvider =
     workspace.channelIntegration?.preferredLlmProvider ?? "auto";
+  const storedByokKeys = await resolveWorkspaceByokKeys(workspace.id);
+  const resolvedByokKeys = mergeByokKeys(storedByokKeys, params.byokKeys);
 
   const generated = await generateStructuredWithRouting({
     schema: agentExecutionOutputSchema,
     preferredProvider,
+    byokKeys: resolvedByokKeys,
     system: systemPrompt,
     prompt,
     maxOutputTokens: 2200,

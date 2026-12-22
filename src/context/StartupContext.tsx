@@ -10,6 +10,8 @@ import React, {
   ReactNode,
 } from "react";
 import { SessionProvider, useSession } from "next-auth/react";
+import { getByokHeaders } from "@/lib/ai/byok-client";
+import type { ImportedProjectData } from "@/lib/ai/project-importer";
 import {
   Blocker,
   ProjectLinks,
@@ -136,11 +138,12 @@ function createUniqueId(prefix: string): string {
 
 async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    ...options,
     headers: {
       "Content-Type": "application/json",
+      ...getByokHeaders(),
       ...(options?.headers ?? {}),
     },
-    ...options,
   });
 
   if (!res.ok) {
@@ -443,6 +446,7 @@ export interface StartupContextType {
   updateAiClone: (updates: Partial<AICloneProfile>) => void;
   updateOrgKnowledge: (updates: Partial<OrgKnowledgeBase>) => void;
   updateIntegrations: (updates: Partial<ChannelIntegrations>) => void;
+  applyImportedAiProject: (imported: ImportedProjectData) => void;
   resetToDemo: () => void;
   exportBlueprintJSON: () => void;
   exportInvestorUpdateMarkdown: () => void;
@@ -1850,7 +1854,10 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       try {
         const res = await fetch("/api/onboarding/analyze", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...getByokHeaders(),
+          },
           body: JSON.stringify(data),
         });
         if (!res.ok) {
@@ -2607,6 +2614,86 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     []
   );
 
+  const applyImportedAiProject = useCallback((imported: ImportedProjectData) => {
+    const mappedStage =
+      imported.currentStage === "idea"
+        ? "ideation"
+        : imported.currentStage === "launched"
+        ? "launch"
+        : imported.currentStage === "revenue"
+        ? "growth"
+        : imported.currentStage;
+
+    setProject((prev) => ({
+      ...prev,
+      name: imported.name || prev.name,
+      tagline: imported.tagline || prev.tagline,
+      description: imported.description || prev.description,
+      targetMarket: imported.targetAudience || prev.targetMarket,
+      stage: mappedStage,
+      currentWeeklyGoal: imported.primaryGoal90Days || prev.currentWeeklyGoal,
+      projectLinks: {
+        ...(prev.projectLinks ?? {}),
+        ...(imported.projectLinks?.websiteUrl
+          ? { websiteUrl: imported.projectLinks.websiteUrl }
+          : {}),
+        ...(imported.projectLinks?.githubRepoUrl
+          ? { githubRepoUrl: imported.projectLinks.githubRepoUrl }
+          : {}),
+        ...(imported.projectLinks?.demoUrl
+          ? { demoUrl: imported.projectLinks.demoUrl }
+          : {}),
+        ...(imported.projectLinks?.docsUrl
+          ? { docsUrl: imported.projectLinks.docsUrl }
+          : {}),
+      },
+    }));
+
+    setOrgKnowledge((prev) => ({
+      ...prev,
+      companyIdentity: imported.orgKnowledge.companyIdentity || prev.companyIdentity,
+      valueProposition: imported.orgKnowledge.valueProposition || prev.valueProposition,
+      targetICP: imported.orgKnowledge.targetICP || prev.targetICP,
+      brandVoice: imported.orgKnowledge.brandVoice || prev.brandVoice,
+      elevatorPitch: imported.orgKnowledge.elevatorPitch || prev.elevatorPitch,
+    }));
+
+    setOnboardingData((prev) => ({
+      ...(prev ?? {
+        name: imported.name,
+        tagline: imported.tagline,
+        description: imported.description,
+        targetAudience: imported.targetAudience,
+        monetization: imported.monetization,
+        currentStage: mappedStage,
+        primaryGoal90Days: imported.primaryGoal90Days,
+        biggestChallenge: imported.biggestChallenge,
+      }),
+      name: imported.name,
+      tagline: imported.tagline,
+      description: imported.description,
+      proposedSolution: imported.proposedSolution,
+      targetAudience: imported.targetAudience,
+      monetization: imported.monetization,
+      currentStage: mappedStage,
+      primaryGoal90Days: imported.primaryGoal90Days,
+      biggestChallenge: imported.biggestChallenge,
+      ...(imported.industry ? { industry: imported.industry } : {}),
+      ...(imported.geographicMarket
+        ? { geographicMarket: imported.geographicMarket }
+        : {}),
+      ...(imported.currentTraction
+        ? { currentTraction: imported.currentTraction }
+        : {}),
+      ...(imported.founderBackground
+        ? { founderBackground: imported.founderBackground }
+        : {}),
+      ...(imported.founderSkills?.length
+        ? { founderSkills: imported.founderSkills }
+        : {}),
+    }));
+  }, []);
+
   // Reset to Demo Data (Live Demo Mode only)
   const resetToDemo = useCallback(() => {
     if (isAuthenticatedRef.current) return;
@@ -2812,6 +2899,7 @@ ${
         updateAiClone,
         updateOrgKnowledge,
         updateIntegrations,
+        applyImportedAiProject,
         resetToDemo,
         exportBlueprintJSON,
         exportInvestorUpdateMarkdown,

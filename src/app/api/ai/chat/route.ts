@@ -9,6 +9,7 @@ import {
 } from "@prisma/client";
 import { streamText, tool, stepCountIs } from "ai";
 import { prisma } from "@/lib/prisma";
+import { resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { retrieveWorkspaceContext, sanitizeUntrustedText } from "@/lib/ai/context";
 import {
@@ -133,9 +134,11 @@ Rules:
 ${ctx.contextMarkdown}`;
 
   try {
+    const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
     const { model, provider, modelId } = resolveLanguageModel(
       "chat",
-      preferredProvider as AIProviderName | undefined
+      preferredProvider as AIProviderName | undefined,
+      byokKeys
     );
 
     const defaultDue = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);

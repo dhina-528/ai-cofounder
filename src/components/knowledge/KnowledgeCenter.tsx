@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { AiKeyAndImportPanel } from "@/components/ai/AiKeyAndImportPanel";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
 import { validateDiscordWebhookUrl } from "@/lib/channels/dispatcher";
@@ -116,6 +117,7 @@ export const KnowledgeCenter: React.FC = () => {
     isHydrated,
     isAuthenticated,
     activeWorkspaceId,
+    applyImportedAiProject,
     updateAiClone,
     updateOrgKnowledge,
     updateIntegrations,
@@ -328,7 +330,7 @@ export const KnowledgeCenter: React.FC = () => {
           {saveSuccess && (
             <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2 animate-fade-in">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span>Knowledge updated & synced to central context!</span>
+              <span>Knowledge updated &amp; synced to central context!</span>
             </div>
           )}
         </div>
@@ -398,6 +400,21 @@ export const KnowledgeCenter: React.FC = () => {
           </button>
         </div>
       </GlassCard>
+
+      <AiKeyAndImportPanel
+        workspaceId={activeWorkspaceId}
+        isAuthenticated={isAuthenticated}
+        defaultOpen={false}
+        defaultTab="import"
+        compactHeader
+        title="Connect API Key or Import Existing AI Project Context"
+        subtitle="Paste prior ChatGPT/Gemini/Claude chats, upload conversations.json, or link your repo to auto-populate Org Knowledge and Founder Memory."
+        onProjectImported={(payload) => {
+          applyImportedAiProject(payload.project);
+          setSaveSuccess(true);
+          setTimeout(() => setSaveSuccess(false), 3500);
+        }}
+      />
 
       {/* Layer 4: AI-Clone View */}
       {activeTab === "ai-clone" && (
@@ -1019,7 +1036,7 @@ export const KnowledgeCenter: React.FC = () => {
                 <span>Default LLM Intelligence Transport</span>
               </h3>
               <p className="text-xs text-slate-400">
-                Configure your preferred LLM provider. Keys can be set in <code>.env.local</code>.
+                Configure your preferred LLM provider. Use your own Gemini, OpenAI, or Claude API key above (or configure server keys in <code>.env.local</code>).
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">

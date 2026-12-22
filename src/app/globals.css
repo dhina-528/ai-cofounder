@@ -119,7 +119,60 @@ body {
   .animate-pulse,
   .animate-ping,
   .animate-fade-in,
-  .animate-fadeIn {
+  .animate-fadeIn,
+  .animate-float-3d,
+  .animate-orbit-slow,
+  .animate-orbit-reverse,
+  .animate-cube-spin,
+  .animate-radar-sweep,
+  .animate-pulse-ring,
+  .animate-bars-eq,
+  .animate-deploy-pop,
+  .animate-scan-sweep,
+  .animate-spin-3d-slow,
+  .animate-glow-breathe {
     animation: none !important;
   }
+}
+
+/* 3D Spatial Stage & Smooth Spring Utilities */
+.perspective-1200 {
+  perspective: 1200px;
+}
+
+.perspective-1600 {
+  perspective: 1600px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.smooth-spring {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.isometric-floor-grid {
+  background-image:
+    linear-gradient(to right, rgba(201, 168, 76, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(201, 168, 76, 0.09) 1px, transparent 1px);
+  background-size: 42px 42px;
+}
+
+@keyframes shimmerSweep3d {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0) skewX(-18deg);
+  }
+}
+
+.sheen-sweep-3d {
+  animation: shimmerSweep3d 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
