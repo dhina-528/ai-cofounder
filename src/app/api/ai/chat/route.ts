@@ -59,12 +59,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const providerStatus = getProviderStatus();
+  const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
+  const providerStatus = getProviderStatus(byokKeys);
   if (!providerStatus.anyConfigured) {
     return NextResponse.json(
       {
         error:
-          "No AI provider API key is configured on the server. Add GEMINI_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY in .env.local.",
+          "No AI provider API key is configured. Add a workspace/BYOK API key or set GEMINI_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY in .env.local.",
         providerConfigured: false,
       },
       { status: 503 }
@@ -134,7 +135,6 @@ Rules:
 ${ctx.contextMarkdown}`;
 
   try {
-    const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
     const { model, provider, modelId } = resolveLanguageModel(
       "chat",
       preferredProvider as AIProviderName | undefined,

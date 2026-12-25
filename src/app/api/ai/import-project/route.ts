@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ConfidenceLevel, MemoryCategory } from "@prisma/client";
+import { ConfidenceLevel, MemoryCategory, Prisma } from "@prisma/client";
 import {
   extractByokKeysFromRequest,
   hasAnyByokKey,
@@ -85,6 +85,46 @@ export async function POST(request: Request) {
 
     const p = extracted.project;
     await prisma.$transaction(async (tx) => {
+      const existingWs = await tx.workspace.findUnique({
+        where: { id: data.workspaceId! },
+        select: { onboardingData: true },
+      });
+      const existingOnboarding =
+        existingWs?.onboardingData && typeof existingWs.onboardingData === "object" && !Array.isArray(existingWs.onboardingData)
+          ? (existingWs.onboardingData as Record<string, unknown>)
+          : {};
+      const existingLinks =
+        existingOnboarding.projectLinks &&
+        typeof existingOnboarding.projectLinks === "object" &&
+        !Array.isArray(existingOnboarding.projectLinks)
+          ? (existingOnboarding.projectLinks as Record<string, unknown>)
+          : {};
+
+      const mergedProjectLinks = {
+        ...existingLinks,
+        ...(p.projectLinks.websiteUrl ? { websiteUrl: p.projectLinks.websiteUrl } : {}),
+        ...(p.projectLinks.githubRepoUrl
+          ? { githubRepoUrl: p.projectLinks.githubRepoUrl }
+          : {}),
+        ...(p.projectLinks.demoUrl ? { demoUrl: p.projectLinks.demoUrl } : {}),
+        ...(p.projectLinks.docsUrl ? { docsUrl: p.projectLinks.docsUrl } : {}),
+      };
+
+      const mergedOnboardingData = {
+        ...existingOnboarding,
+        name: p.name,
+        tagline: p.tagline,
+        description: p.description,
+        proposedSolution: p.proposedSolution,
+        targetAudience: p.targetAudience,
+        monetization: p.monetization,
+        primaryGoal90Days: p.primaryGoal90Days,
+        biggestChallenge: p.biggestChallenge,
+        ...(Object.keys(mergedProjectLinks).length > 0
+          ? { projectLinks: mergedProjectLinks }
+          : {}),
+      };
+
       await tx.workspace.update({
         where: { id: data.workspaceId! },
         data: {
@@ -94,6 +134,7 @@ export async function POST(request: Request) {
           targetMarket: p.targetAudience,
           stage: p.currentStage,
           currentWeeklyGoal: p.primaryGoal90Days.slice(0, 280),
+          onboardingData: mergedOnboardingData as unknown as Prisma.InputJsonValue,
         },
       });
 
@@ -101,33 +142,41 @@ export async function POST(request: Request) {
         await tx.startupProfile.upsert({
           where: { workspaceId: data.workspaceId! },
           update: {
-            targetAudience: p.targetAudience,
+            name: p.name,
+            tagline: p.tagline,
+            idea: p.description,
+            problemStatement: p.description,
             proposedSolution: p.proposedSolution,
-            monetizationModel: p.monetization,
-            goals90Days: p.primaryGoal90Days,
-            biggestChallenge: p.biggestChallenge,
             industry: p.industry || undefined,
+            targetCustomers: p.targetAudience,
             geographicMarket: p.geographicMarket || undefined,
+            businessModel: p.monetization,
+            stage: p.currentStage,
             currentTraction: p.currentTraction || undefined,
-            websiteUrl: p.projectLinks.websiteUrl || undefined,
-            githubRepoUrl: p.projectLinks.githubRepoUrl || undefined,
-            demoUrl: p.projectLinks.demoUrl || undefined,
-            docsUrl: p.projectLinks.docsUrl || undefined,
+            ...(p.teamSize ? { teamSize: p.teamSize } : {}),
+            ...(typeof p.availableBudget === "number"
+              ? { budget: p.availableBudget }
+              : {}),
+            revenueGoals: p.primaryGoal90Days,
+            majorChallenges: p.biggestChallenge,
           },
           create: {
             workspaceId: data.workspaceId!,
-            targetAudience: p.targetAudience,
+            name: p.name,
+            tagline: p.tagline,
+            idea: p.description,
+            problemStatement: p.description,
             proposedSolution: p.proposedSolution,
-            monetizationModel: p.monetization,
-            goals90Days: p.primaryGoal90Days,
-            biggestChallenge: p.biggestChallenge,
             industry: p.industry || null,
+            targetCustomers: p.targetAudience,
             geographicMarket: p.geographicMarket || null,
+            businessModel: p.monetization,
+            stage: p.currentStage,
             currentTraction: p.currentTraction || null,
-            websiteUrl: p.projectLinks.websiteUrl || null,
-            githubRepoUrl: p.projectLinks.githubRepoUrl || null,
-            demoUrl: p.projectLinks.demoUrl || null,
-            docsUrl: p.projectLinks.docsUrl || null,
+            teamSize: p.teamSize ?? 1,
+            budget: typeof p.availableBudget === "number" ? p.availableBudget : null,
+            revenueGoals: p.primaryGoal90Days,
+            majorChallenges: p.biggestChallenge,
           },
         });
       }

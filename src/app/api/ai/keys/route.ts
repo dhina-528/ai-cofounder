@@ -91,7 +91,7 @@ export async function PUT(request: Request) {
   }
 
   const { workspaceId, preferredLlmProvider, clearProviders } = parsed.data;
-  const access = await requireWorkspaceAccess(workspaceId, "ADMIN");
+  const access = await requireWorkspaceAccess(workspaceId, "OWNER");
   if (!access.ok) return access.response;
 
   const clears = new Set(
@@ -106,8 +106,8 @@ export async function PUT(request: Request) {
   }
 
   if (clears.has("google") || parsed.data.geminiApiKey === null || parsed.data.geminiApiKey === "") {
-    updateData.geminiApiKeyEncrypted = null;
-    updateData.geminiKeyHint = null;
+    updateData.geminiApiKeyEncrypted = "";
+    updateData.geminiKeyHint = "";
     providersUpdated.push("gemini:cleared");
   } else if (typeof parsed.data.geminiApiKey === "string") {
     const clean = sanitizeApiKey(parsed.data.geminiApiKey);
@@ -123,8 +123,8 @@ export async function PUT(request: Request) {
   }
 
   if (clears.has("openai") || parsed.data.openaiApiKey === null || parsed.data.openaiApiKey === "") {
-    updateData.openaiApiKeyEncrypted = null;
-    updateData.openaiKeyHint = null;
+    updateData.openaiApiKeyEncrypted = "";
+    updateData.openaiKeyHint = "";
     providersUpdated.push("openai:cleared");
   } else if (typeof parsed.data.openaiApiKey === "string") {
     const clean = sanitizeApiKey(parsed.data.openaiApiKey);
@@ -144,8 +144,8 @@ export async function PUT(request: Request) {
     parsed.data.anthropicApiKey === null ||
     parsed.data.anthropicApiKey === ""
   ) {
-    updateData.anthropicApiKeyEncrypted = null;
-    updateData.anthropicKeyHint = null;
+    updateData.anthropicApiKeyEncrypted = "";
+    updateData.anthropicKeyHint = "";
     providersUpdated.push("anthropic:cleared");
   } else if (typeof parsed.data.anthropicApiKey === "string") {
     const clean = sanitizeApiKey(parsed.data.anthropicApiKey);

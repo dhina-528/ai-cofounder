@@ -90,15 +90,16 @@ export default function IntegrationsPage() {
     <WorkspacePlatformShell
       title="External Integrations"
       subtitle="Encrypted credential storage (AES-256-GCM). Secrets stay server-side; outbound dispatches require founder approval."
+      demoAccessibleSlot={
+        <AiKeyAndImportPanel
+          workspaceId={activeWorkspaceId}
+          isAuthenticated={isAuthenticated}
+          defaultOpen
+          defaultTab="keys"
+          onProjectImported={(payload) => applyImportedAiProject(payload.project)}
+        />
+      }
     >
-      <AiKeyAndImportPanel
-        workspaceId={activeWorkspaceId}
-        isAuthenticated={isAuthenticated}
-        defaultOpen
-        defaultTab="keys"
-        onProjectImported={(payload) => applyImportedAiProject(payload.project)}
-      />
-
       {message && (
         <div className="p-3 rounded-[2px] bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />

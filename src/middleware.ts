@@ -11,6 +11,7 @@ const PUBLIC_EXACT_ROUTES = new Set([
   "/agents",
   "/artifacts",
   "/knowledge",
+  "/integrations",
   "/chat",
   "/onboarding",
 ]);
@@ -22,6 +23,7 @@ const PUBLIC_PREFIX_ROUTES = [
   "/agents/",
   "/artifacts/",
   "/knowledge/",
+  "/integrations/",
   "/chat/",
   "/onboarding/",
 ];
