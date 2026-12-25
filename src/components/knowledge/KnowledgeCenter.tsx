@@ -38,7 +38,7 @@ interface StringListEditorProps {
 
 const StringListEditor: React.FC<StringListEditorProps> = ({
   label,
-  labelClassName = "block text-xs font-semibold text-slate-300",
+  labelClassName = "block text-xs font-semibold text-[#d4cfc4]",
   inputAriaLabel,
   items,
   onChange,
@@ -64,7 +64,7 @@ const StringListEditor: React.FC<StringListEditorProps> = ({
         {items.map((item, idx) => (
           <div
             key={`${idx}-${item}`}
-            className={`p-3 rounded-xl flex items-center justify-between gap-3 text-xs ${itemClassName}`}
+            className={`p-3 rounded-[2px] flex items-center justify-between gap-3 text-xs ${itemClassName}`}
           >
             <span>
               {itemPrefix} {item}
@@ -88,7 +88,7 @@ const StringListEditor: React.FC<StringListEditorProps> = ({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-violet"
+          className="flex-1 px-3.5 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] placeholder-[#928a79]/70 focus:outline-none focus:border-[#c9a84c]"
         />
         <Button
           type="button"
@@ -308,27 +308,27 @@ export const KnowledgeCenter: React.FC = () => {
       {/* Banner */}
       <GlassCard
         hasReflection
-        className="p-6 bg-gradient-to-r from-navy-900/90 via-navy-850 to-navy-900/80 border-slate-700/60"
+        className="p-6 bg-gradient-to-r from-[#141410] via-[#1a1a15] to-[#0d0d0b] border-[rgba(201,168,76,0.22)]"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-brand-violet/20 text-brand-violet border border-brand-violet/30 flex items-center gap-1.5">
+              <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#c9a84c]/15 text-[#c9a84c] border border-[rgba(201,168,76,0.3)] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>The 4-Layer Foundation</span>
               </span>
-              <span className="text-xs text-slate-400">Layers 3 & 4: Org & AI-Clone</span>
+              <span className="text-xs text-[#928a79]">Layers 3 & 4: Org & AI-Clone</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#fbf7ef] tracking-tight">
               Knowledge Base & Founder Clone
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#d4cfc4] max-w-2xl leading-relaxed">
               Configure who your company is (Org Knowledge) and who you are as a founder (AI-Clone). Your autonomous co-founders inherit these decision rules, tone of voice, and veto guardrails.
             </p>
           </div>
 
           {saveSuccess && (
-            <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2 animate-fade-in">
+            <div className="p-3 rounded-[2px] bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2 animate-fade-in motion-reduce:animate-none">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               <span>Knowledge updated &amp; synced to central context!</span>
             </div>
@@ -340,7 +340,7 @@ export const KnowledgeCenter: React.FC = () => {
           role="tablist"
           aria-label="Knowledge center sections"
           onKeyDown={handleTabListKeyDown}
-          className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-slate-800"
+          className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-[rgba(201,168,76,0.16)]"
         >
           <button
             ref={(el) => { tabRefs.current["ai-clone"] = el; }}
@@ -351,10 +351,10 @@ export const KnowledgeCenter: React.FC = () => {
             aria-controls="knowledge-panel-ai-clone"
             tabIndex={activeTab === "ai-clone" ? 0 : -1}
             onClick={() => setActiveTab("ai-clone")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-[2px] text-xs font-semibold transition-all ${
               activeTab === "ai-clone"
-                ? "bg-brand-violet/25 text-brand-violet border border-brand-violet/40 shadow-sm"
-                : "bg-navy-900 text-slate-400 hover:text-white border border-slate-800"
+                ? "bg-[#c9a84c]/20 text-[#c9a84c] border border-[rgba(201,168,76,0.4)] shadow-sm"
+                : "bg-[#141410] text-[#928a79] hover:text-[#fbf7ef] border border-[rgba(201,168,76,0.16)]"
             }`}
           >
             <BrainCircuit className="w-3.5 h-3.5" />
@@ -370,10 +370,10 @@ export const KnowledgeCenter: React.FC = () => {
             aria-controls="knowledge-panel-org"
             tabIndex={activeTab === "org" ? 0 : -1}
             onClick={() => setActiveTab("org")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-[2px] text-xs font-semibold transition-all ${
               activeTab === "org"
-                ? "bg-brand-cyan/25 text-brand-cyan border border-brand-cyan/40 shadow-sm"
-                : "bg-navy-900 text-slate-400 hover:text-white border border-slate-800"
+                ? "bg-[#c9a84c]/25 text-[#e8c97a] border border-[rgba(201,168,76,0.4)] shadow-sm"
+                : "bg-[#141410] text-[#928a79] hover:text-[#fbf7ef] border border-[rgba(201,168,76,0.16)]"
             }`}
           >
             <Building className="w-3.5 h-3.5" />
@@ -389,10 +389,10 @@ export const KnowledgeCenter: React.FC = () => {
             aria-controls="knowledge-panel-integrations"
             tabIndex={activeTab === "integrations" ? 0 : -1}
             onClick={() => setActiveTab("integrations")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-[2px] text-xs font-semibold transition-all ${
               activeTab === "integrations"
                 ? "bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 shadow-sm"
-                : "bg-navy-900 text-slate-400 hover:text-white border border-slate-800"
+                : "bg-[#141410] text-[#928a79] hover:text-[#fbf7ef] border border-[rgba(201,168,76,0.16)]"
             }`}
           >
             <Bell className="w-3.5 h-3.5" />
@@ -423,13 +423,13 @@ export const KnowledgeCenter: React.FC = () => {
           id="knowledge-panel-ai-clone"
           aria-labelledby="knowledge-tab-ai-clone"
         >
-        <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
-          <div className="border-b border-slate-800 pb-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <BrainCircuit className="w-5 h-5 text-brand-violet" />
+        <GlassCard className="p-6 bg-[#141410]/85 border-[rgba(201,168,76,0.16)] space-y-6">
+          <div className="border-b border-[rgba(201,168,76,0.16)] pb-4">
+            <h2 className="text-lg font-bold text-[#fbf7ef] flex items-center gap-2">
+              <BrainCircuit className="w-5 h-5 text-[#c9a84c]" />
               <span>AI-Clone Configuration (Founder Digital Projection)</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-[#928a79] mt-1">
               This layer travels with you across any project. It anchors how decisions are made, your risk tolerance, and rules derived from painful past mistakes.
             </p>
           </div>
@@ -437,7 +437,7 @@ export const KnowledgeCenter: React.FC = () => {
           <form onSubmit={handleSaveClone} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label htmlFor="clone-founder-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="clone-founder-name" className="block text-xs font-semibold text-[#d4cfc4] mb-1.5">
                   Founder Name
                 </label>
                 <input
@@ -445,12 +445,12 @@ export const KnowledgeCenter: React.FC = () => {
                   type="text"
                   value={cloneForm.founderName}
                   onChange={(e) => setCloneForm({ ...cloneForm, founderName: e.target.value })}
-                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-violet"
+                  className="w-full px-3.5 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#c9a84c]"
                 />
               </div>
 
               <div>
-                <label htmlFor="clone-founder-role" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="clone-founder-role" className="block text-xs font-semibold text-[#d4cfc4] mb-1.5">
                   Founder Role
                 </label>
                 <input
@@ -459,12 +459,12 @@ export const KnowledgeCenter: React.FC = () => {
                   value={cloneForm.founderRole}
                   onChange={(e) => setCloneForm({ ...cloneForm, founderRole: e.target.value })}
                   placeholder="e.g. Technical Solo Founder"
-                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-violet"
+                  className="w-full px-3.5 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#c9a84c]"
                 />
               </div>
 
               <div>
-                <label htmlFor="clone-comm-tone" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="clone-comm-tone" className="block text-xs font-semibold text-[#d4cfc4] mb-1.5">
                   Founder Communication Tone
                 </label>
                 <select
@@ -476,7 +476,7 @@ export const KnowledgeCenter: React.FC = () => {
                       communicationTone: e.target.value as AICloneProfile["communicationTone"],
                     })
                   }
-                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-violet"
+                  className="w-full px-3.5 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#c9a84c]"
                 >
                   <option value="concise">Concise & Direct (No fluff, high velocity)</option>
                   <option value="analytical">Analytical (First-principles & data backed)</option>
@@ -496,8 +496,8 @@ export const KnowledgeCenter: React.FC = () => {
               }
               placeholder="Add a new decision heuristic (e.g. 'Never code before cash')..."
               itemPrefix="•"
-              itemClassName="bg-navy-950 border border-slate-800 text-slate-200"
-              removeButtonClassName="text-slate-500 hover:text-red-400"
+              itemClassName="bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] text-[#f5f0e8]"
+              removeButtonClassName="text-[#928a79]/85 hover:text-red-400"
               removeLabelPrefix="Remove decision principle"
             />
 
@@ -522,7 +522,7 @@ export const KnowledgeCenter: React.FC = () => {
 
             {/* Past Mistakes */}
             <StringListEditor
-              labelClassName="flex items-center gap-1.5 text-xs font-semibold text-slate-300"
+              labelClassName="flex items-center gap-1.5 text-xs font-semibold text-[#d4cfc4]"
               label={
                 <>
                   <Flame className="w-3.5 h-3.5 text-amber-400" />
@@ -541,7 +541,7 @@ export const KnowledgeCenter: React.FC = () => {
               removeLabelPrefix="Remove past mistake"
             />
 
-            <div className="pt-4 border-t border-slate-800 flex justify-end">
+            <div className="pt-4 border-t border-[rgba(201,168,76,0.16)] flex justify-end">
               <Button type="submit" variant="primary">
                 Save AI-Clone Profile
               </Button>
@@ -558,21 +558,21 @@ export const KnowledgeCenter: React.FC = () => {
           id="knowledge-panel-org"
           aria-labelledby="knowledge-tab-org"
         >
-        <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
-          <div className="border-b border-slate-800 pb-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Building className="w-5 h-5 text-brand-cyan" />
+        <GlassCard className="p-6 bg-[#141410]/85 border-[rgba(201,168,76,0.16)] space-y-6">
+          <div className="border-b border-[rgba(201,168,76,0.16)] pb-4">
+            <h2 className="text-lg font-bold text-[#fbf7ef] flex items-center gap-2">
+              <Building className="w-5 h-5 text-[#e8c97a]" />
               <span>Org Knowledge Base (What We Are Building)</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
-              This layer stays with <strong className="text-brand-cyan">{project.name}</strong>. It defines the brand voice, elevator pitch, and competitive moat.
+            <p className="text-xs text-[#928a79] mt-1">
+              This layer stays with <strong className="text-[#e8c97a]">{project.name}</strong>. It defines the brand voice, elevator pitch, and competitive moat.
             </p>
           </div>
 
           <form onSubmit={handleSaveOrg} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="org-company-identity" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="org-company-identity" className="block text-xs font-semibold text-[#d4cfc4] mb-1.5">
                   Company Identity
                 </label>
                 <input
@@ -581,12 +581,12 @@ export const KnowledgeCenter: React.FC = () => {
                   value={orgForm.companyIdentity}
                   onChange={(e) => setOrgForm({ ...orgForm, companyIdentity: e.target.value })}
                   placeholder="e.g. AI Co-Founder – Autonomous Execution Platform"
-                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                  className="w-full px-3.5 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#e8c97a]"
                 />
               </div>
 
               <div>
-                <label htmlFor="org-value-proposition" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="org-value-proposition" className="block text-xs font-semibold text-[#d4cfc4] mb-1.5">
                   Core Value Proposition
                 </label>
                 <input
@@ -595,13 +595,13 @@ export const KnowledgeCenter: React.FC = () => {
                   value={orgForm.valueProposition}
                   onChange={(e) => setOrgForm({ ...orgForm, valueProposition: e.target.value })}
                   placeholder="e.g. Turn startup hypotheses into 90-day validated execution"
-                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                  className="w-full px-3.5 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#e8c97a]"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="org-elevator-pitch" className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label htmlFor="org-elevator-pitch" className="block text-xs font-semibold text-[#d4cfc4] mb-1.5">
                 Elevator Pitch (60-Second Hook)
               </label>
               <textarea
@@ -609,13 +609,13 @@ export const KnowledgeCenter: React.FC = () => {
                 rows={3}
                 value={orgForm.elevatorPitch}
                 onChange={(e) => setOrgForm({ ...orgForm, elevatorPitch: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                className="w-full px-3.5 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#e8c97a]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="org-brand-voice" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="org-brand-voice" className="block text-xs font-semibold text-[#d4cfc4] mb-1.5">
                   Brand Voice & Tone
                 </label>
                 <input
@@ -623,12 +623,12 @@ export const KnowledgeCenter: React.FC = () => {
                   type="text"
                   value={orgForm.brandVoice}
                   onChange={(e) => setOrgForm({ ...orgForm, brandVoice: e.target.value })}
-                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                  className="w-full px-3.5 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#e8c97a]"
                 />
               </div>
 
               <div>
-                <label htmlFor="org-target-icp" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="org-target-icp" className="block text-xs font-semibold text-[#d4cfc4] mb-1.5">
                   Target Customer ICP
                 </label>
                 <input
@@ -636,26 +636,26 @@ export const KnowledgeCenter: React.FC = () => {
                   type="text"
                   value={orgForm.targetICP}
                   onChange={(e) => setOrgForm({ ...orgForm, targetICP: e.target.value })}
-                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                  className="w-full px-3.5 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#e8c97a]"
                 />
               </div>
             </div>
 
             {/* Pricing Tiers */}
             <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-300">
+              <label className="block text-xs font-semibold text-[#d4cfc4]">
                 Pricing Tiers & Monetization Packaging
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {orgForm.pricingTiers.map((tier, idx) => (
                   <div
                     key={idx}
-                    className="p-3.5 rounded-xl bg-navy-950 border border-slate-800 space-y-1 text-xs"
+                    className="p-3.5 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] space-y-1 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-white">{tier.name}</span>
-                        <span className="text-[11px] font-mono text-brand-cyan bg-brand-cyan/10 px-2 py-0.5 rounded border border-brand-cyan/20">
+                        <span className="font-bold text-[#fbf7ef]">{tier.name}</span>
+                        <span className="text-[11px] font-mono text-[#e8c97a] bg-[#c9a84c]/10 px-2 py-0.5 rounded border border-[rgba(201,168,76,0.2)]">
                           {tier.price}
                         </span>
                       </div>
@@ -668,18 +668,18 @@ export const KnowledgeCenter: React.FC = () => {
                           })
                         }
                         aria-label={`Remove pricing tier ${tier.name}`}
-                        className="text-slate-500 hover:text-red-400 p-1"
+                        className="text-[#928a79]/85 hover:text-red-400 p-1"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <p className="text-slate-400">{tier.features}</p>
+                    <p className="text-[#928a79]">{tier.features}</p>
                   </div>
                 ))}
               </div>
 
-              <div className="p-4 rounded-xl bg-navy-950/80 border border-slate-800 space-y-3">
-                <span className="text-xs font-bold text-slate-300 block">Add Pricing Tier</span>
+              <div className="p-4 rounded-[2px] bg-[#0d0d0b]/85 border border-[rgba(201,168,76,0.16)] space-y-3">
+                <span className="text-xs font-bold text-[#d4cfc4] block">Add Pricing Tier</span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
@@ -687,7 +687,7 @@ export const KnowledgeCenter: React.FC = () => {
                     onChange={(e) => setNewTierName(e.target.value)}
                     aria-label="Pricing tier name"
                     placeholder="Tier Name (e.g. Pro)"
-                    className="px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                    className="px-3 py-1.5 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef]"
                   />
                   <input
                     type="text"
@@ -695,7 +695,7 @@ export const KnowledgeCenter: React.FC = () => {
                     onChange={(e) => setNewTierPrice(e.target.value)}
                     aria-label="Pricing tier price"
                     placeholder="Price (e.g. $49/mo)"
-                    className="px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                    className="px-3 py-1.5 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef]"
                   />
                   <input
                     type="text"
@@ -703,7 +703,7 @@ export const KnowledgeCenter: React.FC = () => {
                     onChange={(e) => setNewTierFeatures(e.target.value)}
                     aria-label="Pricing tier features"
                     placeholder="Included features..."
-                    className="px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                    className="px-3 py-1.5 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef]"
                   />
                 </div>
                 <Button
@@ -736,17 +736,17 @@ export const KnowledgeCenter: React.FC = () => {
 
             {/* Competitor Dossiers */}
             <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-300">
+              <label className="block text-xs font-semibold text-[#d4cfc4]">
                 Competitor Dossier & Wedges
               </label>
               <div className="space-y-2.5">
                 {orgForm.competitors.map((comp, idx) => (
                   <div
                     key={idx}
-                    className="p-3.5 rounded-xl bg-navy-950 border border-slate-800 space-y-1.5 text-xs"
+                    className="p-3.5 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] space-y-1.5 text-xs"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-white text-sm">{comp.name}</span>
+                      <span className="font-bold text-[#fbf7ef] text-sm">{comp.name}</span>
                       <button
                         type="button"
                         onClick={() =>
@@ -756,23 +756,23 @@ export const KnowledgeCenter: React.FC = () => {
                           })
                         }
                         aria-label={`Remove competitor ${comp.name}`}
-                        className="text-slate-500 hover:text-red-400"
+                        className="text-[#928a79]/85 hover:text-red-400"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <p className="text-slate-400">
+                    <p className="text-[#928a79]">
                       <strong className="text-rose-400">Weakness:</strong> {comp.weakness}
                     </p>
-                    <p className="text-slate-300">
+                    <p className="text-[#d4cfc4]">
                       <strong className="text-emerald-400">Our Advantage:</strong> {comp.ourAdvantage}
                     </p>
                   </div>
                 ))}
               </div>
 
-              <div className="p-4 rounded-xl bg-navy-950/80 border border-slate-800 space-y-3">
-                <span className="text-xs font-bold text-slate-300 block">Add Competitor Dossier</span>
+              <div className="p-4 rounded-[2px] bg-[#0d0d0b]/85 border border-[rgba(201,168,76,0.16)] space-y-3">
+                <span className="text-xs font-bold text-[#d4cfc4] block">Add Competitor Dossier</span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
@@ -780,7 +780,7 @@ export const KnowledgeCenter: React.FC = () => {
                     value={newCompName}
                     onChange={(e) => setNewCompName(e.target.value)}
                     placeholder="Competitor Name..."
-                    className="px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                    className="px-3 py-1.5 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef]"
                   />
                   <input
                     type="text"
@@ -788,7 +788,7 @@ export const KnowledgeCenter: React.FC = () => {
                     value={newCompWeakness}
                     onChange={(e) => setNewCompWeakness(e.target.value)}
                     placeholder="Their Vulnerability..."
-                    className="px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                    className="px-3 py-1.5 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef]"
                   />
                   <input
                     type="text"
@@ -796,7 +796,7 @@ export const KnowledgeCenter: React.FC = () => {
                     value={newCompAdvantage}
                     onChange={(e) => setNewCompAdvantage(e.target.value)}
                     placeholder="Our Wedge..."
-                    className="px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                    className="px-3 py-1.5 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef]"
                   />
                 </div>
                 <Button
@@ -827,7 +827,7 @@ export const KnowledgeCenter: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-800 flex justify-end">
+            <div className="pt-4 border-t border-[rgba(201,168,76,0.16)] flex justify-end">
               <Button type="submit" variant="primary">
                 Save Org Knowledge
               </Button>
@@ -844,19 +844,19 @@ export const KnowledgeCenter: React.FC = () => {
           id="knowledge-panel-integrations"
           aria-labelledby="knowledge-tab-integrations"
         >
-        <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
-          <div className="border-b border-slate-800 pb-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+        <GlassCard className="p-6 bg-[#141410]/85 border-[rgba(201,168,76,0.16)] space-y-6">
+          <div className="border-b border-[rgba(201,168,76,0.16)] pb-4">
+            <h2 className="text-lg font-bold text-[#fbf7ef] flex items-center gap-2">
               <Bell className="w-5 h-5 text-emerald-400" />
               <span>Channels & Telegram Dispatch Bridge</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-[#928a79] mt-1">
               Connect external channels so that your standing agents ping your phone via Telegram or Discord whenever routines produce deliverables or flag blockers.
             </p>
           </div>
 
           <form onSubmit={handleSaveIntegrations} className="space-y-6">
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-start gap-2.5">
+            <div className="p-3.5 rounded-[2px] bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
                 Security notice: Bot tokens and webhook URLs are kept in{" "}
@@ -865,15 +865,15 @@ export const KnowledgeCenter: React.FC = () => {
               </span>
             </div>
 
-            <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-4">
+            <div className="p-4 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-xl">
+                  <div className="w-10 h-10 rounded-[2px] bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-xl">
                     ✈️
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-white">Telegram Channel Dispatch</h3>
-                    <p className="text-xs text-slate-400">Receive morning briefs and routine alerts directly in Telegram</p>
+                    <h3 className="text-sm font-bold text-[#fbf7ef]">Telegram Channel Dispatch</h3>
+                    <p className="text-xs text-[#928a79]">Receive morning briefs and routine alerts directly in Telegram</p>
                   </div>
                 </div>
 
@@ -885,13 +885,13 @@ export const KnowledgeCenter: React.FC = () => {
                     onChange={(e) => setIntForm({ ...intForm, telegramEnabled: e.target.checked })}
                     className="sr-only peer"
                   />
-                  <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-cyan-500"></div>
+                  <div className="w-9 h-5 bg-[#1a1a15] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-cyan-500"></div>
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div>
-                  <label htmlFor="telegram-bot-token" className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label htmlFor="telegram-bot-token" className="block text-[11px] font-semibold text-[#928a79] mb-1">
                     Telegram Bot Token (Session Only)
                   </label>
                   <input
@@ -901,12 +901,12 @@ export const KnowledgeCenter: React.FC = () => {
                     value={intForm.telegramBotToken}
                     onChange={(e) => setIntForm({ ...intForm, telegramBotToken: e.target.value })}
                     placeholder="e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-navy-900 border border-slate-700 text-white font-mono"
+                    className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] font-mono"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="telegram-chat-id" className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label htmlFor="telegram-chat-id" className="block text-[11px] font-semibold text-[#928a79] mb-1">
                     Telegram Chat ID
                   </label>
                   <input
@@ -915,7 +915,7 @@ export const KnowledgeCenter: React.FC = () => {
                     value={intForm.telegramChatId}
                     onChange={(e) => setIntForm({ ...intForm, telegramChatId: e.target.value })}
                     placeholder="e.g. -100123456789 or @founder_channel"
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-navy-900 border border-slate-700 text-white font-mono"
+                    className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] font-mono"
                   />
                 </div>
               </div>
@@ -934,12 +934,12 @@ export const KnowledgeCenter: React.FC = () => {
                 {channelStatuses.telegram && (
                   <span
                     role={channelStatuses.telegram.tone === "error" ? "alert" : "status"}
-                    className={`text-xs font-mono animate-fade-in ${
+                    className={`text-xs font-mono animate-fade-in motion-reduce:animate-none ${
                       channelStatuses.telegram.tone === "error"
                         ? "text-rose-300"
                         : channelStatuses.telegram.tone === "success"
                         ? "text-emerald-300"
-                        : "text-brand-cyan"
+                        : "text-[#e8c97a]"
                     }`}
                   >
                     {channelStatuses.telegram.message}
@@ -949,15 +949,15 @@ export const KnowledgeCenter: React.FC = () => {
             </div>
 
             {/* Discord Webhook Integration */}
-            <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-4">
+            <div className="p-4 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
+                  <div className="w-10 h-10 rounded-[2px] bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
                     💬
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-white">Discord Webhook Dispatch</h3>
-                    <p className="text-xs text-slate-400">Post standing routine outputs and blocker alerts to a Discord channel</p>
+                    <h3 className="text-sm font-bold text-[#fbf7ef]">Discord Webhook Dispatch</h3>
+                    <p className="text-xs text-[#928a79]">Post standing routine outputs and blocker alerts to a Discord channel</p>
                   </div>
                 </div>
 
@@ -969,12 +969,12 @@ export const KnowledgeCenter: React.FC = () => {
                     onChange={(e) => setIntForm({ ...intForm, discordEnabled: e.target.checked })}
                     className="sr-only peer"
                   />
-                  <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500"></div>
+                  <div className="w-9 h-5 bg-[#1a1a15] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500"></div>
                 </label>
               </div>
 
               <div>
-                <label htmlFor="discord-webhook-url" className="block text-[11px] font-semibold text-slate-400 mb-1">
+                <label htmlFor="discord-webhook-url" className="block text-[11px] font-semibold text-[#928a79] mb-1">
                   Discord Webhook URL (Session Only)
                 </label>
                 <input
@@ -987,7 +987,7 @@ export const KnowledgeCenter: React.FC = () => {
                     if (integrationError) setIntegrationError(null);
                   }}
                   placeholder="https://discord.com/api/webhooks/..."
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-navy-900 border border-slate-700 text-white font-mono"
+                  className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] font-mono"
                 />
               </div>
 
@@ -1005,12 +1005,12 @@ export const KnowledgeCenter: React.FC = () => {
                 {channelStatuses.discord && (
                   <span
                     role={channelStatuses.discord.tone === "error" ? "alert" : "status"}
-                    className={`text-xs font-mono animate-fade-in ${
+                    className={`text-xs font-mono animate-fade-in motion-reduce:animate-none ${
                       channelStatuses.discord.tone === "error"
                         ? "text-rose-300"
                         : channelStatuses.discord.tone === "success"
                         ? "text-emerald-300"
-                        : "text-brand-cyan"
+                        : "text-[#e8c97a]"
                     }`}
                   >
                     {channelStatuses.discord.message}
@@ -1022,7 +1022,7 @@ export const KnowledgeCenter: React.FC = () => {
             {integrationError && (
               <div
                 role="alert"
-                className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+                className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
               >
                 <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
                 <span>{integrationError}</span>
@@ -1030,12 +1030,12 @@ export const KnowledgeCenter: React.FC = () => {
             )}
 
             {/* Preferred LLM Provider */}
-            <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-3">
-              <h3 className="text-xs font-bold text-white flex items-center gap-2">
-                <Key className="w-4 h-4 text-brand-cyan" />
+            <div className="p-4 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] space-y-3">
+              <h3 className="text-xs font-bold text-[#fbf7ef] flex items-center gap-2">
+                <Key className="w-4 h-4 text-[#e8c97a]" />
                 <span>Default LLM Intelligence Transport</span>
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#928a79]">
                 Configure your preferred LLM provider. Use your own Gemini, OpenAI, or Claude API key above (or configure server keys in <code>.env.local</code>).
               </p>
 
@@ -1057,26 +1057,26 @@ export const KnowledgeCenter: React.FC = () => {
                           preferredLlmProvider: item.id as ChannelIntegrations["preferredLlmProvider"],
                         })
                       }
-                      className={`p-3 rounded-xl border cursor-pointer transition-all text-left ${
+                      className={`p-3 rounded-[2px] border cursor-pointer transition-all text-left ${
                         isSelected
-                          ? "bg-brand-cyan/15 border-brand-cyan/40 text-white"
-                          : "bg-navy-900/60 border-slate-800 text-slate-400 hover:text-white"
+                          ? "bg-[#c9a84c]/15 border-[rgba(201,168,76,0.4)] text-[#fbf7ef]"
+                          : "bg-[#141410]/70 border-[rgba(201,168,76,0.16)] text-[#928a79] hover:text-[#fbf7ef]"
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-xs">{item.name}</span>
                         {isSelected && (
-                          <CheckCircle2 className="w-4 h-4 text-brand-cyan" />
+                          <CheckCircle2 className="w-4 h-4 text-[#e8c97a]" />
                         )}
                       </div>
-                      <span className="text-[10px] text-slate-400 block mt-1">{item.badge}</span>
+                      <span className="text-[10px] text-[#928a79] block mt-1">{item.badge}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-800 flex justify-end">
+            <div className="pt-4 border-t border-[rgba(201,168,76,0.16)] flex justify-end">
               <Button type="submit" variant="primary">
                 Save Channel Settings
               </Button>

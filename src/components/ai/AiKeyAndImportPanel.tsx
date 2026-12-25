@@ -78,21 +78,21 @@ const PROVIDER_META: Array<{
     label: "Google Gemini",
     badge: "Text + TTS Voice",
     placeholder: "AIza...",
-    accent: "from-indigo-500/20 to-cyan-500/10 border-indigo-400/30",
+    accent: "from-[#1a1a15] to-[#141410] border-[rgba(201,168,76,0.28)]",
   },
   {
     id: "openai",
     label: "OpenAI",
     badge: "GPT + Assistants/Files",
     placeholder: "sk-...",
-    accent: "from-emerald-500/20 to-teal-500/10 border-emerald-400/30",
+    accent: "from-[#161914] to-[#141410] border-emerald-500/25",
   },
   {
     id: "anthropic",
     label: "Anthropic Claude",
     badge: "Deep Reasoning",
     placeholder: "sk-ant-...",
-    accent: "from-amber-500/20 to-orange-500/10 border-amber-400/30",
+    accent: "from-[#1c1812] to-[#141410] border-amber-500/25",
   },
 ];
 
@@ -499,11 +499,11 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
   return (
     <Tilt3DCard
       intensity={4}
-      className="rounded-3xl border border-indigo-500/30 bg-slate-900/80 backdrop-blur-xl shadow-2xl overflow-hidden"
+      className="rounded-[2px] border border-[rgba(201,168,76,0.28)] bg-[#141410]/95 backdrop-blur-xl shadow-glass overflow-hidden"
     >
       {/* Header */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 bg-gradient-to-r from-indigo-950/60 via-slate-900/90 to-emerald-950/40 ${
+        className={`flex flex-wrap items-center justify-between gap-4 border-b border-[rgba(201,168,76,0.16)] bg-gradient-to-r from-[#1a1a15] via-[#141410] to-[#181712] ${
           compactHeader ? "px-5 py-4" : "px-6 py-5"
         }`}
       >
@@ -515,30 +515,30 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">
+              <h3 className="font-serif text-base sm:text-lg font-medium text-[#fbf7ef] tracking-tight">
                 {title}
               </h3>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                 <ShieldCheck className="w-3 h-3" />
                 {activeCount > 0 ? `${activeCount} Key Active` : "BYOK Ready"}
               </span>
             </div>
-            <p className="text-xs text-slate-300 mt-0.5 line-clamp-2">{subtitle}</p>
+            <p className="text-xs text-[#d4cfc4] mt-0.5 line-clamp-2">{subtitle}</p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl bg-slate-950/80 p-1 border border-slate-800">
+          <div className="inline-flex rounded-[2px] bg-[#0d0d0b] p-1 border border-[rgba(201,168,76,0.2)]">
             <button
               type="button"
               onClick={() => {
                 setActiveTab("keys");
                 setIsOpen(true);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-colors duration-200 smooth-spring flex items-center gap-1.5 ${
                 activeTab === "keys"
-                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-[#c9a84c] text-[#17140c] font-bold"
+                  : "text-[#928a79] hover:text-[#fbf7ef]"
               }`}
             >
               <KeyRound className="w-3.5 h-3.5" />
@@ -550,10 +550,10 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
                 setActiveTab("import");
                 setIsOpen(true);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-colors duration-200 smooth-spring flex items-center gap-1.5 ${
                 activeTab === "import"
-                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-500/25"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-[#c9a84c] text-[#17140c] font-bold"
+                  : "text-[#928a79] hover:text-[#fbf7ef]"
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -565,7 +565,7 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
             type="button"
             aria-label={isOpen ? "Collapse AI Key and Import panel" : "Expand AI Key and Import panel"}
             onClick={() => setIsOpen((v) => !v)}
-            className="p-2 rounded-xl border border-slate-700/80 bg-slate-900/80 text-slate-300 hover:text-white hover:border-indigo-400/50 transition-colors"
+            className="p-2 rounded-[2px] border border-[rgba(201,168,76,0.22)] bg-[#0d0d0b] text-[#d4cfc4] hover:text-[#fbf7ef] hover:border-[rgba(232,201,122,0.5)] transition-colors duration-200 smooth-spring"
           >
             {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
@@ -583,18 +583,18 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
                   return (
                     <div
                       key={meta.id}
-                      className={`rounded-2xl border bg-gradient-to-br ${meta.accent} p-4 space-y-3`}
+                      className={`rounded-[2px] border bg-gradient-to-br ${meta.accent} hover:border-[rgba(232,201,122,0.45)] transition-colors duration-200 smooth-spring p-4 space-y-3`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <div className="text-sm font-bold text-white flex items-center gap-1.5">
-                            <Cpu className="w-3.5 h-3.5 text-indigo-300" />
+                          <div className="text-sm font-bold text-[#fbf7ef] flex items-center gap-1.5">
+                            <Cpu className="w-3.5 h-3.5 text-[#e8c97a]" />
                             {meta.label}
                           </div>
-                          <div className="text-[11px] text-slate-300">{meta.badge}</div>
+                          <div className="text-[11px] text-[#928a79]">{meta.badge}</div>
                         </div>
                         {hasSaved && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          <span className="px-2 py-0.5 rounded-[2px] text-[10px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                             {st.savedInWorkspace ? `Encrypted ${st.hint}` : `Session ${st.hint}`}
                           </span>
                         )}
@@ -612,13 +612,13 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
                             hasSaved ? `Configured (${st.hint}) — paste to replace` : meta.placeholder
                           }
                           autoComplete="off"
-                          className="w-full pr-9 pl-3 py-2 text-xs rounded-xl bg-slate-950/90 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400"
+                          className="w-full pr-9 pl-3 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:border-[#e8c97a] transition-colors"
                         />
                         <button
                           type="button"
                           aria-label={st.show ? `Hide ${meta.label} key` : `Show ${meta.label} key`}
                           onClick={() => updateProviderField(meta.id, { show: !st.show })}
-                          className="absolute right-2.5 top-2 text-slate-400 hover:text-white"
+                          className="absolute right-2.5 top-2 text-[#928a79] hover:text-[#fbf7ef] transition-colors"
                         >
                           {st.show ? (
                             <EyeOff className="w-3.5 h-3.5" />
@@ -644,7 +644,7 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
                             type="button"
                             aria-label={`Clear ${meta.label} key`}
                             onClick={() => handleClearKey(meta.id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                            className="p-1.5 rounded-[2px] text-[#928a79] hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -671,7 +671,7 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
               </div>
 
               {discoveredOpenAi.length > 0 && (
-                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-2">
+                <div className="rounded-[2px] border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-2">
                   <div className="text-xs font-semibold text-emerald-300 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
                     Discovered {discoveredOpenAi.length} existing OpenAI project resource(s) on your key
@@ -680,7 +680,7 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
                     {discoveredOpenAi.map((item) => (
                       <span
                         key={`${item.kind}-${item.id}`}
-                        className="px-2.5 py-1 rounded-xl text-[11px] bg-slate-900/90 border border-emerald-500/20 text-slate-200"
+                        className="px-2.5 py-1 rounded-[2px] text-[11px] bg-[#0d0d0b] border border-emerald-500/20 text-[#d4cfc4]"
                       >
                         <strong className="text-emerald-300 uppercase mr-1">{item.kind}</strong>
                         {item.name}
@@ -692,7 +692,7 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
 
               {keyStatusBanner && (
                 <div
-                  className={`p-3 rounded-xl text-xs flex items-center gap-2 border ${
+                  className={`p-3 rounded-[2px] text-xs flex items-center gap-2 border ${
                     keyStatusBanner.type === "success"
                       ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
                       : "bg-rose-500/10 border-rose-500/30 text-rose-200"
@@ -708,7 +708,7 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-[#928a79]">
                   Demo keys stay strictly in browser sessionStorage and vanish when closed; signed-in keys are AES-256-GCM encrypted in PostgreSQL.
                 </span>
                 <div className="flex items-center gap-2">
@@ -734,27 +734,27 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex items-center gap-3 rounded-2xl bg-slate-950/60 border border-slate-800 p-3.5">
+              <div className="flex items-center gap-3 rounded-[2px] bg-[#0d0d0b]/80 border border-[rgba(201,168,76,0.16)] p-3.5">
                 <AssistantAvatar3D agentKeyOrId="scout-validation" size="sm" state="assigned" />
-                <div className="text-xs text-slate-300">
-                  <span className="font-semibold text-white">Kavin & Arjun:</span> Upload a ChatGPT{" "}
-                  <code className="text-emerald-300">conversations.json</code> export, paste your earlier AI prompt/PRD notes, or drop your website/GitHub repo. Using your connected key, we&apos;ll extract your full project context automatically.
+                <div className="text-xs text-[#d4cfc4]">
+                  <span className="font-semibold text-[#fbf7ef]">Kavin & Arjun:</span> Upload a ChatGPT{" "}
+                  <code className="text-[#e8c97a]">conversations.json</code> export, paste your earlier AI prompt/PRD notes, or drop your website/GitHub repo. Using your connected key, we&apos;ll extract your full project context automatically.
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-3">
-                  <label className="block text-xs font-semibold text-slate-200">
+                  <label className="block text-xs font-semibold text-[#d4cfc4]">
                     1. Upload AI Chat Export (.json, .md, .txt)
                   </label>
-                  <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-dashed border-slate-700 bg-slate-950/70 hover:border-emerald-400/60 cursor-pointer transition-colors">
-                    <div className="flex items-center gap-2.5 text-xs text-slate-300 min-w-0">
-                      <Upload className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-[2px] border border-dashed border-[rgba(201,168,76,0.28)] bg-[#0d0d0b]/80 hover:border-[#e8c97a] cursor-pointer transition-colors duration-200 smooth-spring">
+                    <div className="flex items-center gap-2.5 text-xs text-[#d4cfc4] min-w-0">
+                      <Upload className="w-4 h-4 text-[#e8c97a] shrink-0" />
                       <span className="truncate">
                         {chatFileName || "Choose conversations.json or exported markdown..."}
                       </span>
                     </div>
-                    <FileJson className="w-4 h-4 text-slate-500 shrink-0" />
+                    <FileJson className="w-4 h-4 text-[#928a79] shrink-0" />
                     <input
                       type="file"
                       accept=".json,.md,.txt,.markdown,application/json,text/plain,text/markdown"
@@ -763,7 +763,7 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
                     />
                   </label>
 
-                  <label className="block text-xs font-semibold text-slate-200 pt-1">
+                  <label className="block text-xs font-semibold text-[#d4cfc4] pt-1">
                     2. Or Paste Previous AI Chats / Spec / PRD Notes
                   </label>
                   <textarea
@@ -772,43 +772,43 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
                     value={rawNotes}
                     onChange={(e) => setRawNotes(e.target.value)}
                     placeholder="Paste your prior Gemini/ChatGPT/Claude brainstorming, feature list, ICP, pricing ideas, or project README..."
-                    className="w-full px-3.5 py-2.5 text-xs rounded-2xl bg-slate-950/80 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                    className="w-full px-3.5 py-2.5 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:border-[#e8c97a] transition-colors"
                   />
                 </div>
 
                 <div className="space-y-3">
-                  <label className="block text-xs font-semibold text-slate-200">
+                  <label className="block text-xs font-semibold text-[#d4cfc4]">
                     3. Optional Live Project Links (Public Website / GitHub)
                   </label>
                   <div className="relative">
-                    <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <Link2 className="w-3.5 h-3.5 text-[#928a79] absolute left-3 top-2.5" />
                     <input
                       type="url"
                       aria-label="Existing project website URL"
                       value={websiteUrl}
                       onChange={(e) => setWebsiteUrl(e.target.value)}
                       placeholder="https://your-existing-project.com"
-                      className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-950/80 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                      className="w-full pl-9 pr-3 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:border-[#e8c97a] transition-colors"
                     />
                   </div>
                   <div className="relative">
-                    <FolderGit2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <FolderGit2 className="w-3.5 h-3.5 text-[#928a79] absolute left-3 top-2.5" />
                     <input
                       type="url"
                       aria-label="Existing project GitHub URL"
                       value={githubRepoUrl}
                       onChange={(e) => setGithubRepoUrl(e.target.value)}
                       placeholder="https://github.com/founder/existing-project"
-                      className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-950/80 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                      className="w-full pl-9 pr-3 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:border-[#e8c97a] transition-colors"
                     />
                   </div>
 
-                  <label className="flex items-start gap-2.5 pt-2 text-xs text-slate-300 cursor-pointer">
+                  <label className="flex items-start gap-2.5 pt-2 text-xs text-[#d4cfc4] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={includeOpenAiResources}
                       onChange={(e) => setIncludeOpenAiResources(e.target.checked)}
-                      className="mt-0.5 rounded border-slate-600 bg-slate-900 text-emerald-500"
+                      className="mt-0.5 rounded-[2px] border-[rgba(201,168,76,0.3)] bg-[#0d0d0b] text-[#c9a84c]"
                     />
                     <span>
                       Auto-discover OpenAI Assistants, Vector Stores & uploaded Files when an OpenAI key is connected
@@ -816,7 +816,7 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
                   </label>
 
                   {importError && (
-                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs flex items-center gap-2">
+                    <div className="p-3 rounded-[2px] bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs flex items-center gap-2">
                       <AlertCircle className="w-4 h-4 shrink-0" />
                       <span>{importError}</span>
                     </div>
@@ -840,22 +840,22 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
               </div>
 
               {importedPreview && (
-                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-2.5">
+                <div className="rounded-[2px] border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4" />
                       Imported Project: {importedPreview.project.name} ({importedPreview.project.currentStage})
                     </div>
-                    <span className="text-[11px] text-slate-300">
-                      Mode: <strong className="text-white">{importedPreview.mode}</strong> ({importedPreview.provider})
+                    <span className="text-[11px] text-[#d4cfc4]">
+                      Mode: <strong className="text-[#fbf7ef]">{importedPreview.mode}</strong> ({importedPreview.provider})
                     </span>
                   </div>
-                  <p className="text-xs text-slate-200">{importedPreview.project.tagline}</p>
+                  <p className="text-xs text-[#f5f0e8]">{importedPreview.project.tagline}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {importedPreview.sourcesUsed.map((src) => (
                       <span
                         key={src}
-                        className="px-2 py-0.5 rounded-full text-[10px] bg-slate-900/90 border border-slate-700 text-slate-300"
+                        className="px-2 py-0.5 rounded-[2px] text-[10px] font-mono bg-[#0d0d0b] border border-[rgba(201,168,76,0.2)] text-[#d4cfc4]"
                       >
                         {src}
                       </span>

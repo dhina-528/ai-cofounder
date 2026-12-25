@@ -18,6 +18,44 @@ interface ChatMessageProps {
   onToggleSpeak?: (message: ExtendedChatMessage) => void;
 }
 
+function renderInlineMarkdown(text: string, isAi: boolean): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong
+          key={idx}
+          className={isAi ? "font-semibold text-[#fbf7ef]" : "font-bold text-[#0d0d0b]"}
+        >
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className={
+            isAi
+              ? "px-1.5 py-0.5 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] font-mono text-[0.9em] text-[#e8c97a]"
+              : "px-1.5 py-0.5 rounded-[2px] bg-[#17140c]/15 font-mono text-[0.9em] text-[#17140c]"
+          }
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return (
+        <em key={idx} className="italic">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export const ChatMessage: React.FC<ChatMessageProps> = ({
   message,
   isSpeaking = false,
@@ -106,7 +144,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
               : "bg-gradient-to-r from-[#c9a84c] to-[#e8c97a] text-[#17140c] font-medium shadow-[0_12px_28px_rgba(201,168,76,0.18)] text-left"
           }`}
         >
-          {message.text}
+          {renderInlineMarkdown(message.text, isAi)}
         </div>
 
         {/* Suggested Action Pill if AI */}

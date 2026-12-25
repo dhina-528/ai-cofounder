@@ -177,30 +177,30 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
     >
       <GlassCard
         variant="elevated"
-        className="max-w-2xl w-full p-6 sm:p-8 bg-navy-900 border-brand-cyan/40 shadow-2xl relative max-h-[92vh] overflow-y-auto space-y-6"
+        className="animate-modal-pop motion-reduce:animate-none max-w-2xl w-full p-6 sm:p-8 bg-[#141410] border-[rgba(201,168,76,0.38)] shadow-2xl relative max-h-[92vh] overflow-y-auto space-y-6"
       >
-        <div className="flex items-start justify-between border-b border-slate-800 pb-4">
+        <div className="flex items-start justify-between border-b border-[rgba(201,168,76,0.16)] pb-4">
           <div className="flex items-center gap-3">
             <div
-              className="w-10 h-10 rounded-xl p-[1px]"
-              style={{ background: `linear-gradient(135deg, ${color}, #8b5cf6)` }}
+              className="w-10 h-10 rounded-[2px] p-[1px]"
+              style={{ background: `linear-gradient(135deg, ${color}, #c9a84c)` }}
             >
-              <div className="w-full h-full bg-navy-900 rounded-[11px] flex items-center justify-center text-xl">
+              <div className="w-full h-full bg-[#141410] rounded-[1px] flex items-center justify-center text-xl">
                 {avatar}
               </div>
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-brand-cyan uppercase tracking-wider">
+                <span className="text-xs font-mono font-bold text-[#e8c97a] uppercase tracking-[0.1em]">
                   Engine /scaffold-agent
                 </span>
-                <span className="text-[10px] text-slate-400">Agent Scaffold v1.0</span>
+                <span className="text-[10px] font-mono text-[#928a79]">Agent Scaffold v1.0</span>
               </div>
-              <h2 id="scaffold-agent-title" className="text-lg font-bold text-white">
+              <h2 id="scaffold-agent-title" className="font-serif text-xl font-medium text-[#fbf7ef]">
                 Scaffold New Autonomous Co-Founder
               </h2>
             </div>
@@ -210,7 +210,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
             type="button"
             onClick={handleClose}
             aria-label="Close scaffold agent modal"
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+            className="p-1 rounded-[2px] text-[#928a79] hover:text-[#fbf7ef] hover:bg-[#1a1a15] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -219,7 +219,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="agent-display-name" className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-display-name" className="block text-xs font-semibold text-[#d4cfc4] mb-1">
                 Agent Display Name *
               </label>
               <input
@@ -229,12 +229,12 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="e.g. Argus, Lex, Echo, Vector"
-                className="w-full px-3 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+                className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:border-[#e8c97a] transition-colors"
               />
             </div>
 
             <div>
-              <label htmlFor="agent-role" className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-role" className="block text-xs font-semibold text-[#d4cfc4] mb-1">
                 Specific Role / Specialization *
               </label>
               <input
@@ -244,21 +244,21 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
                 placeholder="e.g. Technical SEO Lead, Legal & IP Scout"
-                className="w-full px-3 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+                className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:border-[#e8c97a] transition-colors"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
-              <label htmlFor="agent-department" className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-department" className="block text-xs font-semibold text-[#d4cfc4] mb-1">
                 Department
               </label>
               <select
                 id="agent-department"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value as AgentDepartment)}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] focus:outline-none focus:border-[#e8c97a] transition-colors"
               >
                 <option value="strategy">Strategy & Triage</option>
                 <option value="validation">Customer Discovery</option>
@@ -268,7 +268,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
             </div>
 
             <div>
-              <label htmlFor="agent-avatar" className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-avatar" className="block text-xs font-semibold text-[#d4cfc4] mb-1">
                 Avatar Emoji
               </label>
               <input
@@ -276,19 +276,19 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                 type="text"
                 value={avatar}
                 onChange={(e) => setAvatar(e.target.value)}
-                className="w-full px-3 py-1.5 text-base rounded-xl bg-navy-950 border border-slate-700 text-white text-center"
+                className="w-full px-3 py-1.5 text-base rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] text-center focus:outline-none focus:border-[#e8c97a] transition-colors"
               />
             </div>
 
             <div>
-              <label htmlFor="agent-model" className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-model" className="block text-xs font-semibold text-[#d4cfc4] mb-1">
                 Base Model
               </label>
               <select
                 id="agent-model"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] focus:outline-none focus:border-[#e8c97a] transition-colors"
               >
                 <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
                 <option value="gemini-1-5-flash">Gemini Flash (2.5 / 3.5)</option>
@@ -298,7 +298,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
             </div>
 
             <div>
-              <label htmlFor="agent-color" className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="agent-color" className="block text-xs font-semibold text-[#d4cfc4] mb-1">
                 Accent Color
               </label>
               <div className="flex items-center gap-1.5 pt-1">
@@ -310,7 +310,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                     aria-label={`Select color ${preset}`}
                     aria-pressed={color === preset}
                     className={`w-5 h-5 rounded-full border transition-transform ${
-                      color === preset ? "scale-110 border-white ring-1 ring-white/50" : "border-slate-700"
+                      color === preset ? "scale-110 border-[#fbf7ef] ring-1 ring-[#e8c97a]/60" : "border-[rgba(201,168,76,0.24)]"
                     }`}
                     style={{ backgroundColor: preset }}
                   />
@@ -321,14 +321,14 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                   value={color}
                   onChange={(e) => setColor(e.target.value)}
                   aria-label="Custom agent accent color"
-                  className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer"
+                  className="w-6 h-6 rounded-[2px] bg-transparent border-0 cursor-pointer"
                 />
               </div>
             </div>
           </div>
 
           <div>
-            <label htmlFor="agent-system-prompt" className="block text-xs font-semibold text-slate-300 mb-1">
+            <label htmlFor="agent-system-prompt" className="block text-xs font-semibold text-[#d4cfc4] mb-1">
               Agent System Prompt / Mandate
             </label>
             <textarea
@@ -337,14 +337,14 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
               placeholder={`Define the strict mandate and veto instincts for ${displayName || 'this agent'}...`}
-              className="w-full px-3 py-2 text-xs rounded-xl bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+              className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:border-[#e8c97a] transition-colors"
             />
           </div>
 
           {/* Assigned Skills */}
           <div className="space-y-2">
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
-              <Wrench className="w-3.5 h-3.5 text-brand-cyan" />
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#d4cfc4]">
+              <Wrench className="w-3.5 h-3.5 text-[#c9a84c]" />
               <span>Assign Modular Skills from Library</span>
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -355,14 +355,14 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                     type="button"
                     key={s.id}
                     onClick={() => toggleSkill(s.id)}
-                    className={`p-2 rounded-xl text-left border text-xs transition-all flex items-center justify-between ${
+                    className={`p-2 rounded-[2px] text-left border text-xs transition-colors duration-200 smooth-spring flex items-center justify-between ${
                       isSelected
-                        ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/40"
-                        : "bg-navy-950 text-slate-400 border-slate-800 hover:text-white"
+                        ? "bg-[#c9a84c]/18 text-[#e8c97a] border-[rgba(201,168,76,0.45)]"
+                        : "bg-[#0d0d0b] text-[#928a79] border-[rgba(201,168,76,0.16)] hover:text-[#f5f0e8] hover:border-[rgba(201,168,76,0.34)]"
                     }`}
                   >
                     <span className="truncate">{s.displayName}</span>
-                    {isSelected && <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-cyan-400 ml-1" />}
+                    {isSelected && <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#e8c97a] ml-1" />}
                   </button>
                 );
               })}
@@ -370,14 +370,14 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
           </div>
 
           {/* Standing Routine */}
-          <div className="p-4 rounded-xl bg-navy-950 border border-slate-800 space-y-3">
-            <span className="text-xs font-bold text-white flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-brand-cyan" />
+          <div className="p-4 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] space-y-3">
+            <span className="text-xs font-bold text-[#fbf7ef] flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#c9a84c]" />
               <span>Standing Automated Routine</span>
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="routine-name" className="block text-[11px] text-slate-400 mb-1">
+                <label htmlFor="routine-name" className="block text-[11px] text-[#928a79] mb-1">
                   Routine Name
                 </label>
                 <input
@@ -386,11 +386,11 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                   value={routineName}
                   onChange={(e) => setRoutineName(e.target.value)}
                   placeholder="e.g. Daily SERP Sweep"
-                  className="w-full px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                  className="w-full px-3 py-1.5 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] focus:outline-none focus:border-[#e8c97a] transition-colors"
                 />
               </div>
               <div>
-                <label htmlFor="routine-schedule" className="block text-[11px] text-slate-400 mb-1">
+                <label htmlFor="routine-schedule" className="block text-[11px] text-[#928a79] mb-1">
                   Execution Schedule
                 </label>
                 <input
@@ -399,11 +399,11 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                   value={routineSchedule}
                   onChange={(e) => setRoutineSchedule(e.target.value)}
                   placeholder="e.g. Daily at 08:30 AM"
-                  className="w-full px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                  className="w-full px-3 py-1.5 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] focus:outline-none focus:border-[#e8c97a] transition-colors"
                 />
               </div>
               <div>
-                <label htmlFor="routine-action-type" className="block text-[11px] text-slate-400 mb-1">
+                <label htmlFor="routine-action-type" className="block text-[11px] text-[#928a79] mb-1">
                   Action Type
                 </label>
                 <select
@@ -412,7 +412,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
                   onChange={(e) =>
                     setRoutineActionType(e.target.value as StandingRoutine["actionType"])
                   }
-                  className="w-full px-3 py-1.5 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white"
+                  className="w-full px-3 py-1.5 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] focus:outline-none focus:border-[#e8c97a] transition-colors"
                 >
                   <option value="triage_briefing">Sprint Triage Briefing</option>
                   <option value="interview_generator">Customer Interview Guide</option>
@@ -428,14 +428,14 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
           {deploySuccess && (
             <div
               role="status"
-              className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2"
+              className="p-3 rounded-[2px] bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2"
             >
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>{deploySuccess}</span>
             </div>
           )}
 
-          <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-800">
+          <div className="pt-2 flex items-center justify-end gap-3 border-t border-[rgba(201,168,76,0.16)]">
             <Button type="button" variant="ghost" onClick={handleClose}>
               Cancel
             </Button>

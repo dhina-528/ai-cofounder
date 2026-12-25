@@ -124,20 +124,20 @@ export const SkillLibrary: React.FC = () => {
   };
 
   return (
-    <GlassCard className="p-6 bg-navy-900/70 border-slate-800 space-y-6">
+    <GlassCard className="p-6 bg-[#141410]/85 border-[rgba(201,168,76,0.18)] space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[rgba(201,168,76,0.16)] pb-4">
         <div>
-          <h3 className="text-base font-bold text-white flex items-center gap-2">
-            <Wrench className="w-4 h-4 text-brand-cyan" />
+          <h3 className="font-serif text-lg font-medium text-[#fbf7ef] flex items-center gap-2">
+            <Wrench className="w-4 h-4 text-[#c9a84c]" />
             <span>Co-Founder Skill Library (Engine v1.0)</span>
           </h3>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[#928a79] mt-1">
             Modular agent skills ported from artemiimillier/ai-cofounder: content generation, SEO auditing, SERP research, and revenue triage.
           </p>
         </div>
 
-        <span className="text-xs text-slate-400 font-mono">
+        <span className="text-xs text-[#928a79] font-mono">
           {skillCatalog.length} Skills Loaded
         </span>
       </div>
@@ -150,10 +150,10 @@ export const SkillLibrary: React.FC = () => {
             key={c.id}
             aria-pressed={selectedCategory === c.id}
             onClick={() => setSelectedCategory(c.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`px-3 py-1.5 rounded-[2px] text-xs font-semibold border transition-colors duration-200 smooth-spring ${
               selectedCategory === c.id
-                ? "bg-brand-violet/20 text-brand-violet border border-brand-violet/40"
-                : "bg-navy-950 text-slate-400 hover:text-white border border-slate-800"
+                ? "bg-[#c9a84c]/20 text-[#e8c97a] border-[rgba(201,168,76,0.45)]"
+                : "bg-[#0d0d0b] text-[#928a79] hover:text-[#fbf7ef] border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.34)]"
             }`}
           >
             {c.label}
@@ -172,30 +172,30 @@ export const SkillLibrary: React.FC = () => {
               setExecutionError(null);
               setActiveSkillModal(skill);
             }}
-            className="p-4 rounded-xl bg-navy-950/80 border border-slate-800 hover:border-slate-700 cursor-pointer transition-all flex flex-col justify-between space-y-3 text-left"
+            className="group p-4 rounded-[2px] bg-[#0d0d0b]/85 border border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.4)] cursor-pointer transition-colors duration-200 smooth-spring flex flex-col justify-between space-y-3 text-left"
           >
             <div className="space-y-2 w-full">
               <div className="flex items-center justify-between">
-                <span className="text-2xl p-1.5 rounded-lg bg-navy-900 border border-slate-800">
+                <span className="text-2xl p-1.5 rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.16)]">
                   {skill.icon}
                 </span>
-                <span className="text-[10px] uppercase font-bold text-brand-cyan bg-brand-cyan/10 px-2 py-0.5 rounded border border-brand-cyan/20">
+                <span className="text-[10px] font-mono uppercase font-bold text-[#e8c97a] bg-[#c9a84c]/12 px-2 py-0.5 rounded-[2px] border border-[rgba(201,168,76,0.26)]">
                   {skill.category}
                 </span>
               </div>
 
-              <h4 className="text-sm font-bold text-white line-clamp-1">
+              <h4 className="text-sm font-bold text-[#fbf7ef] line-clamp-1 group-hover:text-[#e8c97a] transition-colors">
                 {skill.displayName}
               </h4>
-              <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+              <p className="text-xs text-[#928a79] line-clamp-2 leading-relaxed">
                 {skill.description}
               </p>
             </div>
 
-            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 w-full">
+            <div className="pt-2 border-t border-[rgba(201,168,76,0.14)] flex items-center justify-between text-[11px] text-[#928a79] w-full">
               <span className="truncate">By {skill.assignedAgent.split(" ")[0]}</span>
-              <span className="text-brand-cyan font-semibold flex items-center gap-1">
-                Inspect <ChevronRight className="w-3.5 h-3.5" />
+              <span className="text-[#e8c97a] font-semibold flex items-center gap-1">
+                Inspect <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
               </span>
             </div>
           </button>
@@ -213,19 +213,19 @@ export const SkillLibrary: React.FC = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
         >
-          <GlassCard className="max-w-xl w-full p-6 bg-navy-900 border-brand-violet/40 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+          <GlassCard className="animate-modal-pop motion-reduce:animate-none max-w-xl w-full p-6 bg-[#141410] border-[rgba(201,168,76,0.38)] shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-[rgba(201,168,76,0.16)] pb-3">
               <div className="flex items-center gap-3">
-                <span className="text-3xl p-2 rounded-xl bg-navy-950 border border-slate-800">
+                <span className="text-3xl p-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.2)]">
                   {activeSkillModal.icon}
                 </span>
                 <div>
-                  <h3 id="skill-modal-title" className="text-base font-bold text-white">
+                  <h3 id="skill-modal-title" className="font-serif text-lg font-medium text-[#fbf7ef]">
                     {activeSkillModal.displayName}
                   </h3>
-                  <span className="text-[11px] text-brand-cyan font-mono">
+                  <span className="text-[11px] text-[#e8c97a] font-mono">
                     Owner: {activeSkillModal.assignedAgent}
                   </span>
                 </div>
@@ -235,26 +235,26 @@ export const SkillLibrary: React.FC = () => {
                 type="button"
                 onClick={closeModal}
                 aria-label="Close skill modal"
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                className="p-1 rounded-[2px] text-[#928a79] hover:text-[#fbf7ef] hover:bg-[#1a1a15] transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="space-y-2 text-xs">
-              <h4 className="font-bold uppercase tracking-wider text-slate-400">
+              <h4 className="font-mono font-bold uppercase tracking-[0.12em] text-[#928a79]">
                 Capability Description
               </h4>
-              <p className="text-slate-300 bg-navy-950 p-3 rounded-xl border border-slate-800 leading-relaxed">
+              <p className="text-[#d4cfc4] bg-[#0d0d0b] p-3 rounded-[2px] border border-[rgba(201,168,76,0.16)] leading-relaxed">
                 {activeSkillModal.description}
               </p>
             </div>
 
             <div className="space-y-2 text-xs">
-              <h4 className="font-bold uppercase tracking-wider text-slate-400">
+              <h4 className="font-mono font-bold uppercase tracking-[0.12em] text-[#928a79]">
                 Operating Instructions & Rules
               </h4>
-              <p className="text-slate-300 bg-navy-950 p-3 rounded-xl border border-slate-800 leading-relaxed font-mono text-[11px]">
+              <p className="text-[#d4cfc4] bg-[#0d0d0b] p-3 rounded-[2px] border border-[rgba(201,168,76,0.16)] leading-relaxed font-mono text-[11px]">
                 {activeSkillModal.instructions}
               </p>
             </div>
@@ -263,7 +263,7 @@ export const SkillLibrary: React.FC = () => {
             {executionError && (
               <div
                 role="alert"
-                className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+                className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
               >
                 <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
                 <span>{executionError}</span>
@@ -274,12 +274,12 @@ export const SkillLibrary: React.FC = () => {
             {executionResult && (
               <div className="space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                  <h4 className="font-mono font-bold uppercase tracking-[0.12em] text-emerald-400 flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Execution Output Artifact</span>
                   </h4>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${
+                    className={`px-2 py-0.5 rounded-[2px] text-[10px] font-mono font-semibold border ${
                       executionResult.mode === "live"
                         ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
                         : "bg-amber-500/15 text-amber-300 border-amber-500/30"
@@ -289,16 +289,16 @@ export const SkillLibrary: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-navy-950 border border-emerald-500/30 space-y-2">
-                  <p className="font-semibold text-white">
+                <div className="p-3 rounded-[2px] bg-[#0d0d0b] border border-emerald-500/30 space-y-2">
+                  <p className="font-semibold text-[#fbf7ef]">
                     {executionResult.artifact.title}
                   </p>
                   {executionResult.artifact.summary && (
-                    <p className="text-slate-300 leading-relaxed">
+                    <p className="text-[#d4cfc4] leading-relaxed">
                       {executionResult.artifact.summary}
                     </p>
                   )}
-                  <pre className="text-emerald-300 pt-2 border-t border-slate-800 whitespace-pre-wrap leading-relaxed font-sans text-xs">
+                  <pre className="text-emerald-300 pt-2 border-t border-[rgba(201,168,76,0.16)] whitespace-pre-wrap leading-relaxed font-sans text-xs">
                     {executionResult.artifact.content}
                   </pre>
                 </div>
@@ -306,14 +306,14 @@ export const SkillLibrary: React.FC = () => {
             )}
 
             {/* Actions */}
-            <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-800">
+            <div className="pt-2 flex items-center justify-end gap-3 border-t border-[rgba(201,168,76,0.16)]">
               <Button
                 variant="primary"
                 disabled={isExecuting}
                 onClick={() => handleExecuteSkill(activeSkillModal)}
                 leftIcon={
                   isExecuting ? (
-                    <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                    <RotateCw className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
                   ) : (
                     <Play className="w-3.5 h-3.5" />
                   )

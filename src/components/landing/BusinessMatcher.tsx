@@ -25,15 +25,15 @@ const TOOLS = [
 ];
 
 const BUSINESS_CATALOG = [
-  { name: "AI Discoverability & Visibility SaaS", category: "Tech" },
-  { name: "B2B Vertical SaaS", category: "Tech" },
-  { name: "Niche Two-Sided Marketplace", category: "Marketplaces" },
-  { name: "Online Cohort & Course Studio", category: "Education & EdTech" },
-  { name: "Social Impact & Arts Nonprofit", category: "Nonprofit" },
-  { name: "DTC Skincare & Beauty Brand", category: "E-Commerce" },
-  { name: "AI Transformation Consulting", category: "Service Business" },
-  { name: "Boutique Hospitality & Food Concept", category: "Food & Hospitality" },
-  { name: "FinTech Treasury & Billing Platform", category: "Finance & FinTech" },
+  { name: "AI Discoverability & Visibility SaaS", category: "Tech", keywords: "ai startup saas software" },
+  { name: "B2B Vertical SaaS", category: "Tech", keywords: "b2b saas startup software" },
+  { name: "Niche Two-Sided Marketplace", category: "Marketplaces", keywords: "marketplace platform" },
+  { name: "Online Cohort & Course Studio", category: "Education & EdTech", keywords: "online course cohort education" },
+  { name: "Social Impact & Arts Nonprofit", category: "Nonprofit", keywords: "nonprofit charity impact" },
+  { name: "DTC Skincare & Beauty Brand", category: "E-Commerce", keywords: "ecommerce dtc skincare beauty" },
+  { name: "AI Transformation Consulting", category: "Service Business", keywords: "ai consulting agency service" },
+  { name: "Boutique Hospitality & Food Concept", category: "Food & Hospitality", keywords: "food restaurant hospitality" },
+  { name: "FinTech Treasury & Billing Platform", category: "Finance & FinTech", keywords: "fintech finance billing" },
 ];
 
 const CHIPS = ["AI startup", "marketplace", "online course", "nonprofit"];
@@ -81,11 +81,17 @@ export const BusinessMatcher: React.FC = () => {
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return BUSINESS_CATALOG.slice(0, 3);
-    const filtered = BUSINESS_CATALOG.filter(
-      (b) =>
-        b.name.toLowerCase().includes(q) || b.category.toLowerCase().includes(q)
-    );
-    return filtered.length > 0 ? filtered : BUSINESS_CATALOG.slice(0, 3);
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const filtered = BUSINESS_CATALOG.filter((b) => {
+      const haystack = `${b.name} ${b.category} ${b.keywords}`.toLowerCase();
+      return tokens.every((tok) => haystack.includes(tok));
+    });
+    if (filtered.length > 0) return filtered;
+    const partial = BUSINESS_CATALOG.filter((b) => {
+      const haystack = `${b.name} ${b.category} ${b.keywords}`.toLowerCase();
+      return tokens.some((tok) => haystack.includes(tok));
+    });
+    return partial.length > 0 ? partial : BUSINESS_CATALOG.slice(0, 3);
   }, [query]);
 
   const primaryMatch = matches[0];
@@ -136,9 +142,10 @@ export const BusinessMatcher: React.FC = () => {
                 <button
                   key={chip}
                   type="button"
+                  aria-pressed={query.trim().toLowerCase() === chip.toLowerCase()}
                   onClick={() => setQuery(chip)}
                   className={`px-2.5 py-1 rounded-[2px] border text-[11px] font-mono transition-all duration-300 smooth-spring active:scale-[0.97] ${
-                    query.toLowerCase() === chip.toLowerCase()
+                    query.trim().toLowerCase() === chip.toLowerCase()
                       ? "border-[#c9a84c] bg-[#c9a84c]/15 text-[#e8c97a]"
                       : "border-[rgba(201,168,76,0.16)] bg-[#0d0d0b] text-[#928a79] hover:text-[#f5f0e8] hover:border-[rgba(201,168,76,0.38)]"
                   }`}

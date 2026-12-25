@@ -117,7 +117,14 @@ export async function PUT(request: Request) {
         { status: 400 }
       );
     }
-    updateData.geminiApiKeyEncrypted = encryptSecret(clean);
+    try {
+      updateData.geminiApiKeyEncrypted = encryptSecret(clean);
+    } catch {
+      return NextResponse.json(
+        { error: "Server encryption key is not configured." },
+        { status: 500 }
+      );
+    }
     updateData.geminiKeyHint = maskApiKeyHint(clean);
     providersUpdated.push("gemini:saved");
   }
@@ -134,7 +141,14 @@ export async function PUT(request: Request) {
         { status: 400 }
       );
     }
-    updateData.openaiApiKeyEncrypted = encryptSecret(clean);
+    try {
+      updateData.openaiApiKeyEncrypted = encryptSecret(clean);
+    } catch {
+      return NextResponse.json(
+        { error: "Server encryption key is not configured." },
+        { status: 500 }
+      );
+    }
     updateData.openaiKeyHint = maskApiKeyHint(clean);
     providersUpdated.push("openai:saved");
   }
@@ -155,7 +169,14 @@ export async function PUT(request: Request) {
         { status: 400 }
       );
     }
-    updateData.anthropicApiKeyEncrypted = encryptSecret(clean);
+    try {
+      updateData.anthropicApiKeyEncrypted = encryptSecret(clean);
+    } catch {
+      return NextResponse.json(
+        { error: "Server encryption key is not configured." },
+        { status: 500 }
+      );
+    }
     updateData.anthropicKeyHint = maskApiKeyHint(clean);
     providersUpdated.push("anthropic:saved");
   }

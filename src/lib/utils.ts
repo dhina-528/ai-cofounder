@@ -12,10 +12,10 @@ export function getPriorityBadgeColor(priority: string): string {
     case "high":
       return "bg-amber-500/15 text-amber-400 border-amber-500/30";
     case "medium":
-      return "bg-cyan-500/15 text-cyan-400 border-cyan-500/30";
+      return "bg-[#c9a84c]/15 text-[#e8c97a] border-[rgba(201,168,76,0.3)]";
     case "low":
     default:
-      return "bg-slate-500/15 text-slate-400 border-slate-500/30";
+      return "bg-[#1a1a15] text-[#928a79] border-[rgba(201,168,76,0.18)]";
   }
 }
 
@@ -24,11 +24,11 @@ export function getStatusBadgeColor(status: string): string {
     case "completed":
       return "bg-emerald-500/15 text-emerald-400 border-emerald-500/30";
     case "in_progress":
-      return "bg-cyan-500/15 text-cyan-300 border-cyan-500/30";
+      return "bg-[#c9a84c]/15 text-[#e8c97a] border-[rgba(201,168,76,0.32)]";
     case "delayed":
       return "bg-rose-500/15 text-rose-400 border-rose-500/30";
     case "planned":
     default:
-      return "bg-slate-600/20 text-slate-400 border-slate-600/30";
+      return "bg-[#1a1a15] text-[#928a79] border-[rgba(201,168,76,0.18)]";
   }
 }

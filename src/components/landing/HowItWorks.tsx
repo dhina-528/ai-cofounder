@@ -427,8 +427,18 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
                 return (
                   <g
                     key={st.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${st.id} ${st.name} stage`}
+                    aria-pressed={isActive}
                     onClick={() => setActiveStageIdx(idx)}
-                    className="cursor-pointer"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setActiveStageIdx(idx);
+                      }
+                    }}
+                    className="cursor-pointer focus:outline-none"
                   >
                     {isActive && (
                       <>
@@ -736,6 +746,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
         <div
           role="dialog"
           aria-modal="true"
+          aria-label={`Deliverable preview: ${selectedDeliverable.title}`}
           aria-labelledby="deliverable-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#090907]/85 backdrop-blur-md p-4 animate-fade-in motion-reduce:animate-none"
           onClick={(e) => {
@@ -784,6 +795,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
         <div
           role="dialog"
           aria-modal="true"
+          aria-label="The Launch Story — 5 minute overview"
           aria-labelledby="film-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#090907]/85 backdrop-blur-md p-4 animate-fade-in motion-reduce:animate-none"
           onClick={(e) => {

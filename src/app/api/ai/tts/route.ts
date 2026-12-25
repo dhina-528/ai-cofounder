@@ -7,7 +7,7 @@ import {
   pcm16ToWavBuffer,
   stripMarkdownForSpeech,
 } from "@/lib/ai/voice";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const ttsRequestSchema = z.object({
   text: z.string().trim().min(1, "Text is required").max(4000),
@@ -19,8 +19,7 @@ const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
-  const forwarded = request.headers.get("x-forwarded-for") || "anon";
-  const rateKey = user ? `tts:${user.id}` : `tts:${forwarded}`;
+  const rateKey = user ? `tts:${user.id}` : `tts:${getClientIp(request)}`;
   const rate = await checkRateLimit(rateKey, 30, 60_000);
   if (!rate.allowed) {
     return NextResponse.json(

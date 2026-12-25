@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -362,20 +363,20 @@ export const DashboardSidebar: React.FC = () => {
                   href={link.href}
                   aria-current={isActive ? "page" : undefined}
                   onClick={onNavigate}
-                  className={`group flex items-center justify-between gap-2 px-3 py-2.5 rounded-[2px] text-xs font-medium transition-all duration-200 smooth-spring motion-reduce:transition-none ${
+                  className={`group flex items-center justify-between gap-2 px-2.5 py-2.5 rounded-[2px] text-xs font-medium transition-all duration-200 smooth-spring motion-reduce:transition-none ${
                     isActive
                       ? "bg-gradient-to-r from-[#c9a84c]/18 via-[#c9a84c]/6 to-transparent text-[#fbf7ef] border-l-2 border-[#c9a84c] font-semibold"
                       : "text-[#928a79] hover:text-[#f5f0e8] hover:bg-[#141410] border-l-2 border-transparent hover:border-[rgba(201,168,76,0.32)]"
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <Icon
                       aria-hidden="true"
                       className={`w-4 h-4 shrink-0 transition-transform duration-200 smooth-spring group-hover:translate-x-0.5 motion-reduce:transition-none ${
                         isActive ? "text-[#e8c97a]" : "text-[#928a79] group-hover:text-[#c9a84c]"
                       }`}
                     />
-                    <span className="truncate">{link.label}</span>
+                    <span className="whitespace-nowrap">{link.label}</span>
                   </div>
                   {link.badge && (
                     <span
@@ -532,49 +533,53 @@ export const DashboardSidebar: React.FC = () => {
           aria-label="Open workspace sidebar"
           aria-expanded={mobileOpen}
           aria-controls="mobile-workspace-sidebar"
-          className="lg:hidden fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-3.5 py-2.5 rounded-[2px] bg-[#141410]/95 hover:bg-[#1a1a15] text-[#fbf7ef] border border-[rgba(201,168,76,0.45)] shadow-[0_12px_36px_rgba(0,0,0,0.5)] backdrop-blur-xl text-xs font-mono uppercase tracking-[0.08em] transition-all"
+          className="lg:hidden fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 px-3 py-2 rounded-[2px] bg-[#0d0d0b] hover:bg-[#1a1a15] text-[#fbf7ef] border border-[rgba(201,168,76,0.48)] shadow-[0_10px_28px_rgba(0,0,0,0.65)] text-[11px] font-mono uppercase tracking-[0.08em] transition-colors"
         >
-          <PanelLeftOpen className="w-4 h-4 text-[#c9a84c]" aria-hidden="true" />
+          <PanelLeftOpen className="w-3.5 h-3.5 text-[#c9a84c]" aria-hidden="true" />
           <span>Workspace</span>
         </button>
       )}
 
-      {/* Mobile/Tablet Slide-Over Drawer */}
-      {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div
-            aria-hidden="true"
-            onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 bg-[#090907]/75 backdrop-blur-sm animate-fade-in motion-reduce:animate-none"
-          />
-          <aside
-            ref={drawerRef}
-            id="mobile-workspace-sidebar"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Workspace sidebar"
-            className="relative z-10 w-72 max-w-[85vw] h-full bg-[#0d0d0b] border-r border-[rgba(201,168,76,0.24)] p-4 flex flex-col justify-between overflow-y-auto shadow-[0_28px_80px_rgba(0,0,0,0.65)] animate-drawer-in motion-reduce:animate-none"
-          >
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-[rgba(201,168,76,0.16)]">
-              <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#c9a84c]">
-                Workspace Menu
-              </span>
-              <button
-                type="button"
-                onClick={() => setMobileOpen(false)}
-                aria-label="Close workspace sidebar"
-                className="p-1.5 rounded-[2px] text-[#928a79] hover:text-[#fbf7ef] hover:bg-[#141410] transition-colors"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            {renderSidebarBody(() => setMobileOpen(false))}
-          </aside>
-        </div>
-      )}
+      {/* Mobile/Tablet Slide-Over Drawer (portaled to body to prevent clipping/transparency bleed) */}
+      {mobileOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="lg:hidden fixed inset-0 z-[70] flex">
+            <div
+              aria-hidden="true"
+              onClick={() => setMobileOpen(false)}
+              className="fixed inset-0 z-[60] bg-black/80 animate-fade-in motion-reduce:animate-none"
+            />
+            <aside
+              ref={drawerRef}
+              id="mobile-workspace-sidebar"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Workspace sidebar"
+              className="relative z-[70] w-72 max-w-[85vw] h-full bg-[#0d0d0b] opacity-100 border-r border-[rgba(201,168,76,0.28)] p-4 flex flex-col justify-between overflow-y-auto shadow-[0_28px_80px_rgba(0,0,0,0.85)] animate-drawer-in motion-reduce:animate-none"
+              style={{ backgroundColor: "#0d0d0b" }}
+            >
+              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[rgba(201,168,76,0.16)]">
+                <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#c9a84c]">
+                  Workspace Menu
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  aria-label="Close workspace sidebar"
+                  className="p-1.5 rounded-[2px] text-[#928a79] hover:text-[#fbf7ef] hover:bg-[#141410] transition-colors"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              {renderSidebarBody(() => setMobileOpen(false))}
+            </aside>
+          </div>,
+          document.body
+        )}
 
       {/* Desktop Sticky Sidebar */}
-      <aside className="relative z-10 w-64 border-r border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/90 backdrop-blur-xl flex-col justify-between h-[calc(100vh-70px)] sticky top-[70px] shrink-0 hidden lg:flex p-4 overflow-y-auto">
+      <aside className="relative z-10 w-64 lg:w-72 border-r border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/95 backdrop-blur-xl flex-col justify-between h-[calc(100vh-70px)] sticky top-[70px] shrink-0 hidden lg:flex p-3.5 overflow-y-auto">
         {renderSidebarBody()}
       </aside>
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />

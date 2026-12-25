@@ -250,7 +250,7 @@ export const FeatureSection: React.FC = () => {
             </div>
 
             {/* Body Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-[190px_1fr] min-h-[380px]">
+            <div className="grid grid-cols-1 sm:grid-cols-[216px_1fr] min-h-[380px]">
               {/* Left Rail */}
               <div className="border-b sm:border-b-0 sm:border-r border-[rgba(201,168,76,0.16)] p-4 bg-[#0d0d0b]/45 space-y-2">
                 <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#c9a84c] mb-3 px-1">
@@ -281,7 +281,7 @@ export const FeatureSection: React.FC = () => {
                       >
                         {step.id}
                       </span>
-                      <span className="truncate">{step.label}</span>
+                      <span className="leading-snug">{step.label}</span>
                     </button>
                   );
                 })}
@@ -307,7 +307,13 @@ export const FeatureSection: React.FC = () => {
                         <button
                           key={opt.title}
                           type="button"
-                          onClick={() => setSelectedOption(idx)}
+                          onClick={() => {
+                            setSelectedOption(idx);
+                            if (activeStep < ONBOARDING_STEPS.length) {
+                              setActiveStep((prev) => Math.min(prev + 1, ONBOARDING_STEPS.length));
+                              setSelectedOption(0);
+                            }
+                          }}
                           style={{
                             animationDelay: `${idx * 40}ms`,
                             animationFillMode: "both",

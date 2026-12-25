@@ -62,8 +62,8 @@ function deriveAgentDeskInfo(
       thought:
         "Agent is currently paused. Re-enable in Roster to resume standing routines.",
       lastRunLabel: latestLog?.executedAt || latestRoutineRun || "Paused",
-      dotClass: "bg-slate-500",
-      textClass: "text-slate-400",
+      dotClass: "bg-[#928a79]",
+      textClass: "text-[#928a79]",
     };
   }
 
@@ -74,7 +74,7 @@ function deriveAgentDeskInfo(
         ? `Executing ${runningRoutine.name} for ${startupLabel}...`
         : `Executing routine aligned with: ${project?.currentWeeklyGoal || startupLabel}`,
       lastRunLabel,
-      dotClass: "bg-amber-400 animate-pulse",
+      dotClass: "bg-amber-400 animate-pulse motion-reduce:animate-none",
       textClass: "text-amber-300",
     };
   }
@@ -84,7 +84,7 @@ function deriveAgentDeskInfo(
       statusLabel: "awaiting approval",
       thought: `HITL review needed: ${pendingForAgent[0].title}`,
       lastRunLabel,
-      dotClass: "bg-amber-400 animate-pulse",
+      dotClass: "bg-amber-400 animate-pulse motion-reduce:animate-none",
       textClass: "text-amber-300",
     };
   }
@@ -96,7 +96,7 @@ function deriveAgentDeskInfo(
         latestLog.summary ? ` — ${latestLog.summary}` : ""
       }`,
       lastRunLabel,
-      dotClass: "bg-emerald-400 animate-pulse",
+      dotClass: "bg-emerald-400 animate-pulse motion-reduce:animate-none",
       textClass: "text-emerald-400",
     };
   }
@@ -119,8 +119,8 @@ function deriveAgentDeskInfo(
         : `${agent.systemPrompt} (${weeklyGoalText})`
       : `Standing by. ${weeklyGoalText}.`,
     lastRunLabel,
-    dotClass: "bg-cyan-400",
-    textClass: "text-cyan-300",
+    dotClass: "bg-[#c9a84c]",
+    textClass: "text-[#e8c97a]",
   };
 }
 
@@ -177,28 +177,28 @@ export const VirtualOffice: React.FC = () => {
     : null;
 
   return (
-    <GlassCard className="p-6 bg-navy-900/80 border-slate-800 space-y-6">
+    <GlassCard className="p-6 bg-[#141410]/90 border-[rgba(201,168,76,0.2)] space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[rgba(201,168,76,0.16)] pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-brand-violet/20 text-brand-violet">
+            <span className="p-1.5 rounded-[2px] bg-[#c9a84c]/15 text-[#e8c97a] border border-[rgba(201,168,76,0.24)]">
               <Building2 className="w-4 h-4" />
             </span>
-            <h3 className="text-base font-bold text-white">
+            <h3 className="text-base font-serif font-medium text-[#fbf7ef]">
               Virtual Co-Founder Office & Presence Room
             </h3>
-            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            <span className="text-[10px] uppercase font-mono font-bold px-2 py-0.5 rounded-[2px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
               {enabledCount} {enabledCount === 1 ? "Co-Founder" : "Co-Founders"} Online
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[#928a79] mt-1">
             Interactive virtual workspace where your autonomous partners coordinate daily execution for{" "}
-            <strong className="text-brand-cyan">{project?.name || "your startup"}</strong>.
+            <strong className="text-[#e8c97a]">{project?.name || "your startup"}</strong>.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#928a79]">
           <Button
             type="button"
             size="sm"
@@ -208,8 +208,8 @@ export const VirtualOffice: React.FC = () => {
           >
             {showAssignmentStage ? "Hide AI Assignment" : "Assign AI Co-Founders"}
           </Button>
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-navy-950/70 border border-slate-800">
-            <Clock className="w-3.5 h-3.5 text-brand-cyan" />
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] bg-[#0d0d0b]/80 border border-[rgba(201,168,76,0.2)]">
+            <Clock className="w-3.5 h-3.5 text-[#c9a84c]" />
             <span>
               Partner: <strong className="text-[#e8c97a]">{getCofounderPersona(selectedCofounderId).name}</strong> · Stage: {(project?.stage || "validation").toUpperCase()}
             </span>
@@ -231,7 +231,7 @@ export const VirtualOffice: React.FC = () => {
       {officeError && (
         <div
           role="alert"
-          className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
         >
           <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
           <span>{officeError}</span>
@@ -239,7 +239,7 @@ export const VirtualOffice: React.FC = () => {
       )}
 
       {/* 3D Isometric Office Floor Grid */}
-      <div className="relative rounded-2xl border border-[rgba(201,168,76,0.16)] bg-[#090907]/70 p-4 sm:p-5 overflow-hidden perspective-1600">
+      <div className="relative rounded-[2px] border border-[rgba(201,168,76,0.16)] bg-[#090907]/70 p-4 sm:p-5 overflow-hidden perspective-1600">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 isometric-floor-grid opacity-30 [transform:perspective(900px)_rotateX(52deg)] origin-bottom"
@@ -269,7 +269,7 @@ export const VirtualOffice: React.FC = () => {
                 intensity={8}
                 lift={8}
                 glareColor={`${agent.color}28`}
-                className="rounded-2xl"
+                className="rounded-[2px]"
               >
                 <button
                   type="button"
@@ -278,10 +278,10 @@ export const VirtualOffice: React.FC = () => {
                     dispatchAssistantTakeover(agent.id);
                   }}
                   aria-pressed={isSelected}
-                  className={`w-full h-full p-4 rounded-2xl border transition-all duration-300 smooth-spring cursor-pointer relative overflow-hidden flex flex-col justify-between text-left select-none ${
+                  className={`w-full h-full p-4 rounded-[2px] border transition-all duration-300 smooth-spring cursor-pointer relative overflow-hidden flex flex-col justify-between text-left select-none ${
                     isSelected
-                      ? "bg-navy-950/95 border-brand-cyan/60 shadow-glass-glow ring-1 ring-brand-cyan/40"
-                      : "bg-navy-950/75 border-slate-800 hover:border-[rgba(201,168,76,0.45)]"
+                      ? "bg-[#0d0d0b]/95 border-[#e8c97a]/70 shadow-glass-glow ring-1 ring-[#c9a84c]/40"
+                      : "bg-[#0d0d0b]/80 border-[rgba(201,168,76,0.18)] hover:border-[rgba(201,168,76,0.45)]"
                   } ${!agent.enabled ? "opacity-65" : ""}`}
                 >
                   {/* Desk Lighting Glow */}
@@ -293,7 +293,7 @@ export const VirtualOffice: React.FC = () => {
                   <div className="space-y-3 w-full">
                     {/* Desk Label & Status */}
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-mono uppercase font-bold text-slate-400 px-2 py-0.5 rounded bg-slate-800/80 border border-slate-700/60">
+                      <span className="text-[10px] font-mono uppercase font-bold text-[#928a79] px-2 py-0.5 rounded-[2px] bg-[#1a1a15] border border-[rgba(201,168,76,0.18)]">
                         Station #{agent.department.slice(0, 3).toUpperCase()}
                       </span>
                       <div className="flex items-center gap-1.5">
@@ -315,10 +315,10 @@ export const VirtualOffice: React.FC = () => {
                         colorOverride={agent.color}
                       />
                       <div className="min-w-0">
-                        <h4 className="text-xs font-bold text-white line-clamp-1">
+                        <h4 className="text-xs font-bold text-[#fbf7ef] line-clamp-1">
                           {agent.displayName}
                         </h4>
-                        <span className="text-[10px] text-slate-400 block line-clamp-1">
+                        <span className="text-[10px] text-[#928a79] block line-clamp-1">
                           {agent.role}
                         </span>
                         {isAssigned && (
@@ -330,8 +330,8 @@ export const VirtualOffice: React.FC = () => {
                     </div>
 
                     {/* Live Thought Bubble */}
-                    <div className="p-2.5 rounded-xl bg-navy-900/80 border border-slate-800 text-[11px] text-slate-300 relative">
-                      <div className="text-[9px] uppercase font-bold text-brand-cyan mb-0.5 flex items-center gap-1">
+                    <div className="p-2.5 rounded-[2px] bg-[#141410]/90 border border-[rgba(201,168,76,0.16)] text-[11px] text-[#d4cfc4] relative">
+                      <div className="text-[9px] uppercase font-bold text-[#c9a84c] mb-0.5 flex items-center gap-1">
                         <Sparkles className="w-2.5 h-2.5" />
                         <span>{agent.enabled ? "Active Focus" : "Standing By (Paused)"}</span>
                       </div>
@@ -340,9 +340,9 @@ export const VirtualOffice: React.FC = () => {
                   </div>
 
                   {/* Last-Run & Schedule Footer */}
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[10px] text-slate-400 w-full">
+                  <div className="mt-3 pt-2.5 border-t border-[rgba(201,168,76,0.14)] flex items-center justify-between gap-2 text-[10px] text-[#928a79] w-full">
                     <span>Last Run:</span>
-                    <span className="font-semibold text-slate-200 truncate">
+                    <span className="font-semibold text-[#f5f0e8] truncate">
                       {deskInfo.lastRunLabel}
                     </span>
                   </div>
@@ -355,21 +355,21 @@ export const VirtualOffice: React.FC = () => {
 
       {/* Selected Agent Workstation Control Panel */}
       {activeAgent && activeDeskInfo && (
-        <div className="p-4 rounded-xl bg-navy-950/90 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="p-4 rounded-[2px] bg-[#0d0d0b]/95 border border-[rgba(201,168,76,0.22)] flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="text-2xl p-2 rounded-xl bg-navy-900 border border-slate-800">
+            <span className="text-2xl p-2 rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.2)]">
               {activeAgent.avatar}
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <h4 className="text-sm font-bold text-white">
+                <h4 className="text-sm font-serif font-medium text-[#fbf7ef]">
                   {activeAgent.displayName}&rsquo;s Desk Console
                 </h4>
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-[10px] font-mono text-[#928a79]">
                   ({activeAgent.model})
                 </span>
               </div>
-              <p className="text-xs text-slate-300 mt-0.5">
+              <p className="text-xs text-[#d4cfc4] mt-0.5">
                 {activeDeskInfo.thought}
               </p>
             </div>
@@ -384,7 +384,7 @@ export const VirtualOffice: React.FC = () => {
                 onClick={() => handleRunRoutine(activeAgent.routines[0].id)}
                 leftIcon={
                   runningRoutineId === activeAgent.routines[0].id ? (
-                    <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                    <RotateCw className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
                   ) : (
                     <Play className="w-3.5 h-3.5" />
                   )

@@ -15,8 +15,8 @@ export const MilestoneList: React.FC<MilestoneListProps> = ({ milestones }) => {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-base font-bold text-white">90-Day Execution Milestones</h2>
-          <p className="text-xs text-slate-400">
+          <h2 className="text-base font-serif font-medium text-[#fbf7ef]">90-Day Execution Milestones</h2>
+          <p className="text-xs text-[#928a79]">
             Structured 3-month phases to systematically validate, build, and monetize.
           </p>
         </div>
@@ -31,20 +31,20 @@ export const MilestoneList: React.FC<MilestoneListProps> = ({ milestones }) => {
             <GlassCard
               key={m.id}
               variant="hoverable"
-              className={`p-5 flex flex-col justify-between ${
+              className={`p-5 flex flex-col justify-between transition-colors duration-300 smooth-spring ${
                 isInProgress
-                  ? "border-brand-cyan/40 bg-navy-900/80 shadow-glass-glow"
-                  : "bg-navy-900/50 border-slate-800/80"
+                  ? "border-[rgba(201,168,76,0.45)] bg-[#141410]/90 shadow-glass-glow"
+                  : "bg-[#141410]/65 border-[rgba(201,168,76,0.18)] hover:border-[rgba(201,168,76,0.34)]"
               }`}
             >
               <div className="space-y-4">
                 {/* Header status */}
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#928a79]">
                     Month {m.month}
                   </span>
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase ${getStatusBadgeColor(
+                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] border uppercase ${getStatusBadgeColor(
                       m.status
                     )}`}
                   >
@@ -53,28 +53,28 @@ export const MilestoneList: React.FC<MilestoneListProps> = ({ milestones }) => {
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-bold text-white line-clamp-1">
+                  <h3 className="text-sm font-serif font-medium text-[#fbf7ef] line-clamp-1">
                     {m.title}
                   </h3>
-                  <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-[#928a79] mt-1 line-clamp-2 leading-relaxed">
                     {m.description}
                   </p>
                 </div>
 
                 {/* Progress Bar */}
                 <div className="space-y-1.5">
-                  <div className="flex justify-between text-xs text-slate-300">
+                  <div className="flex justify-between text-xs text-[#d4cfc4]">
                     <span>Phase Completion</span>
-                    <span className="font-semibold text-white">{m.progressPercent}%</span>
+                    <span className="font-mono font-semibold text-[#fbf7ef]">{m.progressPercent}%</span>
                   </div>
-                  <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                  <div className="w-full bg-[#1a1a15] rounded-[2px] h-1.5 overflow-hidden border border-[rgba(201,168,76,0.12)]">
                     <div
-                      className={`h-1.5 rounded-full ${
+                      className={`h-1.5 rounded-[2px] ${
                         isCompleted
                           ? "bg-emerald-400"
                           : isInProgress
-                          ? "bg-gradient-to-r from-brand-violet to-brand-cyan"
-                          : "bg-slate-700"
+                          ? "bg-gradient-to-r from-[#c9a84c] to-[#e8c97a]"
+                          : "bg-[#928a79]/40"
                       }`}
                       style={{ width: `${m.progressPercent}%` }}
                     />
@@ -83,13 +83,13 @@ export const MilestoneList: React.FC<MilestoneListProps> = ({ milestones }) => {
 
                 {/* Metric Target */}
                 {m.metricTarget && (
-                  <div className="p-2.5 rounded-lg bg-navy-950/70 border border-slate-800 flex items-start gap-2 text-xs">
-                    <Target className="w-3.5 h-3.5 text-brand-cyan shrink-0 mt-0.5" />
+                  <div className="p-2.5 rounded-[2px] bg-[#0d0d0b]/80 border border-[rgba(201,168,76,0.18)] flex items-start gap-2 text-xs">
+                    <Target className="w-3.5 h-3.5 text-[#c9a84c] shrink-0 mt-0.5" />
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-brand-cyan block">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#e8c97a] block">
                         Key Metric Target
                       </span>
-                      <span className="text-slate-300 text-[11px]">
+                      <span className="text-[#d4cfc4] text-[11px]">
                         {m.metricTarget}
                       </span>
                     </div>
@@ -97,17 +97,17 @@ export const MilestoneList: React.FC<MilestoneListProps> = ({ milestones }) => {
                 )}
 
                 {/* Deliverables */}
-                <div className="space-y-2 pt-2 border-t border-slate-800">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                <div className="space-y-2 pt-2 border-t border-[rgba(201,168,76,0.14)]">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#928a79] block">
                     Core Deliverables
                   </span>
                   <ul className="space-y-1.5">
                     {m.keyDeliverables.map((item, i) => (
-                      <li key={i} className="flex items-start gap-2 text-xs text-slate-300">
+                      <li key={i} className="flex items-start gap-2 text-xs text-[#d4cfc4]">
                         {isCompleted ? (
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
                         ) : (
-                          <CheckSquare className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                          <CheckSquare className="w-3.5 h-3.5 text-[#928a79] shrink-0 mt-0.5" />
                         )}
                         <span className="line-clamp-1">{item}</span>
                       </li>
@@ -117,9 +117,9 @@ export const MilestoneList: React.FC<MilestoneListProps> = ({ milestones }) => {
               </div>
 
               {/* Target Date */}
-              <div className="mt-5 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+              <div className="mt-5 pt-3 border-t border-[rgba(201,168,76,0.14)] flex items-center justify-between text-[11px] text-[#928a79]">
                 <div className="flex items-center gap-1.5">
-                  <Calendar className="w-3 h-3 text-slate-500" />
+                  <Calendar className="w-3 h-3 text-[#c9a84c]/70" />
                   <span>Due {m.targetDate}</span>
                 </div>
               </div>

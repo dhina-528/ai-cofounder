@@ -26,7 +26,7 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-white">
+        <strong key={idx} className="font-semibold text-[#fbf7ef]">
           {part.slice(2, -2)}
         </strong>
       );
@@ -35,7 +35,7 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 rounded bg-navy-900 border border-slate-700/80 font-mono text-[11px] text-brand-cyan"
+          className="px-1.5 py-0.5 rounded bg-[#141410] border border-[rgba(201,168,76,0.22)] font-mono text-[11px] text-[#e8c97a]"
         >
           {part.slice(1, -1)}
         </code>
@@ -64,7 +64,7 @@ function renderSafeMarkdown(content: string): React.ReactNode {
       nodes.push(
         <pre
           key={`code-${i}`}
-          className="p-3 rounded-lg bg-navy-900 border border-slate-800 overflow-x-auto font-mono text-[11px] text-slate-200 my-2"
+          className="p-3 rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.16)] overflow-x-auto font-mono text-[11px] text-[#f5f0e8] my-2"
         >
           <code>{codeLines.join("\n")}</code>
         </pre>
@@ -74,7 +74,7 @@ function renderSafeMarkdown(content: string): React.ReactNode {
 
     if (line.startsWith("### ")) {
       nodes.push(
-        <h3 key={`h3-${i}`} className="text-sm font-bold text-white mt-3 mb-1">
+        <h3 key={`h3-${i}`} className="text-sm font-bold text-[#fbf7ef] mt-3 mb-1">
           {renderInlineMarkdown(line.slice(4))}
         </h3>
       );
@@ -84,7 +84,7 @@ function renderSafeMarkdown(content: string): React.ReactNode {
 
     if (line.startsWith("## ")) {
       nodes.push(
-        <h2 key={`h2-${i}`} className="text-base font-bold text-white mt-4 mb-1.5">
+        <h2 key={`h2-${i}`} className="text-base font-bold text-[#fbf7ef] mt-4 mb-1.5">
           {renderInlineMarkdown(line.slice(3))}
         </h2>
       );
@@ -94,7 +94,7 @@ function renderSafeMarkdown(content: string): React.ReactNode {
 
     if (line.startsWith("# ")) {
       nodes.push(
-        <h1 key={`h1-${i}`} className="text-lg font-extrabold text-white mt-4 mb-2">
+        <h1 key={`h1-${i}`} className="text-lg font-extrabold text-[#fbf7ef] mt-4 mb-2">
           {renderInlineMarkdown(line.slice(2))}
         </h1>
       );
@@ -109,7 +109,7 @@ function renderSafeMarkdown(content: string): React.ReactNode {
         i += 1;
       }
       nodes.push(
-        <ul key={`ul-${i}`} className="list-disc pl-5 space-y-1 my-2 text-slate-200">
+        <ul key={`ul-${i}`} className="list-disc pl-5 space-y-1 my-2 text-[#f5f0e8]">
           {items.map((item, idx) => (
             <li key={idx} className="leading-relaxed">
               {renderInlineMarkdown(item)}
@@ -127,7 +127,7 @@ function renderSafeMarkdown(content: string): React.ReactNode {
         i += 1;
       }
       nodes.push(
-        <ol key={`ol-${i}`} className="list-decimal pl-5 space-y-1 my-2 text-slate-200">
+        <ol key={`ol-${i}`} className="list-decimal pl-5 space-y-1 my-2 text-[#f5f0e8]">
           {items.map((item, idx) => (
             <li key={idx} className="leading-relaxed">
               {renderInlineMarkdown(item)}
@@ -144,7 +144,7 @@ function renderSafeMarkdown(content: string): React.ReactNode {
     }
 
     nodes.push(
-      <p key={`p-${i}`} className="leading-relaxed text-slate-200 my-1.5">
+      <p key={`p-${i}`} className="leading-relaxed text-[#f5f0e8] my-1.5">
         {renderInlineMarkdown(line)}
       </p>
     );
@@ -279,32 +279,32 @@ export const ArtifactsHub: React.FC = () => {
       {/* Header Banner */}
       <GlassCard
         hasReflection
-        className="p-6 bg-gradient-to-r from-navy-900/90 via-navy-850 to-navy-900/80 border-slate-700/60"
+        className="p-6 bg-gradient-to-r from-[#141410] via-[#1a1a15] to-[#0d0d0b] border-[rgba(201,168,76,0.22)]"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/30 flex items-center gap-1.5">
+              <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#c9a84c]/20 text-[#e8c97a] border border-[rgba(201,168,76,0.3)] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Autonomous Content & Deliverables Repository</span>
               </span>
-              <span className="text-xs text-slate-400">Layer 2 Output Vault</span>
+              <span className="text-xs text-[#928a79]">Layer 2 Output Vault</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#fbf7ef] tracking-tight">
               Generated Deliverables & Artifacts
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#d4cfc4] max-w-2xl leading-relaxed">
               Full-length operational documents autonomously synthesized by your co-founders for{" "}
-              <strong className="text-brand-cyan">{project.name}</strong>: Mom Test interview protocols, PRDs, cold outreach sequences, and thought leadership articles.
+              <strong className="text-[#e8c97a]">{project.name}</strong>: Mom Test interview protocols, PRDs, cold outreach sequences, and thought leadership articles.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="p-3 rounded-xl bg-navy-950/80 border border-slate-800 text-right">
-              <span className="text-[10px] uppercase font-semibold text-slate-400 block">
+            <div className="p-3 rounded-[2px] bg-[#0d0d0b]/85 border border-[rgba(201,168,76,0.16)] text-right">
+              <span className="text-[10px] uppercase font-semibold text-[#928a79] block">
                 Total Documents
               </span>
-              <span className="text-xl font-bold text-white">
+              <span className="text-xl font-bold text-[#fbf7ef]">
                 {artifacts.length} Synthesized
               </span>
             </div>
@@ -312,7 +312,7 @@ export const ArtifactsHub: React.FC = () => {
         </div>
 
         {/* Search & Filter Bar */}
-        <div className="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-4 border-t border-slate-800">
+        <div className="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-4 border-t border-[rgba(201,168,76,0.16)]">
           <div className="flex flex-wrap items-center gap-2">
             {categories.map((c) => (
               <button
@@ -320,10 +320,10 @@ export const ArtifactsHub: React.FC = () => {
                 key={c.id}
                 aria-pressed={selectedCategory === c.id}
                 onClick={() => setSelectedCategory(c.id as ArtifactCategory | "all")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                className={`px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-all ${
                   selectedCategory === c.id
-                    ? "bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/40 shadow-sm"
-                    : "bg-navy-900 text-slate-400 hover:text-white border border-slate-800"
+                    ? "bg-[#c9a84c]/20 text-[#e8c97a] border border-[rgba(201,168,76,0.4)] shadow-sm"
+                    : "bg-[#141410] text-[#928a79] hover:text-[#fbf7ef] border border-[rgba(201,168,76,0.16)]"
                 }`}
               >
                 {c.label}
@@ -332,21 +332,21 @@ export const ArtifactsHub: React.FC = () => {
           </div>
 
           <div className="relative min-w-[240px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#928a79] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               aria-label="Search artifacts"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search artifacts, tags, or hooks..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-navy-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] text-[#fbf7ef] placeholder-[#928a79]/70 focus:outline-none focus:border-[#e8c97a]"
             />
           </div>
         </div>
       </GlassCard>
 
       {copyError && (
-        <div role="alert" className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
+        <div role="alert" className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
           {copyError}
         </div>
       )}
@@ -354,7 +354,7 @@ export const ArtifactsHub: React.FC = () => {
       {deleteNotice && (
         <div
           role="status"
-          className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2"
+          className="p-3 rounded-[2px] bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{deleteNotice}</span>
@@ -368,25 +368,25 @@ export const ArtifactsHub: React.FC = () => {
             <GlassCard
               key={artifact.id}
               variant="elevated"
-              className="p-6 flex flex-col justify-between hover:border-slate-700 transition-all bg-navy-900/70 border-slate-800"
+              className="p-6 flex flex-col justify-between hover:border-[rgba(201,168,76,0.24)] transition-all bg-[#141410]/85 border-[rgba(201,168,76,0.16)]"
             >
               <div className="space-y-4">
                 {/* Author & Category Header */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-navy-950 border border-slate-800 flex items-center justify-center text-lg">
+                    <div className="w-9 h-9 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] flex items-center justify-center text-lg">
                       {artifact.authorAvatar}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-white">
+                        <span className="text-xs font-bold text-[#fbf7ef]">
                           {artifact.authorAgentName}
                         </span>
-                        <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-brand-violet/20 text-brand-violet border border-brand-violet/30">
+                        <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[#c9a84c]/15 text-[#c9a84c] border border-[rgba(201,168,76,0.3)]">
                           {artifact.category}
                         </span>
                       </div>
-                      <span className="text-[10px] text-slate-400">{artifact.createdAt}</span>
+                      <span className="text-[10px] text-[#928a79]">{artifact.createdAt}</span>
                     </div>
                   </div>
 
@@ -403,18 +403,18 @@ export const ArtifactsHub: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setActiveArtifact(artifact)}
-                      className="text-left text-base font-bold text-white hover:text-brand-cyan transition-colors cursor-pointer"
+                      className="text-left text-base font-bold text-[#fbf7ef] hover:text-[#e8c97a] transition-colors cursor-pointer"
                     >
                       {artifact.title}
                     </button>
                   </h3>
                   {artifact.subtitle && (
-                    <p className="text-xs text-slate-400 mt-0.5">{artifact.subtitle}</p>
+                    <p className="text-xs text-[#928a79] mt-0.5">{artifact.subtitle}</p>
                   )}
                 </div>
 
                 {/* Summary */}
-                <p className="text-xs text-slate-300 leading-relaxed bg-navy-950/60 p-3 rounded-xl border border-slate-800/80">
+                <p className="text-xs text-[#d4cfc4] leading-relaxed bg-[#0d0d0b]/70 p-3 rounded-[2px] border border-[rgba(201,168,76,0.14)]">
                   {artifact.summary}
                 </p>
 
@@ -423,13 +423,13 @@ export const ArtifactsHub: React.FC = () => {
                   {artifact.tags.map((tag, idx) => (
                     <span
                       key={idx}
-                      className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-navy-950 text-slate-400 border border-slate-800"
+                      className="text-[10px] font-medium px-2 py-0.5 rounded-[2px] bg-[#0d0d0b] text-[#928a79] border border-[rgba(201,168,76,0.16)]"
                     >
                       #{tag}
                     </span>
                   ))}
                   {artifact.wordCount && (
-                    <span className="text-[10px] font-mono text-slate-400 px-2 py-0.5">
+                    <span className="text-[10px] font-mono text-[#928a79] px-2 py-0.5">
                       ~{artifact.wordCount} words
                     </span>
                   )}
@@ -437,7 +437,7 @@ export const ArtifactsHub: React.FC = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="mt-5 pt-4 border-t border-slate-800 flex items-center justify-between gap-2">
+              <div className="mt-5 pt-4 border-t border-[rgba(201,168,76,0.16)] flex items-center justify-between gap-2">
                 <Button
                   size="sm"
                   variant="primary"
@@ -477,7 +477,7 @@ export const ArtifactsHub: React.FC = () => {
                     type="button"
                     onClick={() => handleDelete(artifact.id)}
                     aria-label={`Delete artifact: ${artifact.title}`}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                    className="p-1.5 rounded-[2px] text-[#928a79]/85 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -489,10 +489,10 @@ export const ArtifactsHub: React.FC = () => {
       </div>
 
       {filteredArtifacts.length === 0 && (
-        <div className="text-center py-12 bg-navy-900/40 rounded-2xl border border-slate-800 space-y-3">
-          <FileText className="w-10 h-10 text-slate-500 mx-auto" />
-          <p className="text-sm text-slate-300 font-semibold">No matching deliverables found</p>
-          <p className="text-xs text-slate-500">
+        <div className="text-center py-12 bg-[#141410]/50 rounded-[2px] border border-[rgba(201,168,76,0.16)] space-y-3">
+          <FileText className="w-10 h-10 text-[#928a79]/85 mx-auto" />
+          <p className="text-sm text-[#d4cfc4] font-semibold">No matching deliverables found</p>
+          <p className="text-xs text-[#928a79]/85">
             Run standing routines in the Agents hub to automatically synthesize new artifacts.
           </p>
         </div>
@@ -509,28 +509,28 @@ export const ArtifactsHub: React.FC = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) setActiveArtifact(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-md animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
         >
           <GlassCard
             variant="elevated"
-            className="max-w-3xl w-full p-6 sm:p-8 bg-navy-900 border-brand-cyan/40 shadow-2xl relative max-h-[90vh] overflow-y-auto space-y-6"
+            className="max-w-3xl w-full p-6 sm:p-8 bg-[#141410] border-[rgba(201,168,76,0.4)] shadow-2xl relative max-h-[90vh] overflow-y-auto space-y-6 animate-modal-pop motion-reduce:animate-none"
           >
             {/* Modal Header */}
-            <div className="flex items-start justify-between border-b border-slate-800 pb-4">
+            <div className="flex items-start justify-between border-b border-[rgba(201,168,76,0.16)] pb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 flex items-center justify-center text-xl">
+                <div className="w-10 h-10 rounded-[2px] bg-[#c9a84c]/15 border border-[rgba(201,168,76,0.3)] flex items-center justify-center text-xl">
                   {activeArtifact.authorAvatar}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-brand-cyan uppercase tracking-wider">
+                    <span className="text-xs font-bold text-[#e8c97a] uppercase tracking-wider">
                       {activeArtifact.authorAgentName}
                     </span>
-                    <span className="text-[10px] text-slate-400">
+                    <span className="text-[10px] text-[#928a79]">
                       • {activeArtifact.createdAt}
                     </span>
                   </div>
-                  <h2 id="artifact-modal-title" className="text-lg sm:text-xl font-bold text-white">
+                  <h2 id="artifact-modal-title" className="text-lg sm:text-xl font-bold text-[#fbf7ef]">
                     {activeArtifact.title}
                   </h2>
                 </div>
@@ -540,21 +540,21 @@ export const ArtifactsHub: React.FC = () => {
                 type="button"
                 onClick={() => setActiveArtifact(null)}
                 aria-label="Close document modal"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                className="p-1.5 rounded-[2px] text-[#928a79] hover:text-[#fbf7ef] hover:bg-[#1a1a15]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Markdown Content Display */}
-            <div className="p-4 sm:p-6 rounded-xl bg-navy-950 border border-slate-800 overflow-x-auto text-slate-200 text-xs sm:text-sm font-sans">
+            <div className="p-4 sm:p-6 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] overflow-x-auto text-[#f5f0e8] text-xs sm:text-sm font-sans">
               {renderSafeMarkdown(activeArtifact.content)}
             </div>
 
             {/* Modal Footer Controls */}
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-800">
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <Tag className="w-3.5 h-3.5 text-brand-cyan" />
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-[rgba(201,168,76,0.16)]">
+              <div className="flex items-center gap-2 text-xs text-[#928a79]">
+                <Tag className="w-3.5 h-3.5 text-[#e8c97a]" />
                 <span>{activeArtifact.tags.join(" • ")}</span>
               </div>
 

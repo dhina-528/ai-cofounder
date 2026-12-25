@@ -878,26 +878,26 @@ export const ChatWindow: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)] rounded-2xl bg-navy-900/60 border border-slate-800/80 backdrop-blur-xl overflow-hidden shadow-glass">
+    <div className="flex flex-col h-[calc(100vh-8rem)] rounded-[2px] bg-[#141410]/90 border border-[rgba(201,168,76,0.2)] backdrop-blur-xl overflow-hidden shadow-glass">
       {/* Chat Header */}
-      <div className="p-4 border-b border-slate-800 bg-navy-950/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="p-4 border-b border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shadow-inner border border-white/10"
-            style={{ backgroundColor: `${activeAgent?.color || "#8b5cf6"}20` }}
+            className="w-10 h-10 rounded-[2px] flex items-center justify-center text-xl shadow-inner border border-[rgba(201,168,76,0.24)]"
+            style={{ backgroundColor: `${activeAgent?.color || "#c9a84c"}20` }}
           >
             {activeAgent?.avatar || "⚡"}
           </div>
           <div>
-            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+            <h2 className="font-serif text-base font-medium text-[#fbf7ef] flex items-center gap-2">
               <span>{activeAgent?.displayName}</span>
-              <span className="text-xs text-slate-400 font-normal">
+              <span className="font-sans text-xs text-[#928a79] font-normal">
                 ({activeAgent?.role})
               </span>
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse motion-reduce:animate-none" />
             </h2>
-            <p className="text-[11px] text-slate-400">
-              Active Project: <strong className="text-brand-cyan">{project.name}</strong> ({project.stage.toUpperCase()} Phase • {project.progressPercent}% Completed)
+            <p className="text-[11px] text-[#928a79]">
+              Active Project: <strong className="text-[#e8c97a]">{project.name}</strong> ({project.stage.toUpperCase()} Phase • {project.progressPercent}% Completed)
             </p>
           </div>
         </div>
@@ -943,7 +943,7 @@ export const ChatWindow: React.FC = () => {
           </Button>
           <Link
             href="/agents"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-slate-800 text-xs text-brand-cyan border border-slate-700/60 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[#141410] hover:bg-[#1a1a15] text-xs text-[#e8c97a] border border-[rgba(201,168,76,0.24)] hover:border-[rgba(232,201,122,0.5)] transition-colors duration-200 smooth-spring"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>All Autonomous Agents</span>
@@ -952,8 +952,8 @@ export const ChatWindow: React.FC = () => {
       </div>
 
       {/* Agent Switcher Bar */}
-      <div className="px-4 py-2 bg-navy-950/60 border-b border-slate-800/80 flex items-center gap-2 overflow-x-auto no-scrollbar">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
+      <div className="px-4 py-2 bg-[#0d0d0b]/75 border-b border-[rgba(201,168,76,0.16)] flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <span className="text-[10px] font-mono font-bold uppercase tracking-[0.12em] text-[#928a79] shrink-0">
           Consult With:
         </span>
         {agents.map((agent) => (
@@ -962,10 +962,10 @@ export const ChatWindow: React.FC = () => {
             key={agent.id}
             aria-pressed={selectedAgentId === agent.id}
             onClick={() => setSelectedAgentId(agent.id)}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all shrink-0 ${
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-xs font-semibold transition-colors duration-200 smooth-spring shrink-0 border ${
               selectedAgentId === agent.id
-                ? "bg-gradient-to-r from-brand-violet/25 to-brand-cyan/20 text-white border border-brand-cyan/40 shadow-sm"
-                : "bg-navy-900/60 text-slate-400 hover:text-white border border-slate-800"
+                ? "bg-[#c9a84c]/20 text-[#fbf7ef] border-[rgba(201,168,76,0.45)]"
+                : "bg-[#141410] text-[#928a79] hover:text-[#fbf7ef] border-[rgba(201,168,76,0.14)] hover:border-[rgba(201,168,76,0.34)]"
             }`}
           >
             <span>{agent.avatar}</span>
@@ -975,8 +975,8 @@ export const ChatWindow: React.FC = () => {
       </div>
 
       {/* Preset Question Pills */}
-      <div className="px-4 py-2 bg-navy-950/40 border-b border-slate-800/60 overflow-x-auto flex items-center gap-2 text-xs no-scrollbar">
-        <span className="text-[10px] uppercase font-bold text-slate-500 shrink-0">
+      <div className="px-4 py-2 bg-[#0d0d0b]/55 border-b border-[rgba(201,168,76,0.14)] overflow-x-auto flex items-center gap-2 text-xs no-scrollbar">
+        <span className="text-[10px] font-mono uppercase font-bold tracking-[0.12em] text-[#928a79] shrink-0">
           Suggested:
         </span>
         {currentPresets.map((q, i) => (
@@ -985,7 +985,7 @@ export const ChatWindow: React.FC = () => {
             key={i}
             disabled={isTyping}
             onClick={() => handleSend(q)}
-            className="px-2.5 py-1 rounded-lg bg-navy-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 shrink-0 text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-2.5 py-1 rounded-[2px] bg-[#141410] hover:bg-[#1a1a15] text-[#d4cfc4] hover:text-[#fbf7ef] border border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] shrink-0 text-xs transition-colors duration-200 smooth-spring disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {q}
           </button>
@@ -995,7 +995,7 @@ export const ChatWindow: React.FC = () => {
       {chatError && (
         <div
           role="alert"
-          className="mx-4 mt-3 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-200 flex items-center justify-between gap-2"
+          className="mx-4 mt-3 px-3 py-2 rounded-[2px] bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-200 flex items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -1005,7 +1005,7 @@ export const ChatWindow: React.FC = () => {
             type="button"
             onClick={() => setChatError(null)}
             aria-label="Dismiss chat warning"
-            className="p-0.5 rounded hover:bg-amber-500/20"
+            className="p-0.5 rounded-[2px] hover:bg-amber-500/20"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -1025,8 +1025,8 @@ export const ChatWindow: React.FC = () => {
         ))}
 
         {isTyping && (
-          <div className="flex items-center gap-2 text-xs text-brand-cyan">
-            <Sparkles className="w-4 h-4 animate-spin" />
+          <div className="flex items-center gap-2 text-xs text-[#e8c97a]">
+            <Sparkles className="w-4 h-4 animate-spin motion-reduce:animate-none" />
             <span>
               {activeAgent?.displayName || "AI Co-Founder"} is analyzing your startup context...
             </span>
@@ -1037,7 +1037,7 @@ export const ChatWindow: React.FC = () => {
       </div>
 
       {/* Input Area */}
-      <div className="p-4 border-t border-slate-800 bg-navy-950/90">
+      <div className="p-4 border-t border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/95">
         {voiceNote && (
           <div className="mb-2 px-3 py-1.5 rounded-[2px] bg-[#1a1a15] border border-[rgba(201,168,76,0.28)] text-[11px] text-[#e8c97a] flex items-center justify-between gap-2">
             <span>{voiceNote}</span>
@@ -1045,7 +1045,7 @@ export const ChatWindow: React.FC = () => {
               type="button"
               onClick={() => setVoiceNote(null)}
               aria-label="Dismiss voice note"
-              className="p-0.5 hover:text-white"
+              className="p-0.5 hover:text-[#fbf7ef]"
             >
               <X className="w-3 h-3" />
             </button>
@@ -1063,10 +1063,10 @@ export const ChatWindow: React.FC = () => {
             onClick={handleToggleMic}
             aria-pressed={isListening}
             aria-label={isListening ? "Stop voice input" : "Start voice input"}
-            className={`px-3 py-2.5 rounded-xl border transition-colors shrink-0 ${
+            className={`px-3 py-2.5 rounded-[2px] border transition-colors shrink-0 ${
               isListening
-                ? "bg-rose-500/20 border-rose-400 text-rose-300 animate-pulse"
-                : "bg-navy-900 border-slate-700 text-[#e8c97a] hover:border-[#e8c97a]"
+                ? "bg-rose-500/20 border-rose-400 text-rose-300 animate-pulse motion-reduce:animate-none"
+                : "bg-[#141410] border-[rgba(201,168,76,0.24)] text-[#e8c97a] hover:border-[#e8c97a]"
             }`}
             title={isListening ? "Stop listening" : "Speak to AI Co-Founder"}
           >
@@ -1087,7 +1087,7 @@ export const ChatWindow: React.FC = () => {
                 ? "Listening... speak your question"
                 : "Ask anything or click Mic to speak: pricing, validation, MVP scope..."
             }
-            className="flex-1 px-4 py-2.5 text-xs sm:text-sm rounded-xl bg-navy-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan disabled:opacity-60"
+            className="flex-1 px-4 py-2.5 text-xs sm:text-sm rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.22)] text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:border-[#e8c97a] disabled:opacity-60 transition-colors"
           />
           <Button
             type="submit"
@@ -1100,8 +1100,8 @@ export const ChatWindow: React.FC = () => {
           </Button>
         </form>
 
-        <p className="mt-2 text-[10px] text-slate-400 text-center">
-          Advice is tailored for early-stage B2B/B2C SaaS validation. Backend LLM connectors configurable via <code className="text-slate-300 font-mono">.env.local</code>.
+        <p className="mt-2 text-[10px] text-[#928a79] text-center">
+          Advice is tailored for early-stage B2B/B2C SaaS validation. Backend LLM connectors configurable via <code className="text-[#d4cfc4] font-mono">.env.local</code>.
         </p>
       </div>
     </div>

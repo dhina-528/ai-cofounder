@@ -201,22 +201,22 @@ export const AgentTerminal: React.FC = () => {
   };
 
   return (
-    <GlassCard className="p-5 bg-navy-950 border-slate-800 space-y-3 font-mono text-xs">
+    <GlassCard className="p-5 bg-[#090907] border-[rgba(201,168,76,0.2)] space-y-3 font-mono text-xs">
       {/* Terminal Titlebar */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-2 text-slate-400">
+      <div className="flex items-center justify-between border-b border-[rgba(201,168,76,0.16)] pb-2 text-[#928a79]">
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
             <div className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
             <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
           </div>
-          <span className="text-[11px] text-slate-300 ml-2 flex items-center gap-1.5">
-            <Terminal className="w-3.5 h-3.5 text-brand-cyan" />
+          <span className="text-[11px] text-[#d4cfc4] ml-2 flex items-center gap-1.5">
+            <Terminal className="w-3.5 h-3.5 text-[#c9a84c]" />
             <span>ai-cofounder-cli ~ agent-bridge</span>
           </span>
         </div>
 
-        <span className="text-[10px] text-slate-500">
+        <span className="text-[10px] text-[#928a79]">
           {isExecuting ? "Executing routine..." : "Next.js / TS Bridge"}
         </span>
       </div>
@@ -228,9 +228,9 @@ export const AgentTerminal: React.FC = () => {
             key={line.id}
             className={`whitespace-pre-wrap leading-relaxed ${
               line.type === "input"
-                ? "text-cyan-300 font-bold"
+                ? "text-[#e8c97a] font-bold"
                 : line.type === "system"
-                ? "text-slate-400 italic"
+                ? "text-[#928a79] italic"
                 : line.type === "error"
                 ? "text-rose-400"
                 : "text-emerald-300"
@@ -246,9 +246,9 @@ export const AgentTerminal: React.FC = () => {
       <form
         onSubmit={handleCommand}
         aria-label="Agent terminal command prompt"
-        className="flex items-center gap-2 pt-2 border-t border-slate-800/80"
+        className="flex items-center gap-2 pt-2 border-t border-[rgba(201,168,76,0.16)]"
       >
-        <span className="text-cyan-400 select-none font-bold" aria-hidden="true">❯</span>
+        <span className="text-[#c9a84c] select-none font-bold" aria-hidden="true">❯</span>
         <input
           type="text"
           value={cmd}
@@ -260,16 +260,16 @@ export const AgentTerminal: React.FC = () => {
               ? "Running routine..."
               : "Type command (e.g. status, triage, scout, skills, help)..."
           }
-          className="flex-1 bg-transparent text-white placeholder-slate-600 focus:outline-none text-xs disabled:opacity-50"
+          className="flex-1 bg-transparent text-[#fbf7ef] placeholder-[#928a79]/70 focus:outline-none text-xs disabled:opacity-50"
         />
         <button
           type="submit"
           disabled={isExecuting || !cmd.trim()}
           aria-label="Run terminal command"
-          className="text-slate-400 hover:text-cyan-400 disabled:opacity-40"
+          className="text-[#928a79] hover:text-[#e8c97a] disabled:opacity-40 transition-colors duration-200 smooth-spring"
         >
           {isExecuting ? (
-            <RotateCw className="w-3.5 h-3.5 animate-spin" />
+            <RotateCw className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
           ) : (
             <Send className="w-3.5 h-3.5" />
           )}

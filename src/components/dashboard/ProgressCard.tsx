@@ -179,22 +179,22 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       {/* Top Banner / Project Focus */}
       <GlassCard
         hasReflection
-        className="p-6 bg-gradient-to-r from-navy-900/90 via-navy-850 to-navy-900/80 border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.44)] transition-[border-color,box-shadow] duration-300 smooth-spring"
+        className="p-6 bg-gradient-to-r from-[#141410] via-[#1a1a15] to-[#0d0d0b] border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.44)] transition-[border-color,box-shadow] duration-300 smooth-spring"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-brand-violet/20 text-brand-violet border border-brand-violet/30">
+              <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#c9a84c]/15 text-[#c9a84c] border border-[rgba(201,168,76,0.3)]">
                 Phase: {project.stage}
               </span>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-[#928a79]">
                 Started {project.createdAt}
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#fbf7ef] tracking-tight">
               {project.name}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
+            <p className="text-xs sm:text-sm text-[#d4cfc4] max-w-2xl">
               {project.tagline}
             </p>
           </div>
@@ -202,14 +202,14 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <Link
               href="/chat"
-              className="px-4 py-2 text-xs font-semibold rounded-xl bg-navy-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition-colors flex items-center gap-1.5"
+              className="px-4 py-2 text-xs font-semibold rounded-[2px] bg-[#1a1a15] hover:bg-[#24231b] text-[#f5f0e8] border border-[rgba(201,168,76,0.3)] transition-colors flex items-center gap-1.5"
             >
-              <Sparkles className="w-3.5 h-3.5 text-brand-cyan" />
+              <Sparkles className="w-3.5 h-3.5 text-[#e8c97a]" />
               <span>Ask AI Co-Founder</span>
             </Link>
             <Link
               href="/planner"
-              className="px-4 py-2 text-xs font-semibold rounded-xl bg-gradient-to-r from-brand-violet to-brand-cyan text-white shadow-md hover:brightness-110 transition-all flex items-center gap-1.5"
+              className="px-4 py-2 text-xs font-semibold rounded-[2px] bg-gradient-to-r from-[#c9a84c] to-[#e8c97a] text-[#fbf7ef] shadow-md hover:brightness-110 transition-all flex items-center gap-1.5"
             >
               <span>View 90-Day Roadmap</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -218,21 +218,21 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         </div>
 
         {/* Current Weekly Focus Highlight */}
-        <div className="mt-6 p-4 rounded-xl bg-navy-950/70 border border-brand-cyan/20 hover:border-[rgba(201,168,76,0.42)] transition-colors duration-300 smooth-spring flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="mt-6 p-4 rounded-[2px] bg-[#0d0d0b]/75 border border-[rgba(201,168,76,0.2)] hover:border-[rgba(201,168,76,0.42)] transition-colors duration-300 smooth-spring flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="p-2 rounded-lg bg-brand-cyan/10 text-brand-cyan shrink-0 mt-0.5">
+            <div className="p-2 rounded-[2px] bg-[#c9a84c]/10 text-[#e8c97a] shrink-0 mt-0.5">
               <Target className="w-4 h-4" />
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-brand-cyan">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#e8c97a]">
                 Active Weekly Sprint Target
               </span>
-              <p className="text-xs sm:text-sm font-medium text-slate-200 mt-0.5">
+              <p className="text-xs sm:text-sm font-medium text-[#f5f0e8] mt-0.5">
                 {project.currentWeeklyGoal}
               </p>
             </div>
           </div>
-          <span className="text-[11px] font-medium text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md self-start sm:self-center shrink-0">
+          <span className="text-[11px] font-medium text-[#928a79] bg-[#1a1a15]/90 px-2.5 py-1 rounded-[2px] self-start sm:self-center shrink-0">
             {project.metrics.tasksRemainingThisWeek} tasks pending
           </span>
         </div>
@@ -241,39 +241,39 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       {/* Key Metric Gauges Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1 */}
-        <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
+        <GlassCard className="p-4 bg-[#141410]/70 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Roadmap Progress</span>
-            <div className="p-1.5 rounded-lg bg-brand-violet/15 text-brand-violet">
+            <span className="text-xs font-medium text-[#928a79]">Roadmap Progress</span>
+            <div className="p-1.5 rounded-[2px] bg-[#c9a84c]/12 text-[#c9a84c]">
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white">{project.progressPercent}%</span>
+            <span className="text-2xl font-bold text-[#fbf7ef]">{project.progressPercent}%</span>
             <span className="text-xs font-medium text-emerald-400">
               {project.metrics.tasksRemainingThisWeek === 0
                 ? "Sprint complete"
                 : `${project.metrics.tasksRemainingThisWeek} tasks left`}
             </span>
           </div>
-          <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+          <div className="mt-3 w-full bg-[#1a1a15] rounded-full h-1.5 overflow-hidden">
             <div
-              className="bg-gradient-to-r from-brand-violet to-brand-cyan h-1.5 rounded-full"
+              className="bg-gradient-to-r from-[#c9a84c] to-[#e8c97a] h-1.5 rounded-full"
               style={{ width: `${Math.min(100, Math.max(0, project.progressPercent))}%` }}
             />
           </div>
         </GlassCard>
 
         {/* Metric 2 */}
-        <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
+        <GlassCard className="p-4 bg-[#141410]/70 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Validation Score</span>
-            <div className="p-1.5 rounded-lg bg-brand-cyan/15 text-brand-cyan">
+            <span className="text-xs font-medium text-[#928a79]">Validation Score</span>
+            <div className="p-1.5 rounded-[2px] bg-[#c9a84c]/15 text-[#e8c97a]">
               <Target className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white">{project.readinessScore}/100</span>
+            <span className="text-2xl font-bold text-[#fbf7ef]">{project.readinessScore}/100</span>
             <span className="text-xs font-medium text-cyan-400">
               {project.readinessScore >= 75
                 ? "High Confidence"
@@ -282,29 +282,29 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                 : "Early Validation"}
             </span>
           </div>
-          <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+          <div className="mt-3 w-full bg-[#1a1a15] rounded-full h-1.5 overflow-hidden">
             <div
-              className="bg-brand-cyan h-1.5 rounded-full"
+              className="bg-[#c9a84c] h-1.5 rounded-full"
               style={{ width: `${Math.min(100, Math.max(0, project.readinessScore))}%` }}
             />
           </div>
         </GlassCard>
 
         {/* Metric 3 */}
-        <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
+        <GlassCard className="p-4 bg-[#141410]/70 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Customer Discovery</span>
-            <div className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400">
+            <span className="text-xs font-medium text-[#928a79]">Customer Discovery</span>
+            <div className="p-1.5 rounded-[2px] bg-emerald-500/15 text-emerald-400">
               <Users2 className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span data-testid="interviews-count" className="text-2xl font-bold text-white">
+            <span data-testid="interviews-count" className="text-2xl font-bold text-[#fbf7ef]">
               {project.metrics.interviewsCompleted}
             </span>
-            <span className="text-xs font-medium text-slate-400"> / 15 target calls</span>
+            <span className="text-xs font-medium text-[#928a79]"> / 15 target calls</span>
           </div>
-          <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+          <div className="mt-3 w-full bg-[#1a1a15] rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-emerald-400 h-1.5 rounded-full"
               style={{
@@ -312,7 +312,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
               }}
             />
           </div>
-          <div className="mt-3 pt-2 border-t border-slate-800/80">
+          <div className="mt-3 pt-2 border-t border-[rgba(201,168,76,0.14)]">
             {isEditingInterviews ? (
               <form onSubmit={handleSaveInterviews} className="flex items-center gap-1.5">
                 <input
@@ -321,19 +321,19 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                   value={interviewsInput}
                   onChange={(e) => setInterviewsInput(e.target.value)}
                   aria-label="Edit completed interviews count"
-                  className="w-20 px-2 py-1 text-xs rounded-lg bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                  className="w-20 px-2 py-1 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#e8c97a]"
                 />
                 <button
                   type="submit"
                   aria-label="Save completed interviews count"
-                  className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors"
+                  className="px-2 py-1 text-[11px] font-semibold rounded-[2px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors"
                 >
                   Save
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsEditingInterviews(false)}
-                  className="px-2 py-1 text-[11px] text-slate-400 hover:text-white transition-colors"
+                  className="px-2 py-1 text-[11px] text-[#928a79] hover:text-[#fbf7ef] transition-colors"
                 >
                   Cancel
                 </button>
@@ -344,7 +344,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                   type="button"
                   onClick={handleIncrementInterviews}
                   aria-label="Increment customer interviews by 1"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-colors"
                 >
                   <Plus className="w-3 h-3" aria-hidden="true" />
                   <span>+1 Interview</span>
@@ -356,7 +356,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                     setIsEditingInterviews(true);
                   }}
                   aria-label="Edit customer interviews count"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] text-[11px] text-[#928a79] hover:text-[#fbf7ef] hover:bg-[#1a1a15] transition-colors"
                 >
                   <Pencil className="w-3 h-3" aria-hidden="true" />
                   <span>Edit</span>
@@ -367,20 +367,20 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         </GlassCard>
 
         {/* Metric 4 */}
-        <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
+        <GlassCard className="p-4 bg-[#141410]/70 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Qualified Waitlist</span>
-            <div className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400">
+            <span className="text-xs font-medium text-[#928a79]">Qualified Waitlist</span>
+            <div className="p-1.5 rounded-[2px] bg-indigo-500/15 text-indigo-400">
               <BookmarkCheck className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span data-testid="waitlist-count" className="text-2xl font-bold text-white">
+            <span data-testid="waitlist-count" className="text-2xl font-bold text-[#fbf7ef]">
               {project.metrics.waitlistCount}
             </span>
             <span className="text-xs font-medium text-indigo-300"> / 500 target signups</span>
           </div>
-          <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+          <div className="mt-3 w-full bg-[#1a1a15] rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-indigo-500 h-1.5 rounded-full"
               style={{
@@ -388,7 +388,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
               }}
             />
           </div>
-          <div className="mt-3 pt-2 border-t border-slate-800/80">
+          <div className="mt-3 pt-2 border-t border-[rgba(201,168,76,0.14)]">
             {isEditingWaitlist ? (
               <form onSubmit={handleSaveWaitlist} className="flex items-center gap-1.5">
                 <input
@@ -397,19 +397,19 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                   value={waitlistInput}
                   onChange={(e) => setWaitlistInput(e.target.value)}
                   aria-label="Edit waitlist signups count"
-                  className="w-20 px-2 py-1 text-xs rounded-lg bg-navy-950 border border-slate-700 text-white focus:outline-none focus:border-brand-cyan"
+                  className="w-20 px-2 py-1 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] focus:outline-none focus:border-[#e8c97a]"
                 />
                 <button
                   type="submit"
                   aria-label="Save waitlist signups count"
-                  className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30 transition-colors"
+                  className="px-2 py-1 text-[11px] font-semibold rounded-[2px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30 transition-colors"
                 >
                   Save
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsEditingWaitlist(false)}
-                  className="px-2 py-1 text-[11px] text-slate-400 hover:text-white transition-colors"
+                  className="px-2 py-1 text-[11px] text-[#928a79] hover:text-[#fbf7ef] transition-colors"
                 >
                   Cancel
                 </button>
@@ -420,7 +420,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                   type="button"
                   onClick={handleIncrementWaitlist}
                   aria-label="Increment qualified waitlist by 10"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition-colors"
                 >
                   <Plus className="w-3 h-3" aria-hidden="true" />
                   <span>+10</span>
@@ -432,7 +432,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                     setIsEditingWaitlist(true);
                   }}
                   aria-label="Edit qualified waitlist count"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] text-[11px] text-[#928a79] hover:text-[#fbf7ef] hover:bg-[#1a1a15] transition-colors"
                 >
                   <Pencil className="w-3 h-3" aria-hidden="true" />
                   <span>Edit</span>
@@ -444,9 +444,9 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       </div>
 
       {/* 5-Pillar Evidence Readiness Breakdown */}
-      <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] transition-[border-color,box-shadow] duration-300 smooth-spring">
+      <GlassCard className="p-4 bg-[#141410]/70 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] transition-[border-color,box-shadow] duration-300 smooth-spring">
         <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#d4cfc4]">
             5-Pillar Evidence Readiness Breakdown
           </span>
           <span className="text-[11px] font-mono text-[#e8c97a]">
@@ -478,14 +478,14 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       </GlassCard>
 
       {/* Blockers & Countermeasures */}
-      <GlassCard className="p-5 bg-navy-900/70 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] transition-[border-color,box-shadow] duration-300 smooth-spring space-y-4">
+      <GlassCard className="p-5 bg-[#141410]/85 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] transition-[border-color,box-shadow] duration-300 smooth-spring space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <AlertOctagon className="w-4 h-4 text-amber-400" />
-            <h3 className="text-sm font-bold text-white">
+            <h3 className="text-sm font-bold text-[#fbf7ef]">
               Identified Blockers & AI Countermeasures
             </h3>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#1a1a15] text-[#d4cfc4]">
               {project.blockers.filter((b) => !b.resolved).length} Active
             </span>
           </div>
@@ -507,11 +507,11 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         {isAddingBlocker && (
           <form
             onSubmit={handleAddBlockerSubmit}
-            className="p-4 rounded-xl bg-navy-950/90 border border-brand-cyan/30 space-y-3"
+            className="p-4 rounded-[2px] bg-[#0d0d0b]/95 border border-[rgba(201,168,76,0.3)] space-y-3"
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <label htmlFor="blocker-title-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                <label htmlFor="blocker-title-input" className="block text-[11px] font-semibold text-[#d4cfc4] mb-1">
                   Blocker Title *
                 </label>
                 <input
@@ -521,12 +521,12 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                   placeholder="e.g. Low response rate on cold discovery emails"
                   value={blockerTitle}
                   onChange={(e) => setBlockerTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+                  className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] placeholder-[#928a79]/70 focus:outline-none focus:border-[#e8c97a]"
                   autoFocus
                 />
               </div>
               <div>
-                <label htmlFor="blocker-severity-select" className="block text-[11px] font-semibold text-slate-300 mb-1">
+                <label htmlFor="blocker-severity-select" className="block text-[11px] font-semibold text-[#d4cfc4] mb-1">
                   Severity
                 </label>
                 <select
@@ -534,7 +534,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                   aria-label="Blocker severity"
                   value={blockerSeverity}
                   onChange={(e) => setBlockerSeverity(e.target.value as Blocker["severity"])}
-                  className="w-full px-3 py-2 text-xs rounded-lg bg-navy-900 border border-slate-700 text-slate-200 focus:outline-none focus:border-brand-cyan"
+                  className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#f5f0e8] focus:outline-none focus:border-[#e8c97a]"
                 >
                   <option value="low">Low</option>
                   <option value="medium">Medium</option>
@@ -544,7 +544,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
             </div>
 
             <div>
-              <label htmlFor="blocker-action-input" className="block text-[11px] font-semibold text-slate-300 mb-1">
+              <label htmlFor="blocker-action-input" className="block text-[11px] font-semibold text-[#d4cfc4] mb-1">
                 Suggested Countermeasure
               </label>
               <input
@@ -554,7 +554,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                 placeholder="e.g. Switch to warm founder referrals and shorten outreach to 3 lines"
                 value={blockerAction}
                 onChange={(e) => setBlockerAction(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg bg-navy-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+                className="w-full px-3 py-2 text-xs rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] placeholder-[#928a79]/70 focus:outline-none focus:border-[#e8c97a]"
               />
             </div>
 
@@ -584,7 +584,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         )}
 
         {project.blockers.length === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-400 rounded-xl border border-dashed border-slate-800">
+          <div className="p-6 text-center text-xs text-[#928a79] rounded-[2px] border border-dashed border-[rgba(201,168,76,0.16)]">
             No blockers logged yet. Click &ldquo;Add Blocker&rdquo; to track operational risks and countermeasures.
           </div>
         ) : (
@@ -595,16 +595,16 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                 <div
                   key={b.id}
                   data-resolved={isResolved ? "true" : "false"}
-                  className={`p-3.5 rounded-xl border space-y-2.5 transition-[border-color,opacity,background-color] duration-300 smooth-spring ${
+                  className={`p-3.5 rounded-[2px] border space-y-2.5 transition-[border-color,opacity,background-color] duration-300 smooth-spring ${
                     isResolved
-                      ? "bg-navy-950/40 border-emerald-500/30 opacity-75"
-                      : "bg-navy-950/80 border-slate-800 hover:border-[rgba(201,168,76,0.36)]"
+                      ? "bg-[#0d0d0b]/50 border-emerald-500/30 opacity-75"
+                      : "bg-[#0d0d0b]/85 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.36)]"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span
                       className={`text-xs font-semibold ${
-                        isResolved ? "line-through text-slate-400" : "text-slate-200"
+                        isResolved ? "line-through text-[#928a79]" : "text-[#f5f0e8]"
                       }`}
                     >
                       {b.title}
@@ -621,7 +621,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                             ? "bg-rose-500/20 text-rose-400"
                             : b.severity === "medium"
                             ? "bg-amber-500/20 text-amber-400"
-                            : "bg-slate-700/60 text-slate-300"
+                            : "bg-[#24231b]/80 text-[#d4cfc4]"
                         }`}
                       >
                         {b.severity} severity
@@ -629,8 +629,8 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                     </div>
                   </div>
                   {b.suggestedAction && (
-                    <div className="text-xs text-slate-400 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/80">
-                      <span className="font-semibold text-brand-cyan">AI Co-Founder Advice: </span>
+                    <div className="text-xs text-[#928a79] bg-[#0d0d0b]/70 p-2.5 rounded-[2px] border border-[rgba(201,168,76,0.14)]">
+                      <span className="font-semibold text-[#e8c97a]">AI Co-Founder Advice: </span>
                       {b.suggestedAction}
                     </div>
                   )}
@@ -644,9 +644,9 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                           ? `Reopen blocker: ${b.title}`
                           : `Resolve blocker: ${b.title}`
                       }
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold border transition-colors ${
                         isResolved
-                          ? "bg-slate-800/80 text-slate-300 border-slate-700 hover:text-white"
+                          ? "bg-[#1a1a15]/90 text-[#d4cfc4] border-[rgba(201,168,76,0.24)] hover:text-[#fbf7ef]"
                           : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25"
                       }`}
                     >
@@ -666,7 +666,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                       type="button"
                       onClick={() => deleteBlocker(b.id)}
                       aria-label={`Delete blocker: ${b.title}`}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] text-[11px] text-[#928a79] hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors"
                     >
                       <Trash2 className="w-3 h-3" aria-hidden="true" />
                       <span>Delete</span>
@@ -680,11 +680,11 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       </GlassCard>
 
       {/* Startup Intelligence (SWOT, Positioning, Pricing & Risks) */}
-      <GlassCard className="p-5 bg-navy-900/70 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] transition-[border-color,box-shadow] duration-300 smooth-spring space-y-4">
+      <GlassCard className="p-5 bg-[#141410]/85 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] transition-[border-color,box-shadow] duration-300 smooth-spring space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
-            <Brain className="w-4 h-4 text-brand-violet" />
-            <h3 className="text-sm font-bold text-white">
+            <Brain className="w-4 h-4 text-[#c9a84c]" />
+            <h3 className="text-sm font-bold text-[#fbf7ef]">
               Startup Intelligence (SWOT, Positioning, Pricing &amp; Risks)
             </h3>
             {intelligenceReport && (
@@ -707,7 +707,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
               placeholder="Focus area (optional, e.g. B2B pricing)"
               value={focusAreaInput}
               onChange={(e) => setFocusAreaInput(e.target.value)}
-              className="px-3 py-1.5 text-xs rounded-lg bg-navy-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-brand-cyan"
+              className="px-3 py-1.5 text-xs rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[#fbf7ef] placeholder-[#928a79]/70 focus:outline-none focus:border-[#e8c97a]"
             />
             <Button
               type="button"
@@ -717,7 +717,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
               onClick={() => void handleGenerateIntelligence()}
               leftIcon={
                 isGeneratingIntelligence ? (
-                  <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                  <RotateCw className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
                 ) : (
                   <Sparkles className="w-3.5 h-3.5" />
                 )
@@ -735,12 +735,12 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         )}
 
         {!intelligenceReport ? (
-          <div className="p-6 text-center text-xs text-slate-400 rounded-xl border border-dashed border-slate-800">
+          <div className="p-6 text-center text-xs text-[#928a79] rounded-[2px] border border-dashed border-[rgba(201,168,76,0.16)]">
             Synthesize a structured SWOT analysis, market positioning wedge, pricing strategy, and prioritized risk/opportunity matrix from your live workspace data.
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <div className="flex items-center justify-between text-[11px] text-[#928a79]">
               <span>Provider: {intelligenceReport.provider}</span>
               <span>
                 Generated {new Date(intelligenceReport.generatedAt).toLocaleString()}
@@ -773,7 +773,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
               ].map((quadrant) => (
                 <div
                   key={quadrant.title}
-                  className={`p-3.5 rounded-xl bg-navy-950/80 border ${quadrant.accent.split(" ")[0]} space-y-2`}
+                  className={`p-3.5 rounded-[2px] bg-[#0d0d0b]/85 border ${quadrant.accent.split(" ")[0]} space-y-2`}
                 >
                   <h4
                     className={`text-xs font-bold uppercase tracking-wider ${
@@ -782,7 +782,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                   >
                     {quadrant.title}
                   </h4>
-                  <ul className="space-y-1.5 text-xs text-slate-300 list-disc list-inside">
+                  <ul className="space-y-1.5 text-xs text-[#d4cfc4] list-disc list-inside">
                     {quadrant.items.map((item, idx) => (
                       <li key={idx} className="leading-relaxed">
                         {item}
@@ -795,21 +795,21 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
 
             {/* Market Positioning & Pricing Strategy */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-xl bg-navy-950/80 border border-slate-800 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-brand-cyan uppercase tracking-wider">
+              <div className="p-3.5 rounded-[2px] bg-[#0d0d0b]/85 border border-[rgba(201,168,76,0.16)] space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#e8c97a] uppercase tracking-wider">
                   <Compass className="w-3.5 h-3.5" />
                   <span>Market Positioning</span>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <p className="text-xs text-[#d4cfc4] leading-relaxed">
                   {intelligenceReport.marketPositioning}
                 </p>
               </div>
-              <div className="p-3.5 rounded-xl bg-navy-950/80 border border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-[2px] bg-[#0d0d0b]/85 border border-[rgba(201,168,76,0.16)] space-y-1.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 uppercase tracking-wider">
                   <DollarSign className="w-3.5 h-3.5" />
                   <span>Pricing Strategy</span>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <p className="text-xs text-[#d4cfc4] leading-relaxed">
                   {intelligenceReport.pricingStrategy}
                 </p>
               </div>
@@ -817,7 +817,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
 
             {/* Risk & Opportunity Matrix */}
             <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300 uppercase tracking-wider">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#d4cfc4] uppercase tracking-wider">
                 <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
                 <span>Risk &amp; Opportunity Matrix</span>
               </div>
@@ -825,10 +825,10 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                 {intelligenceReport.riskOpportunityMatrix.map((entry, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl bg-navy-950/70 border border-slate-800 space-y-1.5"
+                    className="p-3 rounded-[2px] bg-[#0d0d0b]/75 border border-[rgba(201,168,76,0.16)] space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-semibold text-white">
+                      <span className="text-xs font-semibold text-[#fbf7ef]">
                         {entry.item}
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
@@ -847,14 +847,14 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                               ? "bg-rose-500/20 text-rose-300"
                               : entry.severity === "medium"
                               ? "bg-amber-500/20 text-amber-300"
-                              : "bg-slate-700 text-slate-300"
+                              : "bg-[#24231b] text-[#d4cfc4]"
                           }`}
                         >
                           {entry.severity}
                         </span>
                       </div>
                     </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                    <p className="text-[11px] text-[#928a79] leading-relaxed">
                       {entry.mitigationOrAction}
                     </p>
                   </div>

@@ -150,6 +150,11 @@ export const SquadAssignmentStage: React.FC<SquadAssignmentStageProps> = ({
             size="sm"
             variant={hasConfirmed ? "outline" : "glow"}
             onClick={triggerSquadAnimation}
+            className={
+              hasConfirmed
+                ? "border-[rgba(201,168,76,0.55)] bg-[#141410] text-[#fbf7ef] hover:bg-[#1a1a15] hover:border-[#e8c97a]"
+                : undefined
+            }
             leftIcon={
               hasConfirmed ? (
                 <RotateCw className="w-3.5 h-3.5" />
