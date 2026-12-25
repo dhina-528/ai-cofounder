@@ -15,6 +15,7 @@ import {
   streamTextWithFailover,
   type RequestedAiProvider,
 } from "@/lib/ai/providers";
+import { resolveAssistantSpec } from "@/lib/cofounder-personas";
 
 const streamOptionSchema = z.object({
   stream: z.boolean().optional(),
@@ -36,32 +37,47 @@ interface NormalizedTurn {
 const CHAT_TIMEOUT_MS = 15000;
 
 function getAgentPersona(agentId: string): { name: string; role: string; focus: string } {
-  switch (agentId) {
-    case "scout-validation":
+  const spec = resolveAssistantSpec(agentId);
+  switch (spec.key) {
+    case "SCOUT":
       return {
-        name: "Scout",
-        role: "Customer Discovery & Mom Test Lead",
+        name: spec.displayName,
+        role: spec.role,
         focus:
           "Extracting unbiased behavioral evidence, testing willingness-to-pay, and preventing building without validation.",
       };
-    case "pulse-growth":
+    case "PULSE":
       return {
-        name: "Pulse",
-        role: "Head of Growth & Outbound",
+        name: spec.displayName,
+        role: spec.role,
         focus:
           "High-converting zero-pitch outbound angles, distribution channels, cold outreach, and organic waitlist growth.",
       };
-    case "nexus-product":
+    case "NEXUS":
       return {
-        name: "Nexus",
-        role: "Technical Architect & Ruthless Scope Cutter",
+        name: spec.displayName,
+        role: spec.role,
         focus:
           "Stripping non-essential features, isolating the single core atomic loop, and compressing time-to-first-value to <60s.",
       };
+    case "FINN":
+      return {
+        name: spec.displayName,
+        role: spec.role,
+        focus:
+          "Stress-testing burn rate, runway horizon, pricing tiers, unit economics (CAC/LTV/gross margin), and capital efficiency.",
+      };
+    case "LEGALIS":
+      return {
+        name: spec.displayName,
+        role: spec.role,
+        focus:
+          "Startup compliance checklists, IP readiness, and policy research drafts. Always note that outputs are informational only and not professional legal advice.",
+      };
     default:
       return {
-        name: "Alex Vanguard",
-        role: "Chief of Staff & Strategy Co-Founder",
+        name: spec.displayName,
+        role: spec.role,
         focus:
           "90-day milestone execution, clearing operational bottlenecks, and prioritizing daily sprint velocity.",
       };
@@ -229,14 +245,21 @@ function buildHeuristicReply(
   targetMarket: string,
   stage: string
 ): string {
-  if (agentId === "scout-validation" || agentName === "Scout") {
-    return `[Scout • Customer Discovery Analysis]\n\nRegarding "${userQuery}" for ${projectName}:\n\n1. **The Mom Test Filter**: Do not ask ${targetMarket} if they want this feature. Ask: *"When was the last time this exact bottleneck cost you money or engineering hours?"*\n2. **Willingness-to-Pay Benchmark**: If they haven't tried to patch this with an ugly workaround (spreadsheets, Zapier, manual agency) in the last 60 days, they will not pay for software.\n3. **Immediate Action**: Book 3 discovery calls this week. Offer zero slides; spend 80% of the call asking about their existing workflow.`;
+  const spec = resolveAssistantSpec(agentId);
+  if (spec.key === "SCOUT" || agentName === "Scout" || agentName === "Kavin") {
+    return `[${agentName} • Customer Discovery Analysis]\n\nRegarding "${userQuery}" for ${projectName}:\n\n1. **The Mom Test Filter**: Do not ask ${targetMarket} if they want this feature. Ask: *"When was the last time this exact bottleneck cost you money or engineering hours?"*\n2. **Willingness-to-Pay Benchmark**: If they haven't tried to patch this with an ugly workaround (spreadsheets, Zapier, manual agency) in the last 60 days, they will not pay for software.\n3. **Immediate Action**: Book 3 discovery calls this week. Offer zero slides; spend 80% of the call asking about their existing workflow.`;
   }
-  if (agentId === "pulse-growth" || agentName === "Pulse") {
-    return `[Pulse • Outbound & Growth Hook]\n\nFor ${projectName} targeting ${targetMarket}:\n\nHere is the highest-converting angle for "${userQuery}":\n\n• **Subject**: Quick question on how your team manages ${targetMarket.split(" ")[0] || "workflows"}\n• **Copy**: "Hey {Name} — saw you lead operations at {Company}. We're assembling a benchmark on how teams handle this pain point. Not pitching anything—just doing 15-minute perspective calls with 5 leaders this week. Open to a brief chat?"\n\nThis simple zero-pitch angle converts cold leads at 28–34% without triggering sales resistance.`;
+  if (spec.key === "PULSE" || agentName === "Pulse" || agentName === "Yazhini") {
+    return `[${agentName} • Outbound & Growth Hook]\n\nFor ${projectName} targeting ${targetMarket}:\n\nHere is the highest-converting angle for "${userQuery}":\n\n• **Subject**: Quick question on how your team manages ${targetMarket.split(" ")[0] || "workflows"}\n• **Copy**: "Hey {Name} — saw you lead operations at {Company}. We're assembling a benchmark on how teams handle this pain point. Not pitching anything—just doing 15-minute perspective calls with 5 leaders this week. Open to a brief chat?"\n\nThis simple zero-pitch angle converts cold leads at 28–34% without triggering sales resistance.`;
   }
-  if (agentId === "nexus-product" || agentName === "Nexus") {
-    return `[Nexus • Technical Architecture & Scope Cut]\n\nAnalyzing technical execution for "${userQuery}":\n\n1. **The MVP Scope Cut**: Remove any team permission logic, custom notification toggles, or secondary dashboards. You only need the single atomic input-to-output loop.\n2. **Time-to-Value Target**: A new user from ${targetMarket} must experience the core 'aha' moment within 60 seconds of signing up.\n3. **Rule**: Every line of code written before customer payment is liability. Build strictly what validates willingness-to-pay.`;
+  if (spec.key === "NEXUS" || agentName === "Nexus" || agentName === "Arjun") {
+    return `[${agentName} • Technical Architecture & Scope Cut]\n\nAnalyzing technical execution for "${userQuery}":\n\n1. **The MVP Scope Cut**: Remove any team permission logic, custom notification toggles, or secondary dashboards. You only need the single atomic input-to-output loop.\n2. **Time-to-Value Target**: A new user from ${targetMarket} must experience the core 'aha' moment within 60 seconds of signing up.\n3. **Rule**: Every line of code written before customer payment is liability. Build strictly what validates willingness-to-pay.`;
+  }
+  if (spec.key === "FINN" || agentName === "Finn" || agentName === "Nila") {
+    return `[${agentName} • Finance & Unit Economics Check]\n\nEvaluating "${userQuery}" for ${projectName} (${stage} stage):\n\n1. **Runway Discipline**: Tie every new spend directly to a measurable validation or revenue milestone.\n2. **Pricing Signal**: Test willingness-to-pay with at least 3 early ${targetMarket} prospects before locking tiers.\n3. **Next Move**: Log your current cash, monthly burn, and actual revenue in the Finance Ledger so projections stay separated from verified actuals.`;
+  }
+  if (spec.key === "LEGALIS" || agentName === "Legalis" || agentName === "Tamizh") {
+    return `[${agentName} • Compliance & Legal Research]\n\n*Disclaimer: This information is for research/informational purposes only and is NOT professional legal advice.*\n\nRegarding "${userQuery}" for ${projectName}:\n\n1. **Baseline Checklist**: Confirm entity structure, IP assignment agreements for contributors, and draft Privacy Policy / Terms of Service before onboarding paying users.\n2. **Data Handling**: Minimize personal data collected from ${targetMarket} during early validation.\n3. **Next Move**: Have a qualified attorney review any binding contracts or compliance obligations.`;
   }
   return `[${agentName} • Strategic Sprint Triage]\n\nReviewing strategic priority for "${userQuery}" in ${projectName} (${stage} stage):\n\n• **Current Sprint Objective**: Validate the core value proposition with real paying design partners.\n• **Immediate Priority**: Finish active sprint deliverables before branching into new feature ideas.\n• **Next Move**: Convert your latest discovery insights into one concrete deliverable in your 90-day roadmap today.`;
 }

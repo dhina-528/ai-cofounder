@@ -8,6 +8,7 @@ import {
 import { safeDecryptSecret } from "@/lib/crypto";
 import { sendDiscordWebhook, sendTelegramMessage } from "@/lib/integrations/channels";
 import { prisma } from "@/lib/prisma";
+import { recordAuditEvent } from "@/lib/security/audit";
 import { pendingActionResolveSchema } from "@/lib/validation";
 import type { PendingActionItem } from "@/types/agent";
 
@@ -75,7 +76,7 @@ export async function PATCH(
   context: { params: Promise<{ workspaceId: string; actionId: string }> }
 ) {
   const { workspaceId, actionId } = await context.params;
-  const access = await requireWorkspaceAccess(workspaceId, "EDITOR");
+  const access = await requireWorkspaceAccess(workspaceId, "OWNER");
   if (!access.ok) {
     return access.response;
   }
@@ -127,11 +128,40 @@ export async function PATCH(
   }
 
   const decision = parsed.data.action;
+  const nextStatus = decision === "approve" ? "approved" : "rejected";
+  const now = new Date();
   let dispatchResult: Record<string, unknown> | null = null;
   const dispatchResults: {
     telegram?: ChannelDispatchResult;
     discord?: ChannelDispatchResult;
   } = {};
+
+  const supportsUpdateMany = typeof prisma.pendingAction.updateMany === "function";
+  if (supportsUpdateMany) {
+    // Atomically claim the pending row before dispatching any external message
+    const claim = await prisma.pendingAction.updateMany({
+      where: { id: existing.id, workspaceId, status: "pending" },
+      data: {
+        status: nextStatus,
+        resolvedAt: now,
+        resolvedByUserId: access.user.id,
+      },
+    });
+    if (claim.count === 0) {
+      return NextResponse.json(
+        { error: "Action is already being processed or has been resolved." },
+        { status: 409 }
+      );
+    }
+  }
+
+  const revertClaimToPending = async () => {
+    if (!supportsUpdateMany) return;
+    await prisma.pendingAction.updateMany({
+      where: { id: existing.id, workspaceId, status: nextStatus },
+      data: { status: "pending", resolvedAt: null, resolvedByUserId: null },
+    });
+  };
 
   if (decision === "approve") {
     const messageText = extractChannelMessage(
@@ -145,6 +175,7 @@ export async function PATCH(
         where: { workspaceId },
       });
       if (!integration?.telegramEnabled || !integration.telegramBotTokenEncrypted) {
+        await revertClaimToPending();
         return NextResponse.json(
           { error: "Telegram integration is not enabled or configured for this workspace." },
           { status: 400 }
@@ -157,6 +188,7 @@ export async function PATCH(
           text: messageText,
         });
       } catch (err) {
+        await revertClaimToPending();
         return NextResponse.json(
           { error: err instanceof Error ? err.message : "Telegram dispatch failed." },
           { status: 502 }
@@ -167,6 +199,7 @@ export async function PATCH(
         where: { workspaceId },
       });
       if (!integration?.discordEnabled || !integration.discordWebhookUrlEncrypted) {
+        await revertClaimToPending();
         return NextResponse.json(
           { error: "Discord integration is not enabled or configured for this workspace." },
           { status: 400 }
@@ -179,6 +212,7 @@ export async function PATCH(
           text: messageText,
         });
       } catch (err) {
+        await revertClaimToPending();
         return NextResponse.json(
           { error: err instanceof Error ? err.message : "Discord dispatch failed." },
           { status: 502 }
@@ -208,9 +242,6 @@ export async function PATCH(
       }
     }
   }
-
-  const nextStatus = decision === "approve" ? "approved" : "rejected";
-  const now = new Date();
 
   const updated = await prisma.$transaction(async (tx) => {
     const action = await tx.pendingAction.update({
@@ -254,6 +285,15 @@ export async function PATCH(
   const dispatched = Boolean(
     dispatchResult || dispatchResults.telegram?.ok || dispatchResults.discord?.ok
   );
+
+  await recordAuditEvent({
+    workspaceId,
+    userId: access.user.id,
+    action: `pending_action.${nextStatus}`,
+    entityType: "PendingAction",
+    entityId: updated.id,
+    metadata: { actionType: updated.actionType, dispatched },
+  });
 
   return NextResponse.json({
     action: updated,

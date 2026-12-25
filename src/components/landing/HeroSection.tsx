@@ -132,7 +132,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <section className="relative overflow-hidden border-b border-[rgba(201,168,76,0.16)]">
       {/* Subtle warm radial gold atelier aura */}
-      <div className="absolute -top-32 left-1/3 w-[720px] h-[480px] bg-hero-glow pointer-events-none blur-3xl opacity-80" />
+      <div className="absolute -top-32 left-1/3 w-[720px] h-[480px] bg-hero-glow pointer-events-none blur-3xl opacity-80 animate-aura-drift" />
 
       <div className="max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12 pt-10 pb-16 lg:pt-14 lg:pb-24 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(360px,0.92fr)] gap-10 xl:gap-20 items-center">
@@ -152,7 +152,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   type="button"
                   aria-pressed={audienceMode === "tech"}
                   onClick={() => onAudienceChange?.("tech")}
-                  className={`px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.1em] rounded-[1px] transition-colors ${
+                  className={`px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.1em] rounded-[1px] transition-all duration-300 smooth-spring active:scale-[0.97] ${
                     audienceMode === "tech"
                       ? "bg-[#c9a84c] text-[#17140c] font-bold"
                       : "text-[#928a79] hover:text-[#f5f0e8]"
@@ -164,7 +164,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   type="button"
                   aria-pressed={audienceMode === "smb"}
                   onClick={() => onAudienceChange?.("smb")}
-                  className={`px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.1em] rounded-[1px] transition-colors ${
+                  className={`px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.1em] rounded-[1px] transition-all duration-300 smooth-spring active:scale-[0.97] ${
                     audienceMode === "smb"
                       ? "bg-[#c9a84c] text-[#17140c] font-bold"
                       : "text-[#928a79] hover:text-[#f5f0e8]"
@@ -194,7 +194,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             {/* Dynamic Vertical Line */}
             <p className="mt-7 text-base sm:text-lg text-[#d4cfc4] font-light">
               Built for{" "}
-              <span className="font-serif italic text-xl sm:text-2xl text-[#e8c97a] transition-opacity duration-300">
+              <span
+                key={`${audienceMode}-${verticalIdx}`}
+                className="inline-block font-serif italic text-xl sm:text-2xl text-[#e8c97a] animate-card-enter motion-reduce:animate-none"
+              >
                 {verticals[verticalIdx]}
               </span>
               , and 230+ other kinds of business.

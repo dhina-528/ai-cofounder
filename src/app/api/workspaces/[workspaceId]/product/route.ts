@@ -18,6 +18,12 @@ const featureSchema = z.object({
   acceptanceCriteria: z.array(z.string()).optional(),
 });
 
+const featurePatchSchema = z.object({
+  id: z.string().trim().min(1, "Feature id is required"),
+  status: z.nativeEnum(FeatureStatus).optional(),
+  moscowTier: z.enum(["MUST", "SHOULD", "COULD", "WONT"]).optional(),
+});
+
 function computeScore(data: z.infer<typeof featureSchema>): number {
   if (data.priorityFramework === "ICE") {
     return Number(
@@ -93,21 +99,26 @@ export async function PATCH(
   if (!access.ok) return access.response;
 
   const body = await request.json().catch(() => null);
-  const id = body?.id;
-  if (typeof id !== "string") {
-    return NextResponse.json({ error: "Feature id is required." }, { status: 400 });
+  const parsed = featurePatchSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid feature update payload." },
+      { status: 400 }
+    );
   }
 
-  const existing = await prisma.productFeature.findFirst({ where: { id, workspaceId } });
+  const existing = await prisma.productFeature.findFirst({
+    where: { id: parsed.data.id, workspaceId },
+  });
   if (!existing) {
     return NextResponse.json({ error: "Feature not found." }, { status: 404 });
   }
 
   const updated = await prisma.productFeature.update({
-    where: { id },
+    where: { id: existing.id },
     data: {
-      ...(body.status && body.status in FeatureStatus ? { status: body.status } : {}),
-      ...(body.moscowTier ? { moscowTier: String(body.moscowTier) } : {}),
+      ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+      ...(parsed.data.moscowTier !== undefined ? { moscowTier: parsed.data.moscowTier } : {}),
     },
   });
 
@@ -128,6 +139,9 @@ export async function DELETE(
     return NextResponse.json({ error: "Feature id is required." }, { status: 400 });
   }
 
-  await prisma.productFeature.deleteMany({ where: { id, workspaceId } });
+  const deleted = await prisma.productFeature.deleteMany({ where: { id, workspaceId } });
+  if (deleted.count === 0) {
+    return NextResponse.json({ error: "Feature not found." }, { status: 404 });
+  }
   return NextResponse.json({ ok: true });
 }

@@ -1,7 +1,14 @@
 "use client";
 
-import React, { HTMLAttributes, forwardRef, useRef, useState } from "react";
+import React, { HTMLAttributes, forwardRef, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 export interface GlassCardProps extends HTMLAttributes<HTMLDivElement> {
   variant?: "default" | "hoverable" | "elevated" | "accent-border";
@@ -28,13 +35,17 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
   ) => {
     const use3D = enable3D ?? (variant === "hoverable" || variant === "elevated");
     const innerRef = useRef<HTMLDivElement | null>(null);
-    const [tilt, setTilt] = useState<{ rx: number; ry: number; gx: number; gy: number; active: boolean }>({
-      rx: 0,
-      ry: 0,
-      gx: 50,
-      gy: 50,
-      active: false,
-    });
+    const frameRef = useRef<number | null>(null);
+    const targetRef = useRef({ rx: 0, ry: 0, gx: 50, gy: 50, hovered: 0 });
+    const currentRef = useRef({ rx: 0, ry: 0, gx: 50, gy: 50, hovered: 0 });
+
+    useEffect(() => {
+      return () => {
+        if (frameRef.current !== null) {
+          cancelAnimationFrame(frameRef.current);
+        }
+      };
+    }, []);
 
     const assignRef = (node: HTMLDivElement | null) => {
       innerRef.current = node;
@@ -45,39 +56,96 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
       }
     };
 
-    const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-      onMouseMove?.(e);
-      if (!use3D) return;
-      if (
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ) {
+    const stepAnimation = () => {
+      const el = innerRef.current;
+      if (!el) {
+        frameRef.current = null;
         return;
       }
+
+      const cur = currentRef.current;
+      const tgt = targetRef.current;
+      const ease = 0.16;
+
+      cur.rx += (tgt.rx - cur.rx) * ease;
+      cur.ry += (tgt.ry - cur.ry) * ease;
+      cur.gx += (tgt.gx - cur.gx) * ease;
+      cur.gy += (tgt.gy - cur.gy) * ease;
+      cur.hovered += (tgt.hovered - cur.hovered) * ease;
+
+      const tz = cur.hovered * 5;
+      el.style.transform = `perspective(1200px) rotateX(${cur.rx.toFixed(
+        2
+      )}deg) rotateY(${cur.ry.toFixed(2)}deg) translate3d(0, 0, ${tz.toFixed(2)}px)`;
+      el.style.setProperty("--gx", `${cur.gx.toFixed(2)}%`);
+      el.style.setProperty("--gy", `${cur.gy.toFixed(2)}%`);
+      el.style.setProperty("--glare-opacity", cur.hovered.toFixed(3));
+
+      const settled =
+        Math.abs(tgt.rx - cur.rx) < 0.04 &&
+        Math.abs(tgt.ry - cur.ry) < 0.04 &&
+        Math.abs(tgt.gx - cur.gx) < 0.1 &&
+        Math.abs(tgt.gy - cur.gy) < 0.1 &&
+        Math.abs(tgt.hovered - cur.hovered) < 0.01;
+
+      if (!settled) {
+        frameRef.current = requestAnimationFrame(stepAnimation);
+      } else {
+        cur.rx = tgt.rx;
+        cur.ry = tgt.ry;
+        cur.gx = tgt.gx;
+        cur.gy = tgt.gy;
+        cur.hovered = tgt.hovered;
+        el.style.setProperty("--gx", `${tgt.gx.toFixed(2)}%`);
+        el.style.setProperty("--gy", `${tgt.gy.toFixed(2)}%`);
+        el.style.setProperty("--glare-opacity", tgt.hovered.toFixed(3));
+        if (tgt.hovered === 0) {
+          el.style.transform =
+            "perspective(1200px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0px)";
+        }
+        el.style.willChange = "";
+        frameRef.current = null;
+      }
+    };
+
+    const ensureLoop = () => {
+      if (frameRef.current === null && typeof requestAnimationFrame !== "undefined") {
+        frameRef.current = requestAnimationFrame(stepAnimation);
+      }
+    };
+
+    const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+      onMouseMove?.(e);
+      if (!use3D || prefersReducedMotion()) return;
       const el = innerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const px = (e.clientX - rect.left) / rect.width;
       const py = (e.clientY - rect.top) / rect.height;
-      setTilt({
+      targetRef.current = {
         rx: -(py - 0.5) * 6,
         ry: (px - 0.5) * 6,
         gx: px * 100,
         gy: py * 100,
-        active: true,
-      });
+        hovered: 1,
+      };
+      el.style.willChange = "transform";
+      ensureLoop();
     };
 
     const handleMouseLeave = (e: React.MouseEvent<HTMLDivElement>) => {
       onMouseLeave?.(e);
-      if (!use3D) return;
-      setTilt((prev) => ({ ...prev, rx: 0, ry: 0, active: false }));
+      if (!use3D || prefersReducedMotion()) return;
+      targetRef.current = { rx: 0, ry: 0, gx: 50, gy: 50, hovered: 0 };
+      if (innerRef.current) {
+        innerRef.current.style.willChange = "transform";
+      }
+      ensureLoop();
     };
 
     const baseStyles =
-      "relative rounded-[2px] bg-[#141410]/95 backdrop-blur-xl border border-[rgba(201,168,76,0.16)] text-[#f5f0e8] transition-[transform,border-color,box-shadow,background-color] duration-500 smooth-spring";
+      "relative rounded-[2px] bg-[#141410]/95 backdrop-blur-xl border border-[rgba(201,168,76,0.16)] text-[#f5f0e8] transition-[border-color,box-shadow,background-color] duration-300 smooth-spring";
 
     const variantStyles = {
       default: "shadow-[0_18px_50px_rgba(0,0,0,0.34)]",
@@ -96,21 +164,24 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
       cyan: "shadow-[0_0_32px_-8px_rgba(232,201,122,0.25)]",
     };
 
-    const computedTransform = use3D
-      ? `perspective(1200px) rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(
-          2
-        )}deg) translate3d(0, 0, ${tilt.active ? 5 : 0}px)`
-      : undefined;
-
     return (
       <div
         ref={assignRef}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        style={{
-          ...(computedTransform ? { transform: computedTransform, transformStyle: "preserve-3d" } : {}),
-          ...style,
-        }}
+        style={
+          {
+            ...(use3D
+              ? {
+                  transformStyle: "preserve-3d",
+                  "--gx": "50%",
+                  "--gy": "50%",
+                  "--glare-opacity": "0",
+                }
+              : {}),
+            ...style,
+          } as React.CSSProperties
+        }
         className={cn(
           baseStyles,
           variantStyles[variant],
@@ -127,10 +198,11 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
         {use3D && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-500"
+            className="pointer-events-none absolute inset-0 rounded-[inherit]"
             style={{
-              opacity: tilt.active ? 1 : 0,
-              background: `radial-gradient(380px circle at ${tilt.gx}% ${tilt.gy}%, rgba(232, 201, 122, 0.11), transparent 60%)`,
+              opacity: "var(--glare-opacity, 0)",
+              background:
+                "radial-gradient(380px circle at var(--gx, 50%) var(--gy, 50%), rgba(232, 201, 122, 0.11), transparent 60%)",
             }}
           />
         )}

@@ -114,10 +114,16 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .animate-marquee-slow,
   .animate-fw-drift,
   .animate-pulse,
+  .animate-pulse-subtle,
   .animate-ping,
+  .animate-spin,
   .animate-fade-in,
   .animate-fadeIn,
   .animate-float-3d,
@@ -130,7 +136,13 @@ body {
   .animate-deploy-pop,
   .animate-scan-sweep,
   .animate-spin-3d-slow,
-  .animate-glow-breathe {
+  .animate-glow-breathe,
+  .animate-aura-drift,
+  .animate-card-enter,
+  .animate-gold-border-pulse,
+  .animate-drawer-in,
+  .animate-modal-pop,
+  .sheen-sweep-3d {
     animation: none !important;
   }
 }
@@ -175,4 +187,85 @@ body {
 
 .sheen-sweep-3d {
   animation: shimmerSweep3d 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Compositor-only GPU Motion Primitives (transform / opacity only) */
+@keyframes auraDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.55;
+  }
+  33% {
+    transform: translate3d(2%, -1.5%, 0) scale(1.04);
+    opacity: 0.72;
+  }
+  66% {
+    transform: translate3d(-1.5%, 1%, 0) scale(0.98);
+    opacity: 0.48;
+  }
+}
+
+@keyframes cardEnterStagger {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes goldBorderPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.animate-aura-drift {
+  animation: auraDrift 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-card-enter {
+  animation: cardEnterStagger 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-gold-border-pulse {
+  animation: goldBorderPulse 3.6s ease-in-out infinite;
+}
+
+@keyframes drawerIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes modalPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-drawer-in {
+  animation: drawerIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-pop {
+  animation: modalPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

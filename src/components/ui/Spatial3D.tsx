@@ -55,7 +55,6 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
   const frameRef = useRef<number | null>(null);
   const targetRef = useRef({ rx: 0, ry: 0, gx: 50, gy: 50, hovered: 0 });
   const currentRef = useRef({ rx: 0, ry: 0, gx: 50, gy: 50, hovered: 0 });
-  const [glarePos, setGlarePos] = useState({ x: 50, y: 50, active: false });
 
   useEffect(() => {
     return () => {
@@ -86,10 +85,15 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
     el.style.transform = `perspective(${perspective}px) rotateX(${cur.rx.toFixed(
       2
     )}deg) rotateY(${cur.ry.toFixed(2)}deg) translate3d(0, 0, ${tz.toFixed(2)}px)`;
+    el.style.setProperty("--gx", `${cur.gx.toFixed(2)}%`);
+    el.style.setProperty("--gy", `${cur.gy.toFixed(2)}%`);
+    el.style.setProperty("--glare-opacity", disabled ? "0" : cur.hovered.toFixed(3));
 
     const settled =
       Math.abs(tgt.rx - cur.rx) < 0.04 &&
       Math.abs(tgt.ry - cur.ry) < 0.04 &&
+      Math.abs(tgt.gx - cur.gx) < 0.1 &&
+      Math.abs(tgt.gy - cur.gy) < 0.1 &&
       Math.abs(tgt.hovered - cur.hovered) < 0.01;
 
     if (!settled) {
@@ -97,10 +101,16 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
     } else {
       cur.rx = tgt.rx;
       cur.ry = tgt.ry;
+      cur.gx = tgt.gx;
+      cur.gy = tgt.gy;
       cur.hovered = tgt.hovered;
+      el.style.setProperty("--gx", `${tgt.gx.toFixed(2)}%`);
+      el.style.setProperty("--gy", `${tgt.gy.toFixed(2)}%`);
+      el.style.setProperty("--glare-opacity", disabled ? "0" : tgt.hovered.toFixed(3));
       if (tgt.hovered === 0) {
         el.style.transform = `perspective(${perspective}px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0px)`;
       }
+      el.style.willChange = "";
       frameRef.current = null;
     }
   };
@@ -131,14 +141,17 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
       gy: py * 100,
       hovered: 1,
     };
-    setGlarePos({ x: px * 100, y: py * 100, active: true });
+    el.style.willChange = "transform";
     ensureLoop();
   };
 
   const handleMouseLeave = (e: React.MouseEvent<HTMLDivElement>) => {
     onMouseLeave?.(e);
+    if (disabled || prefersReducedMotion()) return;
     targetRef.current = { rx: 0, ry: 0, gx: 50, gy: 50, hovered: 0 };
-    setGlarePos((prev) => ({ ...prev, active: false }));
+    if (cardRef.current) {
+      cardRef.current.style.willChange = "transform";
+    }
     ensureLoop();
   };
 
@@ -147,21 +160,25 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
       ref={cardRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      style={{
-        willChange: "transform",
-        transformStyle: "preserve-3d",
-        ...style,
-      }}
+      style={
+        {
+          transformStyle: "preserve-3d",
+          "--gx": "50%",
+          "--gy": "50%",
+          "--glare-opacity": "0",
+          ...style,
+        } as React.CSSProperties
+      }
       className={cn("relative", className)}
       {...props}
     >
       {/* Dynamic cursor-tracked 3D specular sheen */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-500 smooth-spring z-10"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] z-10"
         style={{
-          opacity: glarePos.active && !disabled ? 1 : 0,
-          background: `radial-gradient(420px circle at ${glarePos.x}% ${glarePos.y}%, ${glareColor}, transparent 62%)`,
+          opacity: disabled ? 0 : "var(--glare-opacity, 0)",
+          background: `radial-gradient(420px circle at var(--gx, 50%) var(--gy, 50%), ${glareColor}, transparent 62%)`,
         }}
       />
       {children}

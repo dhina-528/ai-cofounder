@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Lock, LogIn } from "lucide-react";
 import { useStartup } from "@/context/StartupContext";
 import { buttonVariants } from "@/components/ui/Button";
+import { SkeletonGrid } from "@/components/ui/Skeleton";
 
 interface WorkspacePlatformShellProps {
   title: string;
@@ -40,9 +41,7 @@ export const WorkspacePlatformShell: React.FC<WorkspacePlatformShellProps> = ({
       {demoAccessibleSlot}
 
       {!isHydrated ? (
-        <div className="rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.18)] p-8 text-center text-sm text-[#928a79] animate-pulse">
-          Loading workspace module...
-        </div>
+        <SkeletonGrid count={3} label={`Loading ${title}...`} />
       ) : !isAuthenticated || !activeWorkspaceId ? (
         <div className="rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.28)] p-8 text-center max-w-lg mx-auto my-8 space-y-4">
           <div className="w-12 h-12 rounded-[2px] bg-[#c9a84c]/15 border border-[rgba(201,168,76,0.35)] flex items-center justify-center mx-auto">

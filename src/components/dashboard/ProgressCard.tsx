@@ -146,7 +146,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         <GlassCard
           variant="accent-border"
           hasReflection
-          className="p-5 bg-gradient-to-r from-[#1a1a15] via-[#141410] to-[#1a1a15] border-[rgba(201,168,76,0.42)]"
+          className="p-5 bg-gradient-to-r from-[#1a1a15] via-[#141410] to-[#1a1a15] border-[rgba(201,168,76,0.42)] hover:border-[rgba(232,201,122,0.55)] transition-[border-color,box-shadow] duration-300 smooth-spring"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
@@ -179,7 +179,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       {/* Top Banner / Project Focus */}
       <GlassCard
         hasReflection
-        className="p-6 bg-gradient-to-r from-navy-900/90 via-navy-850 to-navy-900/80 border-slate-700/60"
+        className="p-6 bg-gradient-to-r from-navy-900/90 via-navy-850 to-navy-900/80 border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.44)] transition-[border-color,box-shadow] duration-300 smooth-spring"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
@@ -218,7 +218,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         </div>
 
         {/* Current Weekly Focus Highlight */}
-        <div className="mt-6 p-4 rounded-xl bg-navy-950/70 border border-brand-cyan/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="mt-6 p-4 rounded-xl bg-navy-950/70 border border-brand-cyan/20 hover:border-[rgba(201,168,76,0.42)] transition-colors duration-300 smooth-spring flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="p-2 rounded-lg bg-brand-cyan/10 text-brand-cyan shrink-0 mt-0.5">
               <Target className="w-4 h-4" />
@@ -241,7 +241,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       {/* Key Metric Gauges Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1 */}
-        <GlassCard className="p-4 bg-navy-900/60 border-slate-800">
+        <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-400">Roadmap Progress</span>
             <div className="p-1.5 rounded-lg bg-brand-violet/15 text-brand-violet">
@@ -265,7 +265,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         </GlassCard>
 
         {/* Metric 2 */}
-        <GlassCard className="p-4 bg-navy-900/60 border-slate-800">
+        <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-400">Validation Score</span>
             <div className="p-1.5 rounded-lg bg-brand-cyan/15 text-brand-cyan">
@@ -291,7 +291,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         </GlassCard>
 
         {/* Metric 3 */}
-        <GlassCard className="p-4 bg-navy-900/60 border-slate-800">
+        <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-400">Customer Discovery</span>
             <div className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400">
@@ -367,7 +367,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
         </GlassCard>
 
         {/* Metric 4 */}
-        <GlassCard className="p-4 bg-navy-900/60 border-slate-800">
+        <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.42)] transition-[border-color,box-shadow] duration-300 smooth-spring">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-400">Qualified Waitlist</span>
             <div className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400">
@@ -444,7 +444,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       </div>
 
       {/* 5-Pillar Evidence Readiness Breakdown */}
-      <GlassCard className="p-4 bg-navy-900/60 border-slate-800">
+      <GlassCard className="p-4 bg-navy-900/60 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] transition-[border-color,box-shadow] duration-300 smooth-spring">
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
             5-Pillar Evidence Readiness Breakdown
@@ -457,7 +457,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
           {evidenceReadiness.pillars.map((pillar) => (
             <div
               key={pillar.id}
-              className="p-3 rounded-[2px] bg-[#0d0d0b]/80 border border-[rgba(201,168,76,0.16)] space-y-1.5"
+              className="p-3 rounded-[2px] bg-[#0d0d0b]/80 border border-[rgba(201,168,76,0.16)] hover:border-[rgba(232,201,122,0.38)] transition-colors duration-300 smooth-spring space-y-1.5"
             >
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-semibold text-[#fbf7ef]">{pillar.label}</span>
@@ -478,7 +478,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       </GlassCard>
 
       {/* Blockers & Countermeasures */}
-      <GlassCard className="p-5 bg-navy-900/70 border-slate-800 space-y-4">
+      <GlassCard className="p-5 bg-navy-900/70 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] transition-[border-color,box-shadow] duration-300 smooth-spring space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <AlertOctagon className="w-4 h-4 text-amber-400" />
@@ -595,10 +595,10 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
                 <div
                   key={b.id}
                   data-resolved={isResolved ? "true" : "false"}
-                  className={`p-3.5 rounded-xl border space-y-2.5 transition-all ${
+                  className={`p-3.5 rounded-xl border space-y-2.5 transition-[border-color,opacity,background-color] duration-300 smooth-spring ${
                     isResolved
                       ? "bg-navy-950/40 border-emerald-500/30 opacity-75"
-                      : "bg-navy-950/80 border-slate-800"
+                      : "bg-navy-950/80 border-slate-800 hover:border-[rgba(201,168,76,0.36)]"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -680,7 +680,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ project }) => {
       </GlassCard>
 
       {/* Startup Intelligence (SWOT, Positioning, Pricing & Risks) */}
-      <GlassCard className="p-5 bg-navy-900/70 border-slate-800 space-y-4">
+      <GlassCard className="p-5 bg-navy-900/70 border-[rgba(201,168,76,0.16)] hover:border-[rgba(201,168,76,0.38)] transition-[border-color,box-shadow] duration-300 smooth-spring space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
             <Brain className="w-4 h-4 text-brand-violet" />

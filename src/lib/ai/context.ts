@@ -15,11 +15,38 @@ export function sanitizeUntrustedText(text: string | null | undefined, maxLen = 
     .trim();
 }
 
+const MEMORY_LIMIT = 12;
+
+const MEMORY_STOPWORDS = new Set([
+  "the", "and", "for", "that", "this", "with", "from", "your", "have", "has",
+  "will", "would", "could", "should", "what", "when", "where", "which", "who",
+  "how", "why", "can", "are", "was", "were", "been", "being", "but", "not",
+  "our", "their", "them", "they", "into", "about", "more", "some", "any",
+  "all", "also", "just", "than", "then", "there", "here", "does", "did",
+  "you", "its", "out", "over", "now", "need", "want", "make", "like", "help",
+]);
+
+function extractMemoryKeywords(query?: string): string[] {
+  if (!query) return [];
+  const seen = new Set<string>();
+  const keywords: string[] = [];
+  for (const token of query.toLowerCase().split(/[^a-z0-9]+/)) {
+    if (token.length < 3 || MEMORY_STOPWORDS.has(token) || seen.has(token)) {
+      continue;
+    }
+    seen.add(token);
+    keywords.push(token);
+    if (keywords.length >= 8) break;
+  }
+  return keywords;
+}
+
 export async function retrieveWorkspaceContext(
   workspaceId: string,
   userId: string,
   query?: string
 ): Promise<WorkspaceContextSnapshot> {
+  const keywords = extractMemoryKeywords(query);
   const [
     workspace,
     startup,
@@ -28,7 +55,7 @@ export async function retrieveWorkspaceContext(
     milestones,
     tasks,
     decisions,
-    memories,
+    matchedMemories,
     knowledgeDocs,
   ] = await Promise.all([
     prisma.workspace.findUnique({
@@ -62,12 +89,16 @@ export async function retrieveWorkspaceContext(
       where: {
         workspaceId,
         isArchived: false,
-        ...(query
-          ? { content: { contains: query.slice(0, 60), mode: "insensitive" } }
+        ...(keywords.length > 0
+          ? {
+              OR: keywords.map((kw) => ({
+                content: { contains: kw, mode: "insensitive" as const },
+              })),
+            }
           : {}),
       },
       orderBy: { updatedAt: "desc" },
-      take: 12,
+      take: MEMORY_LIMIT,
     }),
     prisma.knowledgeDocument.findMany({
       where: { workspaceId },
@@ -76,6 +107,26 @@ export async function retrieveWorkspaceContext(
       select: { id: true, title: true, docType: true, summary: true },
     }),
   ]);
+
+  let memories = matchedMemories;
+  if (keywords.length > 0 && memories.length < MEMORY_LIMIT) {
+    const existingIds = memories.map((m) => m.id);
+    const fallbackMemories = await prisma.memory.findMany({
+      where: {
+        workspaceId,
+        isArchived: false,
+        ...(existingIds.length > 0 ? { id: { notIn: existingIds } } : {}),
+      },
+      orderBy: { updatedAt: "desc" },
+      take: MEMORY_LIMIT - memories.length,
+    });
+    fallbackMemories.sort((a, b) => {
+      const aConfirmed = a.confidence === "CONFIRMED" ? 0 : 1;
+      const bConfirmed = b.confidence === "CONFIRMED" ? 0 : 1;
+      return aConfirmed - bConfirmed;
+    });
+    memories = [...memories, ...fallbackMemories].slice(0, MEMORY_LIMIT);
+  }
 
   const startupName = startup?.name || workspace?.name || "Startup Workspace";
   const stage = startup?.stage || workspace?.stage || "ideation";

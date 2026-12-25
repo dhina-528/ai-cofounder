@@ -362,17 +362,17 @@ export const DashboardSidebar: React.FC = () => {
                   href={link.href}
                   aria-current={isActive ? "page" : undefined}
                   onClick={onNavigate}
-                  className={`group flex items-center justify-between gap-2 px-3 py-2.5 rounded-[2px] text-xs font-medium transition-all ${
+                  className={`group flex items-center justify-between gap-2 px-3 py-2.5 rounded-[2px] text-xs font-medium transition-all duration-200 smooth-spring motion-reduce:transition-none ${
                     isActive
                       ? "bg-gradient-to-r from-[#c9a84c]/18 via-[#c9a84c]/6 to-transparent text-[#fbf7ef] border-l-2 border-[#c9a84c] font-semibold"
-                      : "text-[#928a79] hover:text-[#f5f0e8] hover:bg-[#141410]"
+                      : "text-[#928a79] hover:text-[#f5f0e8] hover:bg-[#141410] border-l-2 border-transparent hover:border-[rgba(201,168,76,0.32)]"
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Icon
                       aria-hidden="true"
-                      className={`w-4 h-4 shrink-0 ${
-                        isActive ? "text-[#e8c97a]" : "text-[#928a79]"
+                      className={`w-4 h-4 shrink-0 transition-transform duration-200 smooth-spring group-hover:translate-x-0.5 motion-reduce:transition-none ${
+                        isActive ? "text-[#e8c97a]" : "text-[#928a79] group-hover:text-[#c9a84c]"
                       }`}
                     />
                     <span className="truncate">{link.label}</span>
@@ -409,16 +409,16 @@ export const DashboardSidebar: React.FC = () => {
                   href={link.href}
                   aria-current={isActive ? "page" : undefined}
                   onClick={onNavigate}
-                  className={`group flex items-center gap-3 px-3 py-2 rounded-[2px] text-xs font-medium transition-all ${
+                  className={`group flex items-center gap-3 px-3 py-2 rounded-[2px] text-xs font-medium transition-all duration-200 smooth-spring motion-reduce:transition-none ${
                     isActive
                       ? "bg-gradient-to-r from-[#c9a84c]/18 via-[#c9a84c]/6 to-transparent text-[#fbf7ef] border-l-2 border-[#c9a84c] font-semibold"
-                      : "text-[#928a79] hover:text-[#f5f0e8] hover:bg-[#141410]"
+                      : "text-[#928a79] hover:text-[#f5f0e8] hover:bg-[#141410] border-l-2 border-transparent hover:border-[rgba(201,168,76,0.32)]"
                   }`}
                 >
                   <Icon
                     aria-hidden="true"
-                    className={`w-3.5 h-3.5 ${
-                      isActive ? "text-[#e8c97a]" : "text-[#928a79]"
+                    className={`w-3.5 h-3.5 transition-transform duration-200 smooth-spring group-hover:translate-x-0.5 motion-reduce:transition-none ${
+                      isActive ? "text-[#e8c97a]" : "text-[#928a79] group-hover:text-[#c9a84c]"
                     }`}
                   />
                   <span>{link.label}</span>
@@ -545,7 +545,7 @@ export const DashboardSidebar: React.FC = () => {
           <div
             aria-hidden="true"
             onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 bg-[#090907]/75 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#090907]/75 backdrop-blur-sm animate-fade-in motion-reduce:animate-none"
           />
           <aside
             ref={drawerRef}
@@ -553,7 +553,7 @@ export const DashboardSidebar: React.FC = () => {
             role="dialog"
             aria-modal="true"
             aria-label="Workspace sidebar"
-            className="relative z-10 w-72 max-w-[85vw] h-full bg-[#0d0d0b] border-r border-[rgba(201,168,76,0.24)] p-4 flex flex-col justify-between overflow-y-auto shadow-[0_28px_80px_rgba(0,0,0,0.65)]"
+            className="relative z-10 w-72 max-w-[85vw] h-full bg-[#0d0d0b] border-r border-[rgba(201,168,76,0.24)] p-4 flex flex-col justify-between overflow-y-auto shadow-[0_28px_80px_rgba(0,0,0,0.65)] animate-drawer-in motion-reduce:animate-none"
           >
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-[rgba(201,168,76,0.16)]">
               <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#c9a84c]">

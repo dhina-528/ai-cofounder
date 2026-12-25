@@ -150,6 +150,21 @@ export async function PUT(
     },
   });
 
+  await recordAuditEvent({
+    workspaceId,
+    userId: access.user.id,
+    action: "channel_integration.update",
+    entityType: "ChannelIntegration",
+    entityId: updated.id,
+    metadata: {
+      telegramEnabled: updated.telegramEnabled,
+      discordEnabled: updated.discordEnabled,
+      preferredLlmProvider: updated.preferredLlmProvider,
+      telegramTokenUpdated: input.telegramBotToken !== undefined,
+      discordWebhookUpdated: input.discordWebhookUrl !== undefined,
+    },
+  });
+
   return NextResponse.json(maskChannelIntegration(updated));
 }
 

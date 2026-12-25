@@ -582,6 +582,7 @@ export const ChatWindow: React.FC = () => {
       projectName: project.name,
       targetMarket: project.targetMarket,
       stage: project.stage,
+      stream: true,
     };
 
     if (!isAuthenticated) {
@@ -606,6 +607,21 @@ export const ChatWindow: React.FC = () => {
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), CHAT_FETCH_TIMEOUT_MS);
+    const streamMsgId = `ai-msg-${Date.now()}`;
+    let didStreamMessage = false;
+
+    const getSuggestedAction = (targetId: string): ExtendedChatMessage["suggestedAction"] => {
+      if (targetId === "scout-validation") {
+        return { label: "Run Scout Discovery Routine", route: "/agents" };
+      }
+      if (targetId === "pulse-growth") {
+        return { label: "View Growth Routines", route: "/agents" };
+      }
+      if (targetId === "nexus-product") {
+        return { label: "Run Scope Reduction Audit", route: "/agents" };
+      }
+      return { label: "Open Founder Dashboard", route: "/dashboard" };
+    };
 
     fetch("/api/chat", {
       method: "POST",
@@ -645,6 +661,85 @@ export const ChatWindow: React.FC = () => {
 
           throw new Error(serverError || `API returned HTTP ${res.status}`);
         }
+
+        const responseContentType = (res.headers.get("content-type") || "").toLowerCase();
+        if (responseContentType.includes("text/plain") && res.body) {
+          const streamThreadId = res.headers.get("x-chat-thread-id");
+          if (streamThreadId && selectedAgentIdRef.current === targetAgentId) {
+            setThreadId(streamThreadId);
+          }
+          const streamMode = res.headers.get("x-chat-mode") || "live_llm";
+          const streamProvider = res.headers.get("x-chat-provider") || undefined;
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          const suggestedAction = getSuggestedAction(currentAgent?.id || targetAgentId);
+          const timestamp = new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+          let accumulatedText = "";
+
+          didStreamMessage = true;
+          if (selectedAgentIdRef.current === targetAgentId) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: streamMsgId,
+                sender: "ai",
+                agentName: currentAgent?.displayName,
+                agentRole: currentAgent?.role,
+                agentAvatar: currentAgent?.avatar,
+                mode: streamMode,
+                provider: streamProvider,
+                text: "",
+                timestamp,
+                suggestedAction,
+              },
+            ]);
+          }
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) {
+              accumulatedText += decoder.decode(value, { stream: true });
+              if (selectedAgentIdRef.current === targetAgentId) {
+                const nextText = accumulatedText;
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === streamMsgId ? { ...m, text: nextText } : m))
+                );
+              }
+            }
+          }
+          accumulatedText += decoder.decode();
+
+          const finalStreamMsg: ExtendedChatMessage = {
+            id: streamMsgId,
+            sender: "ai",
+            agentName: currentAgent?.displayName,
+            agentRole: currentAgent?.role,
+            agentAvatar: currentAgent?.avatar,
+            mode: streamMode,
+            provider: streamProvider,
+            text: accumulatedText,
+            timestamp,
+            suggestedAction,
+          };
+
+          if (selectedAgentIdRef.current === targetAgentId) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === streamMsgId ? finalStreamMsg : m))
+            );
+            if (!isAuthenticated) {
+              writeDemoMessages(targetAgentId, [...nextWithUser, finalStreamMsg]);
+            }
+            if (autoSpeakRef.current && accumulatedText.trim()) {
+              void handleToggleSpeak(finalStreamMsg);
+            }
+          }
+          return null;
+        }
+
         const data = await res.json();
         if (typeof data?.threadId === "string" && selectedAgentIdRef.current === targetAgentId) {
           setThreadId(data.threadId);
@@ -669,6 +764,9 @@ export const ChatWindow: React.FC = () => {
         };
       })
       .catch((err) => {
+        if (didStreamMessage && selectedAgentIdRef.current === targetAgentId) {
+          setMessages((prev) => prev.filter((m) => m.id !== streamMsgId));
+        }
         if (err instanceof HttpChatError) {
           setChatError(err.message);
           return null;
@@ -704,20 +802,10 @@ export const ChatWindow: React.FC = () => {
       })
       .then((reply) => {
         if (!reply) return;
-        const targetId = currentAgent?.id || targetAgentId;
-        let suggestedAction: ExtendedChatMessage["suggestedAction"] = undefined;
-        if (targetId === "scout-validation") {
-          suggestedAction = { label: "Run Scout Discovery Routine", route: "/agents" };
-        } else if (targetId === "pulse-growth") {
-          suggestedAction = { label: "View Growth Routines", route: "/agents" };
-        } else if (targetId === "nexus-product") {
-          suggestedAction = { label: "Run Scope Reduction Audit", route: "/agents" };
-        } else {
-          suggestedAction = { label: "Open Founder Dashboard", route: "/dashboard" };
-        }
+        const suggestedAction = getSuggestedAction(currentAgent?.id || targetAgentId);
 
         const aiMsg: ExtendedChatMessage = {
-          id: `ai-msg-${Date.now()}`,
+          id: streamMsgId,
           sender: "ai",
           agentName: reply.agentName,
           agentRole: reply.agentRole,

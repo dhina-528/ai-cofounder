@@ -119,20 +119,20 @@ export default function RegisterPage() {
             variant="elevated"
             hasReflection
             glow="subtle"
-            className="w-full max-w-md p-6 sm:p-8"
+            className="animate-card-enter motion-reduce:animate-none w-full max-w-md p-6 sm:p-8"
           >
             <div className="mb-6 text-center space-y-2">
               <div className="flex justify-center mb-1">
                 <BrandLogo size="lg" showWordmark={false} />
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-violet/15 border border-brand-violet/30 text-xs font-semibold text-violet-300">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[2px] bg-[#c9a84c]/10 border border-[rgba(201,168,76,0.28)] text-[11px] font-mono uppercase tracking-[0.12em] text-[#e8c97a]">
                 <Rocket className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Launch Your Workspace</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#fbf7ef] tracking-tight">
                 Create your founder account
               </h1>
-              <p className="text-xs sm:text-sm text-slate-400">
+              <p className="text-xs sm:text-sm text-[#928a79]">
                 Get a private startup workspace with a 90-day roadmap and autonomous co-founder agents.
               </p>
             </div>
@@ -141,7 +141,7 @@ export default function RegisterPage() {
               <div
                 role="alert"
                 aria-live="polite"
-                className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-300"
+                className="mb-5 flex items-start gap-2.5 rounded-[2px] border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-300"
               >
                 <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
@@ -152,13 +152,13 @@ export default function RegisterPage() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="register-name"
-                  className="block text-xs font-medium text-slate-300"
+                  className="block text-xs font-medium text-[#d4cfc4]"
                 >
                   Full name
                 </label>
                 <div className="relative">
                   <User
-                    className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-4 h-4 text-[#928a79] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
@@ -171,7 +171,7 @@ export default function RegisterPage() {
                     onChange={(e) => setName(e.target.value)}
                     aria-invalid={Boolean(error && !name.trim())}
                     placeholder="Alex Vance"
-                    className="w-full rounded-xl bg-navy-950/80 border border-slate-700/70 pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-cyan/50 focus:border-brand-cyan transition-colors"
+                    className="w-full rounded-[2px] bg-[#0d0d0b]/90 border border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.38)] pl-10 pr-4 py-2.5 text-sm text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:ring-1 focus:ring-[#e8c97a]/40 focus:border-[#e8c97a] transition-colors duration-200 smooth-spring"
                   />
                 </div>
               </div>
@@ -179,13 +179,13 @@ export default function RegisterPage() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="register-email"
-                  className="block text-xs font-medium text-slate-300"
+                  className="block text-xs font-medium text-[#d4cfc4]"
                 >
                   Work or founder email
                 </label>
                 <div className="relative">
                   <Mail
-                    className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-4 h-4 text-[#928a79] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
@@ -198,7 +198,7 @@ export default function RegisterPage() {
                     onChange={(e) => setEmail(e.target.value)}
                     aria-invalid={Boolean(error)}
                     placeholder="alex@synthetix.ai"
-                    className="w-full rounded-xl bg-navy-950/80 border border-slate-700/70 pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-cyan/50 focus:border-brand-cyan transition-colors"
+                    className="w-full rounded-[2px] bg-[#0d0d0b]/90 border border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.38)] pl-10 pr-4 py-2.5 text-sm text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:ring-1 focus:ring-[#e8c97a]/40 focus:border-[#e8c97a] transition-colors duration-200 smooth-spring"
                   />
                 </div>
               </div>
@@ -206,13 +206,13 @@ export default function RegisterPage() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="register-password"
-                  className="block text-xs font-medium text-slate-300"
+                  className="block text-xs font-medium text-[#d4cfc4]"
                 >
                   Password
                 </label>
                 <div className="relative">
                   <Lock
-                    className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-4 h-4 text-[#928a79] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
@@ -227,13 +227,13 @@ export default function RegisterPage() {
                     aria-describedby="register-password-hint"
                     aria-invalid={Boolean(error && password.length < 8)}
                     placeholder="At least 8 characters"
-                    className="w-full rounded-xl bg-navy-950/80 border border-slate-700/70 pl-10 pr-10 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-cyan/50 focus:border-brand-cyan transition-colors"
+                    className="w-full rounded-[2px] bg-[#0d0d0b]/90 border border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.38)] pl-10 pr-10 py-2.5 text-sm text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:ring-1 focus:ring-[#e8c97a]/40 focus:border-[#e8c97a] transition-colors duration-200 smooth-spring"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 focus:outline-none focus:text-brand-cyan p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#928a79] hover:text-[#f5f0e8] focus:outline-none focus:text-[#e8c97a] p-1 transition-colors"
                   >
                     {showPassword ? (
                       <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -242,7 +242,7 @@ export default function RegisterPage() {
                     )}
                   </button>
                 </div>
-                <p id="register-password-hint" className="text-[11px] text-slate-500">
+                <p id="register-password-hint" className="text-[11px] text-[#928a79]">
                   Use 8 to 128 characters.
                 </p>
               </div>
@@ -259,7 +259,7 @@ export default function RegisterPage() {
               </Button>
             </form>
 
-            <div className="mt-6 pt-5 border-t border-slate-800/80 space-y-3">
+            <div className="mt-6 pt-5 border-t border-[rgba(201,168,76,0.16)] space-y-3">
               <Link
                 href="/dashboard"
                 className={buttonVariants({
@@ -268,15 +268,15 @@ export default function RegisterPage() {
                   className: "w-full",
                 })}
               >
-                <Compass className="w-4 h-4 text-brand-cyan" aria-hidden="true" />
+                <Compass className="w-4 h-4 text-[#e8c97a]" aria-hidden="true" />
                 <span>Continue in Live Demo</span>
               </Link>
 
-              <p className="text-center text-xs text-slate-400">
+              <p className="text-center text-xs text-[#928a79]">
                 Already have an account?{" "}
                 <Link
                   href="/login"
-                  className="text-brand-cyan hover:text-brand-cyanGlow font-medium underline-offset-4 hover:underline"
+                  className="text-[#c9a84c] hover:text-[#e8c97a] font-medium underline-offset-4 hover:underline transition-colors"
                 >
                   Sign in
                 </Link>

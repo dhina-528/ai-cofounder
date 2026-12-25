@@ -38,7 +38,7 @@ function renderArchetypeSculpture(
         <div className="relative w-12 h-12 preserve-3d flex items-center justify-center">
           <div
             className={cn(
-              "absolute -inset-0.5 rounded-full border-2 animate-orbit-slow",
+              "absolute -inset-0.5 rounded-full border-2 animate-orbit-slow motion-reduce:animate-none",
               animPause,
               speedFast
             )}
@@ -51,21 +51,21 @@ function renderArchetypeSculpture(
           </div>
           <div
             className={cn(
-              "absolute inset-1 rounded-full border border-dashed animate-orbit-reverse",
+              "absolute inset-1 rounded-full border border-dashed animate-orbit-reverse motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: "#e8c97add" }}
           />
           <div
             className={cn(
-              "absolute inset-2.5 rounded-full border animate-spin-3d-slow",
+              "absolute inset-2.5 rounded-full border animate-spin-3d-slow motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: `${color}88` }}
           />
           <div
             className={cn(
-              "w-4 h-4 rotate-45 border border-[#fbf7ef]/90 animate-float-3d",
+              "w-4 h-4 rotate-45 border border-[#fbf7ef]/90 animate-float-3d motion-reduce:animate-none",
               animPause
             )}
             style={{
@@ -83,14 +83,14 @@ function renderArchetypeSculpture(
         <div className="relative w-12 h-12 preserve-3d flex items-center justify-center">
           <div
             className={cn(
-              "absolute -inset-0.5 rounded-full border animate-orbit-slow",
+              "absolute -inset-0.5 rounded-full border animate-orbit-slow motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: `${color}bb` }}
           />
           <div
             className={cn(
-              "absolute inset-0 rounded-full border border-dashed animate-orbit-reverse",
+              "absolute inset-0 rounded-full border border-dashed animate-orbit-reverse motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: "#e8c97a88" }}
@@ -103,18 +103,18 @@ function renderArchetypeSculpture(
             }}
           >
             <div
-              className={cn("w-full h-full animate-radar-sweep", animPause)}
+              className={cn("w-full h-full animate-radar-sweep motion-reduce:animate-none", animPause)}
               style={{
                 background: `conic-gradient(from 0deg, ${color}cc 0deg, ${color}24 65deg, transparent 105deg)`,
               }}
             />
             <span
-              className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full animate-ping"
+              className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full animate-ping motion-reduce:animate-none"
               style={{ backgroundColor: "#e8c97a" }}
             />
           </div>
           <span
-            className="w-2.5 h-2.5 rounded-full animate-pulse"
+            className="w-2.5 h-2.5 rounded-full animate-pulse motion-reduce:animate-none"
             style={{
               backgroundColor: "#fbf7ef",
               boxShadow: `0 0 14px ${color}`,
@@ -130,28 +130,28 @@ function renderArchetypeSculpture(
         <div className="relative w-12 h-12 preserve-3d flex items-center justify-center">
           <div
             className={cn(
-              "absolute inset-0.5 rounded-full border-2 animate-pulse-ring",
+              "absolute inset-0.5 rounded-full border-2 animate-pulse-ring motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: `${color}dd` }}
           />
           <div
             className={cn(
-              "absolute inset-0.5 rounded-full border animate-pulse-ring",
+              "absolute inset-0.5 rounded-full border animate-pulse-ring motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: "#e8c97abb", animationDelay: "0.9s" }}
           />
           <div
             className={cn(
-              "absolute inset-0.5 rounded-full border animate-pulse-ring",
+              "absolute inset-0.5 rounded-full border animate-pulse-ring motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: `${color}99`, animationDelay: "1.8s" }}
           />
           <div
             className={cn(
-              "w-5 h-5 rounded-full flex items-center justify-center animate-float-3d border border-white/60",
+              "w-5 h-5 rounded-full flex items-center justify-center animate-float-3d motion-reduce:animate-none border border-white/60",
               animPause
             )}
             style={{
@@ -170,7 +170,7 @@ function renderArchetypeSculpture(
         <div className="relative w-12 h-12 perspective-1200 flex items-center justify-center">
           <div
             className={cn(
-              "relative w-7 h-7 preserve-3d animate-cube-spin",
+              "relative w-7 h-7 preserve-3d animate-cube-spin motion-reduce:animate-none",
               animPause
             )}
           >
@@ -194,7 +194,7 @@ function renderArchetypeSculpture(
               />
             ))}
             <div
-              className="absolute inset-2 rounded-[2px] animate-glow-breathe"
+              className="absolute inset-2 rounded-[2px] animate-glow-breathe motion-reduce:animate-none"
               style={{
                 backgroundColor: color,
                 boxShadow: `0 0 16px ${color}`,
@@ -210,14 +210,14 @@ function renderArchetypeSculpture(
         <div className="relative w-12 h-12 preserve-3d flex items-center justify-center">
           <div
             className={cn(
-              "absolute -inset-0.5 rounded-full border animate-orbit-reverse",
+              "absolute -inset-0.5 rounded-full border animate-orbit-reverse motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: `${color}aa` }}
           />
           <div
             className={cn(
-              "absolute inset-1 rounded-full border border-dashed animate-orbit-slow",
+              "absolute inset-1 rounded-full border border-dashed animate-orbit-slow motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: "#e8c97a88" }}
@@ -230,7 +230,7 @@ function renderArchetypeSculpture(
               <span
                 key={bar}
                 className={cn(
-                  "w-1 rounded-[1px] origin-bottom animate-bars-eq",
+                  "w-1 rounded-[1px] origin-bottom animate-bars-eq motion-reduce:animate-none",
                   animPause
                 )}
                 style={{
@@ -254,21 +254,21 @@ function renderArchetypeSculpture(
         <div className="relative w-12 h-12 preserve-3d flex items-center justify-center">
           <div
             className={cn(
-              "absolute inset-0 rotate-45 border-2 animate-orbit-slow",
+              "absolute inset-0 rotate-45 border-2 animate-orbit-slow motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: `${color}dd`, borderRadius: "6px", boxShadow: `0 0 14px ${color}55` }}
           />
           <div
             className={cn(
-              "absolute inset-1.5 border animate-orbit-reverse",
+              "absolute inset-1.5 border animate-orbit-reverse motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: "#e8c97add", borderRadius: "4px" }}
           />
           <div
             className={cn(
-              "w-5 h-5 rounded-[3px] border border-[#fbf7ef]/75 flex items-center justify-center animate-spin-3d-slow",
+              "w-5 h-5 rounded-[3px] border border-[#fbf7ef]/75 flex items-center justify-center animate-spin-3d-slow motion-reduce:animate-none",
               animPause
             )}
             style={{
@@ -286,7 +286,7 @@ function renderArchetypeSculpture(
         <div className="relative w-12 h-12 preserve-3d flex items-center justify-center">
           <div
             className={cn(
-              "absolute inset-0 rounded-full border animate-orbit-slow",
+              "absolute inset-0 rounded-full border animate-orbit-slow motion-reduce:animate-none",
               animPause
             )}
             style={{ borderColor: `${color}aa` }}
@@ -323,7 +323,7 @@ export const AssistantAvatar3D: React.FC<AssistantAvatar3DProps> = ({
         "relative flex items-center justify-center rounded-xl border preserve-3d select-none transition-all duration-500 smooth-spring",
         dims.box,
         isPaused
-          ? "bg-[#0d0d0b]/80 border-slate-700/60 opacity-60"
+          ? "bg-[#0d0d0b]/80 border-[rgba(201,168,76,0.14)] opacity-60"
           : isEnergized
           ? "bg-[#141410]/95 border-[#e8c97a]/55 shadow-[0_0_24px_rgba(201,168,76,0.22)]"
           : "bg-[#0d0d0b]/90 border-[rgba(201,168,76,0.28)]",

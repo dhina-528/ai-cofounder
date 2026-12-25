@@ -29,6 +29,12 @@ const investorSchema = z.object({
   notes: z.string().max(2000).optional(),
 });
 
+const launchPatchSchema = z.object({
+  entity: z.literal("launch"),
+  id: z.string().trim().min(1, "Launch item id is required"),
+  status: z.string().trim().min(1, "Status is required").max(40),
+});
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ workspaceId: string }> }
@@ -130,17 +136,20 @@ export async function PATCH(
   if (!access.ok) return access.response;
 
   const body = await request.json().catch(() => null);
-  if (
-    body?.entity === "launch" &&
-    typeof body.id === "string" &&
-    typeof body.status === "string"
-  ) {
-    await prisma.launchItem.updateMany({
-      where: { id: body.id, workspaceId },
-      data: { status: body.status },
-    });
-    return NextResponse.json({ ok: true });
+  const parsed = launchPatchSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid update." },
+      { status: 400 }
+    );
   }
 
-  return NextResponse.json({ error: "Invalid update." }, { status: 400 });
+  const updated = await prisma.launchItem.updateMany({
+    where: { id: parsed.data.id, workspaceId },
+    data: { status: parsed.data.status },
+  });
+  if (updated.count === 0) {
+    return NextResponse.json({ error: "Launch item not found." }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true });
 }

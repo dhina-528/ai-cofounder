@@ -6,6 +6,7 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   useRef,
   ReactNode,
 } from "react";
@@ -557,14 +558,20 @@ export function applyScopeReductionBonus(
 const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { data: session, status: sessionStatus } = useSession();
   const isAuthenticated = sessionStatus === "authenticated";
-  const user: SessionUserSummary | null =
-    isAuthenticated && session?.user
-      ? {
-          id: session.user.id,
-          name: session.user.name ?? null,
-          email: session.user.email ?? null,
-        }
-      : null;
+  const sessionUserId = session?.user?.id;
+  const sessionUserName = session?.user?.name ?? null;
+  const sessionUserEmail = session?.user?.email ?? null;
+  const user: SessionUserSummary | null = useMemo(
+    () =>
+      isAuthenticated && session?.user
+        ? {
+            id: sessionUserId,
+            name: sessionUserName,
+            email: sessionUserEmail,
+          }
+        : null,
+    [isAuthenticated, session?.user, sessionUserId, sessionUserName, sessionUserEmail]
+  );
 
   const [project, setProject] = useState<StartupProject>(initialStartupProject);
   const [milestones, setMilestones] = useState<Milestone[]>(initialMilestones);
@@ -2847,65 +2854,123 @@ ${
     }
   }, [project, tasks]);
 
+  const contextValue = useMemo<StartupContextType>(
+    () => ({
+      project,
+      milestones,
+      tasks,
+      agents,
+      executionLogs,
+      artifacts,
+      aiClone,
+      orgKnowledge,
+      integrations,
+      onboardingData,
+      onboardingCompleted,
+      tailoredAnalysis,
+      pendingActions,
+      intelligenceReport,
+      isGeneratingIntelligence,
+      isHydrated,
+      isAuthenticated,
+      user,
+      workspaces,
+      activeWorkspaceId,
+      hasLegacyLocalData,
+      isImportingLocalData,
+      switchWorkspace,
+      importLegacyLocalData,
+      dismissLegacyLocalData,
+      createProjectFromOnboarding,
+      analyzeAndCreateProjectFromOnboarding,
+      toggleTaskStatus,
+      updateTaskDependencies,
+      addTask,
+      deleteTask,
+      addMilestoneDeliverable,
+      runAdaptiveReschedule,
+      updateProject,
+      saveAndRunProjectMonitor,
+      addBlocker,
+      toggleBlockerResolved,
+      deleteBlocker,
+      runStandingRoutine,
+      runSkill,
+      generateIntelligence,
+      resolvePendingAction,
+      toggleAgentEnabled,
+      addCustomAgent,
+      addArtifact,
+      deleteArtifact,
+      updateAiClone,
+      updateOrgKnowledge,
+      updateIntegrations,
+      applyImportedAiProject,
+      resetToDemo,
+      exportBlueprintJSON,
+      exportInvestorUpdateMarkdown,
+      exportGitHubIssuesCSV,
+    }),
+    [
+      project,
+      milestones,
+      tasks,
+      agents,
+      executionLogs,
+      artifacts,
+      aiClone,
+      orgKnowledge,
+      integrations,
+      onboardingData,
+      onboardingCompleted,
+      tailoredAnalysis,
+      pendingActions,
+      intelligenceReport,
+      isGeneratingIntelligence,
+      isHydrated,
+      isAuthenticated,
+      user,
+      workspaces,
+      activeWorkspaceId,
+      hasLegacyLocalData,
+      isImportingLocalData,
+      switchWorkspace,
+      importLegacyLocalData,
+      dismissLegacyLocalData,
+      createProjectFromOnboarding,
+      analyzeAndCreateProjectFromOnboarding,
+      toggleTaskStatus,
+      updateTaskDependencies,
+      addTask,
+      deleteTask,
+      addMilestoneDeliverable,
+      runAdaptiveReschedule,
+      updateProject,
+      saveAndRunProjectMonitor,
+      addBlocker,
+      toggleBlockerResolved,
+      deleteBlocker,
+      runStandingRoutine,
+      runSkill,
+      generateIntelligence,
+      resolvePendingAction,
+      toggleAgentEnabled,
+      addCustomAgent,
+      addArtifact,
+      deleteArtifact,
+      updateAiClone,
+      updateOrgKnowledge,
+      updateIntegrations,
+      applyImportedAiProject,
+      resetToDemo,
+      exportBlueprintJSON,
+      exportInvestorUpdateMarkdown,
+      exportGitHubIssuesCSV,
+    ]
+  );
+
   return (
-    <StartupContext.Provider
-      value={{
-        project,
-        milestones,
-        tasks,
-        agents,
-        executionLogs,
-        artifacts,
-        aiClone,
-        orgKnowledge,
-        integrations,
-        onboardingData,
-        onboardingCompleted,
-        tailoredAnalysis,
-        pendingActions,
-        intelligenceReport,
-        isGeneratingIntelligence,
-        isHydrated,
-        isAuthenticated,
-        user,
-        workspaces,
-        activeWorkspaceId,
-        hasLegacyLocalData,
-        isImportingLocalData,
-        switchWorkspace,
-        importLegacyLocalData,
-        dismissLegacyLocalData,
-        createProjectFromOnboarding,
-        analyzeAndCreateProjectFromOnboarding,
-        toggleTaskStatus,
-        updateTaskDependencies,
-        addTask,
-        deleteTask,
-        addMilestoneDeliverable,
-        runAdaptiveReschedule,
-        updateProject,
-        saveAndRunProjectMonitor,
-        addBlocker,
-        toggleBlockerResolved,
-        deleteBlocker,
-        runStandingRoutine,
-        runSkill,
-        generateIntelligence,
-        resolvePendingAction,
-        toggleAgentEnabled,
-        addCustomAgent,
-        addArtifact,
-        deleteArtifact,
-        updateAiClone,
-        updateOrgKnowledge,
-        updateIntegrations,
-        applyImportedAiProject,
-        resetToDemo,
-        exportBlueprintJSON,
-        exportInvestorUpdateMarkdown,
-        exportGitHubIssuesCSV,
-      }}
-    >
+    <StartupContext.Provider value={contextValue}>
       {children}
     </StartupContext.Provider>
   );

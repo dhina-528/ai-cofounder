@@ -112,6 +112,74 @@ function isGoogleModelFallbackError(err: unknown): boolean {
   );
 }
 
+function isTransientProviderError(
+  err: unknown,
+  allowRateLimit: boolean
+): boolean {
+  if (!err || typeof err !== "object") return false;
+  const statusCode =
+    "statusCode" in err && typeof err.statusCode === "number"
+      ? err.statusCode
+      : undefined;
+  if (statusCode === 502 || statusCode === 503 || statusCode === 504) {
+    return true;
+  }
+  if (allowRateLimit && statusCode === 429) {
+    return true;
+  }
+  const message =
+    err instanceof Error
+      ? err.message
+      : "message" in err && typeof err.message === "string"
+      ? err.message
+      : "";
+  if (allowRateLimit && /rate limit|too many requests|quota/i.test(message)) {
+    return true;
+  }
+  return /econnreset|etimedout|bad gateway|gateway timeout|temporarily unavailable|overloaded/i.test(
+    message
+  );
+}
+
+async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    throw signal.reason ?? new Error("Operation aborted");
+  }
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new Error("Operation aborted"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function runWithTransientRetry<T>(
+  fn: () => Promise<T>,
+  options: {
+    allowRateLimit: boolean;
+    abortSignal?: AbortSignal;
+    retryDelayMs?: number;
+  }
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (
+      options.abortSignal?.aborted ||
+      !isTransientProviderError(err, options.allowRateLimit)
+    ) {
+      throw err;
+    }
+    await sleepWithAbort(options.retryDelayMs ?? 200, options.abortSignal);
+    return await fn();
+  }
+}
+
 export function normalizeProviderName(
   provider?: string | null
 ): CanonicalAiProvider | null {
@@ -298,9 +366,16 @@ export async function generateTextWithRouting(
           ...(abortSignal ? { abortSignal } : {}),
         };
 
-        const result = params.messages
-          ? await generateText({ ...baseCall, messages: params.messages })
-          : await generateText({ ...baseCall, prompt: params.prompt ?? "" });
+        const result = await runWithTransientRetry(
+          () =>
+            params.messages
+              ? generateText({ ...baseCall, messages: params.messages })
+              : generateText({ ...baseCall, prompt: params.prompt ?? "" }),
+          {
+            allowRateLimit: order.length === 1,
+            abortSignal,
+          }
+        );
 
         const text = result.text?.trim();
         if (!text) {
@@ -396,16 +471,23 @@ export async function generateStructuredWithRouting<TSchema extends z.ZodTypeAny
           ? AbortSignal.timeout(params.timeoutMs)
           : undefined;
 
-        const result = await generateText({
-          model: resolved.model,
-          system: params.system,
-          prompt: params.prompt,
-          output: Output.object({ schema: params.schema }),
-          maxOutputTokens: params.maxOutputTokens ?? 1800,
-          temperature: params.temperature ?? 0.4,
-          maxRetries: 0,
-          ...(abortSignal ? { abortSignal } : {}),
-        });
+        const result = await runWithTransientRetry(
+          () =>
+            generateText({
+              model: resolved.model,
+              system: params.system,
+              prompt: params.prompt,
+              output: Output.object({ schema: params.schema }),
+              maxOutputTokens: params.maxOutputTokens ?? 1800,
+              temperature: params.temperature ?? 0.4,
+              maxRetries: 0,
+              ...(abortSignal ? { abortSignal } : {}),
+            }),
+          {
+            allowRateLimit: order.length === 1,
+            abortSignal,
+          }
+        );
 
         const parsed = params.schema.safeParse(result.output);
         if (!parsed.success) {
@@ -831,13 +913,21 @@ export async function generateTextAI(params: {
     for (const modelId of getCandidateModelIds(provider, primaryModelId)) {
       try {
         const { model } = buildLanguageModel(provider, modelId, params.byokKeys);
-        const result = await generateText({
-          model,
-          system: params.system,
-          prompt: params.prompt,
-          maxOutputTokens: params.maxOutputTokens ?? 1800,
-          abortSignal: AbortSignal.timeout(45_000),
-        });
+        const abortSignal = AbortSignal.timeout(45_000);
+        const result = await runWithTransientRetry(
+          () =>
+            generateText({
+              model,
+              system: params.system,
+              prompt: params.prompt,
+              maxOutputTokens: params.maxOutputTokens ?? 1800,
+              abortSignal,
+            }),
+          {
+            allowRateLimit: ordered.length === 1,
+            abortSignal,
+          }
+        );
         const promptTokens = result.usage?.inputTokens ?? 0;
         const completionTokens = result.usage?.outputTokens ?? 0;
         await recordUsage({
@@ -899,14 +989,22 @@ export async function generateStructuredAI<T extends z.ZodTypeAny>(params: {
     for (const modelId of getCandidateModelIds(provider, primaryModelId)) {
       try {
         const { model } = buildLanguageModel(provider, modelId, params.byokKeys);
-        const result = await generateText({
-          model,
-          system: params.system,
-          prompt: params.prompt,
-          output: Output.object({ schema: params.schema }),
-          maxOutputTokens: 3200,
-          abortSignal: AbortSignal.timeout(55_000),
-        });
+        const abortSignal = AbortSignal.timeout(55_000);
+        const result = await runWithTransientRetry(
+          () =>
+            generateText({
+              model,
+              system: params.system,
+              prompt: params.prompt,
+              output: Output.object({ schema: params.schema }),
+              maxOutputTokens: 3200,
+              abortSignal,
+            }),
+          {
+            allowRateLimit: ordered.length === 1,
+            abortSignal,
+          }
+        );
         const parsed = params.schema.safeParse(result.output);
         if (!parsed.success) {
           throw new Error(

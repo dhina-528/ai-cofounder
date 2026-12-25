@@ -5,6 +5,7 @@ import { Lightbulb, Sparkles, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
+import { SkeletonGrid } from "@/components/ui/Skeleton";
 import { useStartup } from "@/context/StartupContext";
 
 const INTEL_TYPES = [
@@ -40,16 +41,35 @@ export default function IntelligencePage() {
   const [selectedType, setSelectedType] = useState<string>("IDEA_VALIDATION");
   const [focusPrompt, setFocusPrompt] = useState("");
   const [generating, setGenerating] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!activeWorkspaceId) return;
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/intelligence`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
+    if (!activeWorkspaceId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/intelligence`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Unable to load intelligence reports.");
+        setLoadFailed(true);
+        return;
+      }
       const data = await res.json();
       setReports(data.reports || []);
+      setError(null);
+    } catch {
+      setError("Network error loading intelligence reports.");
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
     }
   }, [activeWorkspaceId]);
 
@@ -90,10 +110,21 @@ export default function IntelligencePage() {
       {error && (
         <div
           role="alert"
-          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3"
         >
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          {loadFailed && (
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="shrink-0 px-2.5 py-1 rounded-[2px] border border-[rgba(201,168,76,0.38)] bg-[#0d0d0b] text-[11px] font-mono text-[#e8c97a] hover:border-[#e8c97a] transition-colors duration-200 smooth-spring"
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
 
@@ -131,15 +162,21 @@ export default function IntelligencePage() {
         </form>
       </GlassCard>
 
-      <div className="space-y-4">
-        {reports.length === 0 ? (
-          <GlassCard className="p-8 text-center text-sm text-[#928a79]">
-            <Lightbulb className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
-            No intelligence reports generated yet. Select an analysis module above to begin.
-          </GlassCard>
-        ) : (
-          reports.map((r) => (
-            <GlassCard key={r.id} className="p-6 space-y-4">
+      {loading && reports.length === 0 ? (
+        <SkeletonGrid count={3} label="Loading intelligence reports..." />
+      ) : (
+        <div className="space-y-4">
+          {reports.length === 0 ? (
+            <GlassCard className="p-8 text-center text-sm text-[#928a79] animate-card-enter motion-reduce:animate-none">
+              <Lightbulb className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
+              No intelligence reports generated yet. Select an analysis module above to begin.
+            </GlassCard>
+          ) : (
+            reports.map((r) => (
+              <GlassCard
+                key={r.id}
+                className="p-6 space-y-4 animate-card-enter motion-reduce:animate-none"
+              >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] font-mono font-bold uppercase text-[#e8c97a]">
@@ -176,7 +213,8 @@ export default function IntelligencePage() {
             </GlassCard>
           ))
         )}
-      </div>
+        </div>
+      )}
     </WorkspacePlatformShell>
   );
 }

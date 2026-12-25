@@ -41,16 +41,16 @@ const CHIPS = ["AI startup", "marketplace", "online course", "nonprofit"];
 export const IntegrationsMarquee: React.FC = () => {
   return (
     <section className="py-12 border-b border-[rgba(201,168,76,0.14)] bg-[#0d0d0b]/60 overflow-hidden">
-      <p className="text-[11px] font-mono font-medium uppercase tracking-[0.2em] text-[#928a79] text-center mb-7 px-5">
+      <p className="text-[11px] font-mono font-medium uppercase tracking-[0.2em] text-[#928a79] text-center mb-7 px-5 animate-card-enter motion-reduce:animate-none">
         Works with 60+ tools you already use
       </p>
       <div className="mask-edges marquee-pause overflow-hidden">
-        <div className="flex w-max animate-marquee-slow">
+        <div className="flex w-max animate-marquee-slow motion-reduce:animate-none">
           <div className="flex items-center">
             {TOOLS.map((tool, i) => (
               <div
                 key={`primary-${tool}-${i}`}
-                className="mx-6 sm:mx-10 flex items-center gap-2.5 text-sm sm:text-base font-sans font-medium text-[#d4cfc4]/75 hover:text-[#e8c97a] transition-colors whitespace-nowrap"
+                className="mx-6 sm:mx-10 flex items-center gap-2.5 text-sm sm:text-base font-sans font-medium text-[#d4cfc4]/75 hover:text-[#e8c97a] transition-colors duration-300 smooth-spring whitespace-nowrap"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-[#c9a84c]/50" />
                 <span>{tool}</span>
@@ -61,7 +61,7 @@ export const IntegrationsMarquee: React.FC = () => {
             {TOOLS.map((tool, i) => (
               <div
                 key={`clone-${tool}-${i}`}
-                className="mx-6 sm:mx-10 flex items-center gap-2.5 text-sm sm:text-base font-sans font-medium text-[#d4cfc4]/75 hover:text-[#e8c97a] transition-colors whitespace-nowrap"
+                className="mx-6 sm:mx-10 flex items-center gap-2.5 text-sm sm:text-base font-sans font-medium text-[#d4cfc4]/75 hover:text-[#e8c97a] transition-colors duration-300 smooth-spring whitespace-nowrap"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-[#c9a84c]/50" />
                 <span>{tool}</span>
@@ -110,7 +110,7 @@ export const BusinessMatcher: React.FC = () => {
         {/* Right Interactive 3D Matcher */}
         <Reveal3D delayMs={100}>
           <Tilt3DCard intensity={6} lift={6} className="rounded-[2px]">
-            <div className="atelier-surface-strong rounded-[2px] p-6 sm:p-8 space-y-6">
+            <div className="atelier-surface-strong rounded-[2px] p-6 sm:p-8 space-y-6 transition-colors duration-300 smooth-spring hover:border-[rgba(201,168,76,0.42)]">
           <div>
             <label
               htmlFor="business-type-input"
@@ -126,7 +126,7 @@ export const BusinessMatcher: React.FC = () => {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Type your industry or business model..."
-                className="w-full bg-[#0d0d0b] border border-[rgba(201,168,76,0.28)] focus:border-[#e8c97a] focus:outline-none rounded-[2px] pl-10 pr-4 py-3 text-sm text-[#fbf7ef] placeholder:text-[#928a79]/60"
+                className="w-full bg-[#0d0d0b] border border-[rgba(201,168,76,0.28)] hover:border-[rgba(201,168,76,0.4)] focus:border-[#e8c97a] focus:outline-none rounded-[2px] pl-10 pr-4 py-3 text-sm text-[#fbf7ef] placeholder:text-[#928a79]/60 transition-colors duration-300 smooth-spring"
               />
             </div>
 
@@ -137,10 +137,10 @@ export const BusinessMatcher: React.FC = () => {
                   key={chip}
                   type="button"
                   onClick={() => setQuery(chip)}
-                  className={`px-2.5 py-1 rounded-[2px] border text-[11px] font-mono transition-colors ${
+                  className={`px-2.5 py-1 rounded-[2px] border text-[11px] font-mono transition-all duration-300 smooth-spring active:scale-[0.97] ${
                     query.toLowerCase() === chip.toLowerCase()
                       ? "border-[#c9a84c] bg-[#c9a84c]/15 text-[#e8c97a]"
-                      : "border-[rgba(201,168,76,0.16)] bg-[#0d0d0b] text-[#928a79] hover:text-[#f5f0e8]"
+                      : "border-[rgba(201,168,76,0.16)] bg-[#0d0d0b] text-[#928a79] hover:text-[#f5f0e8] hover:border-[rgba(201,168,76,0.38)]"
                   }`}
                 >
                   {chip}
@@ -150,20 +150,25 @@ export const BusinessMatcher: React.FC = () => {
           </div>
 
           {/* Match Card */}
-          <div className="p-5 bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] rounded-[2px] space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-[#e8c97a]">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#c9a84c]" />
-                Yes. Built for this.
-              </span>
-              <span className="text-[10px] font-mono uppercase tracking-[0.12em] px-2 py-0.5 border border-[rgba(201,168,76,0.28)] text-[#c9a84c]">
-                {primaryMatch.category}
-              </span>
-            </div>
+          <div className="p-5 bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.38)] rounded-[2px] space-y-4 transition-colors duration-300 smooth-spring">
+            <div
+              key={primaryMatch.name}
+              className="space-y-4 animate-card-enter motion-reduce:animate-none"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-[#e8c97a]">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#c9a84c]" />
+                  Yes. Built for this.
+                </span>
+                <span className="text-[10px] font-mono uppercase tracking-[0.12em] px-2 py-0.5 border border-[rgba(201,168,76,0.28)] text-[#c9a84c]">
+                  {primaryMatch.category}
+                </span>
+              </div>
 
-            <h3 className="font-serif text-2xl sm:text-3xl font-medium text-[#fbf7ef]">
-              {primaryMatch.name}
-            </h3>
+              <h3 className="font-serif text-2xl sm:text-3xl font-medium text-[#fbf7ef]">
+                {primaryMatch.name}
+              </h3>
+            </div>
 
             <div className="pt-2 border-t border-[rgba(201,168,76,0.12)] space-y-2.5">
               <p className="text-xs text-[#928a79]">
@@ -173,10 +178,10 @@ export const BusinessMatcher: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setStage("starting")}
-                  className={`p-3 text-left rounded-[2px] border transition-colors ${
+                  className={`p-3 text-left rounded-[2px] border transition-all duration-300 smooth-spring active:scale-[0.98] ${
                     stage === "starting"
                       ? "border-[#c9a84c] bg-[#141410]"
-                      : "border-[rgba(201,168,76,0.14)] bg-[#0d0d0b] hover:border-[rgba(201,168,76,0.3)]"
+                      : "border-[rgba(201,168,76,0.14)] bg-[#0d0d0b] hover:border-[rgba(201,168,76,0.38)]"
                   }`}
                 >
                   <p className="text-xs font-semibold text-[#fbf7ef]">Just starting out</p>
@@ -187,10 +192,10 @@ export const BusinessMatcher: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setStage("operating")}
-                  className={`p-3 text-left rounded-[2px] border transition-colors ${
+                  className={`p-3 text-left rounded-[2px] border transition-all duration-300 smooth-spring active:scale-[0.98] ${
                     stage === "operating"
                       ? "border-[#c9a84c] bg-[#141410]"
-                      : "border-[rgba(201,168,76,0.14)] bg-[#0d0d0b] hover:border-[rgba(201,168,76,0.3)]"
+                      : "border-[rgba(201,168,76,0.14)] bg-[#0d0d0b] hover:border-[rgba(201,168,76,0.38)]"
                   }`}
                 >
                   <p className="text-xs font-semibold text-[#fbf7ef]">Operating a while</p>
@@ -204,7 +209,10 @@ export const BusinessMatcher: React.FC = () => {
             <div className="pt-2 flex items-center justify-between">
               <span className="text-[11px] text-[#928a79]">
                 Playbook tuned for{" "}
-                <strong className="text-[#d4cfc4]">
+                <strong
+                  key={stage}
+                  className="inline-block text-[#d4cfc4] animate-card-enter motion-reduce:animate-none"
+                >
                   {stage === "starting" ? "Zero-to-One Validation" : "Scale & Retention"}
                 </strong>
               </span>

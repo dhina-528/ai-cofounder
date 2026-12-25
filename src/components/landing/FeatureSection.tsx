@@ -112,19 +112,19 @@ export const FeatureSection: React.FC = () => {
           {/* Right 3 Flush Hairline Columns */}
           <Reveal3D delayMs={80}>
             <Tilt3DCard intensity={5} lift={5} className="rounded-[2px]">
-              <div className="grid grid-cols-1 md:grid-cols-3 border border-[rgba(201,168,76,0.2)] bg-[#141410] divide-y md:divide-y-0 md:divide-x divide-[rgba(201,168,76,0.16)]">
+              <div className="grid grid-cols-1 md:grid-cols-3 border border-[rgba(201,168,76,0.2)] hover:border-[rgba(201,168,76,0.38)] transition-colors duration-300 smooth-spring bg-[#141410] divide-y md:divide-y-0 md:divide-x divide-[rgba(201,168,76,0.16)]">
             {/* Column 01 */}
-            <div className="p-6 sm:p-7 flex flex-col justify-between gap-8">
+            <div className="group/col p-6 sm:p-7 flex flex-col justify-between gap-8 transition-colors duration-300 smooth-spring hover:bg-[#1a1a15]/55">
               <div>
                 <span className="font-mono text-[11px] text-[#c9a84c] tracking-[0.14em]">01</span>
                 <div className="mt-5 flex items-center gap-2.5">
-                  <span className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.28)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c]">
+                  <span className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.28)] group-hover/col:border-[rgba(232,201,122,0.5)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c] transition-[border-color,transform] duration-300 smooth-spring group-hover/col:-translate-y-0.5">
                     <Phone className="w-4 h-4" />
                   </span>
-                  <span className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.28)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c]">
+                  <span className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.28)] group-hover/col:border-[rgba(232,201,122,0.5)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c] transition-[border-color,transform] duration-300 smooth-spring group-hover/col:-translate-y-0.5">
                     <MessageSquare className="w-4 h-4" />
                   </span>
-                  <span className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.28)] bg-[#0d0d0b] flex items-center justify-center font-mono text-[10px] text-[#e8c97a]">
+                  <span className="w-9 h-9 rounded-full border border-[rgba(201,168,76,0.28)] group-hover/col:border-[rgba(232,201,122,0.5)] bg-[#0d0d0b] flex items-center justify-center font-mono text-[10px] text-[#e8c97a] transition-[border-color,transform] duration-300 smooth-spring group-hover/col:-translate-y-0.5">
                     WEB
                   </span>
                 </div>
@@ -141,14 +141,14 @@ export const FeatureSection: React.FC = () => {
             </div>
 
             {/* Column 02 */}
-            <div className="p-6 sm:p-7 flex flex-col justify-between gap-8">
+            <div className="group/col p-6 sm:p-7 flex flex-col justify-between gap-8 transition-colors duration-300 smooth-spring hover:bg-[#1a1a15]/55">
               <div>
                 <span className="font-mono text-[11px] text-[#c9a84c] tracking-[0.14em]">02</span>
                 <div className="mt-5 flex items-center -space-x-2">
                   {["MK", "DS", "SL", "GR", "NV"].map((init) => (
                     <span
                       key={init}
-                      className="w-9 h-9 rounded-full border border-[#c9a84c]/50 bg-[#1a1a15] flex items-center justify-center font-serif text-xs text-[#fbf7ef]"
+                      className="w-9 h-9 rounded-full border border-[#c9a84c]/50 group-hover/col:border-[#e8c97a]/75 bg-[#1a1a15] flex items-center justify-center font-serif text-xs text-[#fbf7ef] transition-[border-color,transform] duration-300 smooth-spring group-hover/col:-translate-y-0.5"
                     >
                       {init}
                     </span>
@@ -167,20 +167,20 @@ export const FeatureSection: React.FC = () => {
             </div>
 
             {/* Column 03 */}
-            <div className="p-6 sm:p-7 flex flex-col justify-between gap-8">
+            <div className="group/col p-6 sm:p-7 flex flex-col justify-between gap-8 transition-colors duration-300 smooth-spring hover:bg-[#1a1a15]/55">
               <div>
                 <span className="font-mono text-[11px] text-[#c9a84c] tracking-[0.14em]">03</span>
                 <div className="mt-5 grid grid-cols-4 gap-1.5 w-fit">
-                  <span className="w-8 h-8 rounded-[2px] border border-[rgba(201,168,76,0.24)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c]">
+                  <span className="w-8 h-8 rounded-[2px] border border-[rgba(201,168,76,0.24)] group-hover/col:border-[rgba(232,201,122,0.5)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c] transition-[border-color,transform] duration-300 smooth-spring group-hover/col:-translate-y-0.5">
                     <FileText className="w-3.5 h-3.5" />
                   </span>
-                  <span className="w-8 h-8 rounded-[2px] border border-[rgba(201,168,76,0.24)] bg-[#0d0d0b] flex items-center justify-center font-mono text-[9px] text-[#e8c97a]">
+                  <span className="w-8 h-8 rounded-[2px] border border-[rgba(201,168,76,0.24)] group-hover/col:border-[rgba(232,201,122,0.5)] bg-[#0d0d0b] flex items-center justify-center font-mono text-[9px] text-[#e8c97a] transition-[border-color,transform] duration-300 smooth-spring group-hover/col:-translate-y-0.5">
                     PDF
                   </span>
-                  <span className="w-8 h-8 rounded-[2px] border border-[rgba(201,168,76,0.24)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c]">
+                  <span className="w-8 h-8 rounded-[2px] border border-[rgba(201,168,76,0.24)] group-hover/col:border-[rgba(232,201,122,0.5)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c] transition-[border-color,transform] duration-300 smooth-spring group-hover/col:-translate-y-0.5">
                     <Code2 className="w-3.5 h-3.5" />
                   </span>
-                  <span className="w-8 h-8 rounded-[2px] border border-[rgba(201,168,76,0.24)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c]">
+                  <span className="w-8 h-8 rounded-[2px] border border-[rgba(201,168,76,0.24)] group-hover/col:border-[rgba(232,201,122,0.5)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c] transition-[border-color,transform] duration-300 smooth-spring group-hover/col:-translate-y-0.5">
                     <LayoutGrid className="w-3.5 h-3.5" />
                   </span>
                 </div>
@@ -236,7 +236,7 @@ export const FeatureSection: React.FC = () => {
           {/* Interactive 3D Browser Chrome Frame */}
           <Reveal3D delayMs={100}>
             <Tilt3DCard intensity={5} lift={6} className="rounded-[2px]">
-              <div className="atelier-surface-strong rounded-[2px] overflow-hidden">
+              <div className="atelier-surface-strong rounded-[2px] overflow-hidden hover:border-[rgba(201,168,76,0.44)] transition-colors duration-300 smooth-spring">
             {/* Top Chrome Bar */}
             <div className="h-10 px-4 border-b border-[rgba(201,168,76,0.16)] bg-[#0d0d0b]/80 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
@@ -266,10 +266,10 @@ export const FeatureSection: React.FC = () => {
                         setActiveStep(step.id);
                         setSelectedOption(0);
                       }}
-                      className={`w-full flex items-center gap-2.5 px-2 py-2 text-left text-xs rounded-[2px] transition-colors ${
+                      className={`w-full flex items-center gap-2.5 px-2 py-2 text-left text-xs rounded-[2px] border transition-[color,background-color,border-color,transform] duration-200 smooth-spring active:scale-[0.98] ${
                         isActive
-                          ? "text-[#fbf7ef] bg-[#1a1a15] border border-[rgba(201,168,76,0.28)]"
-                          : "text-[#928a79] hover:text-[#d4cfc4]"
+                          ? "text-[#fbf7ef] bg-[#1a1a15] border-[rgba(201,168,76,0.32)]"
+                          : "text-[#928a79] border-transparent hover:text-[#d4cfc4] hover:border-[rgba(201,168,76,0.18)] hover:bg-[#1a1a15]/40"
                       }`}
                     >
                       <span
@@ -289,7 +289,10 @@ export const FeatureSection: React.FC = () => {
 
               {/* Right Content */}
               <div className="p-6 sm:p-8 flex flex-col justify-between">
-                <div>
+                <div
+                  key={activeStep}
+                  className="animate-card-enter motion-reduce:animate-none"
+                >
                   <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
                     {currentStep.eyebrow}
                   </p>
@@ -305,10 +308,14 @@ export const FeatureSection: React.FC = () => {
                           key={opt.title}
                           type="button"
                           onClick={() => setSelectedOption(idx)}
-                          className={`p-4 text-left rounded-[2px] border transition-colors ${
+                          style={{
+                            animationDelay: `${idx * 40}ms`,
+                            animationFillMode: "both",
+                          }}
+                          className={`animate-card-enter motion-reduce:animate-none p-4 text-left rounded-[2px] border transition-[border-color,background-color,transform] duration-200 smooth-spring active:scale-[0.985] ${
                             isChosen
                               ? "border-[#c9a84c] bg-[#1a1a15]"
-                              : "border-[rgba(201,168,76,0.14)] bg-[#0d0d0b]/60 hover:border-[rgba(201,168,76,0.3)]"
+                              : "border-[rgba(201,168,76,0.14)] bg-[#0d0d0b]/60 hover:border-[rgba(201,168,76,0.38)] hover:bg-[#141410]"
                           }`}
                         >
                           <p className="text-xs font-semibold text-[#fbf7ef]">{opt.title}</p>
@@ -366,27 +373,27 @@ export const FeatureSection: React.FC = () => {
                 title: "The AI specialist team",
                 desc: "Executes across product, growth, finance, design, sales, and operations, then returns finished work through the cofounder.",
               },
-            ].map((row) => (
-              <div
-                key={row.layer}
-                className="py-7 border-t border-[rgba(201,168,76,0.16)] grid grid-cols-1 sm:grid-cols-[150px_1fr] gap-3 sm:gap-6 items-baseline"
-              >
-                <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#c9a84c]">
-                  {row.layer}
-                </span>
-                <div>
-                  <h3 className="font-serif text-2xl sm:text-3xl font-medium text-[#fbf7ef]">
-                    {row.title}
-                  </h3>
-                  <p className="mt-2 text-xs sm:text-sm text-[#928a79] font-light leading-relaxed">
-                    {row.desc}
-                  </p>
+            ].map((row, idx) => (
+              <Reveal3D key={row.layer} delayMs={idx * 70}>
+                <div className="py-7 border-t border-[rgba(201,168,76,0.16)] hover:border-t-[rgba(201,168,76,0.42)] transition-colors duration-300 smooth-spring grid grid-cols-1 sm:grid-cols-[150px_1fr] gap-3 sm:gap-6 items-baseline">
+                  <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#c9a84c]">
+                    {row.layer}
+                  </span>
+                  <div>
+                    <h3 className="font-serif text-2xl sm:text-3xl font-medium text-[#fbf7ef]">
+                      {row.title}
+                    </h3>
+                    <p className="mt-2 text-xs sm:text-sm text-[#928a79] font-light leading-relaxed">
+                      {row.desc}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              </Reveal3D>
             ))}
 
             {/* Bottom Stat Ledger */}
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-[150px_150px_1fr] border border-[rgba(201,168,76,0.22)] bg-[#141410] divide-y sm:divide-y-0 sm:divide-x divide-[rgba(201,168,76,0.16)]">
+            <Reveal3D delayMs={210}>
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-[150px_150px_1fr] border border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.44)] transition-colors duration-300 smooth-spring bg-[#141410] divide-y sm:divide-y-0 sm:divide-x divide-[rgba(201,168,76,0.16)]">
               <div className="p-5">
                 <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#c9a84c]">
                   Trained across
@@ -412,6 +419,7 @@ export const FeatureSection: React.FC = () => {
                 </p>
               </div>
             </div>
+            </Reveal3D>
           </div>
         </div>
       </section>

@@ -13,12 +13,42 @@ export function DashboardClient() {
 
   return (
     <>
-      <ProgressCard project={project} />
-      <ProjectMonitorCard />
-      <RunwayCard />
-      <AgentStatusWidget />
-      <MilestoneList milestones={milestones} />
-      <TaskList />
+      <div
+        className="animate-fade-in motion-reduce:animate-none"
+        style={{ animationDelay: "0ms", animationFillMode: "both" }}
+      >
+        <ProgressCard project={project} />
+      </div>
+      <div
+        className="animate-fade-in motion-reduce:animate-none"
+        style={{ animationDelay: "55ms", animationFillMode: "both" }}
+      >
+        <ProjectMonitorCard />
+      </div>
+      <div
+        className="animate-fade-in motion-reduce:animate-none"
+        style={{ animationDelay: "110ms", animationFillMode: "both" }}
+      >
+        <RunwayCard />
+      </div>
+      <div
+        className="animate-fade-in motion-reduce:animate-none"
+        style={{ animationDelay: "165ms", animationFillMode: "both" }}
+      >
+        <AgentStatusWidget />
+      </div>
+      <div
+        className="animate-fade-in motion-reduce:animate-none"
+        style={{ animationDelay: "220ms", animationFillMode: "both" }}
+      >
+        <MilestoneList milestones={milestones} />
+      </div>
+      <div
+        className="animate-fade-in motion-reduce:animate-none"
+        style={{ animationDelay: "275ms", animationFillMode: "both" }}
+      >
+        <TaskList />
+      </div>
     </>
   );
 }

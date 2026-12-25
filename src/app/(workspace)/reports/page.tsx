@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { BarChart3, AlertCircle } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
+import { Button } from "@/components/ui/Button";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { SkeletonGrid } from "@/components/ui/Skeleton";
 import { useStartup } from "@/context/StartupContext";
 
 interface ReportsPayload {
@@ -52,10 +54,15 @@ function formatUsd(amount: number): string {
 export default function ReportsPage() {
   const { activeWorkspaceId } = useStartup();
   const [data, setData] = useState<ReportsPayload | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!activeWorkspaceId) return;
+    if (!activeWorkspaceId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     setError(null);
     try {
       const res = await fetch(`/api/workspaces/${activeWorkspaceId}/reports`, {
@@ -69,6 +76,8 @@ export default function ReportsPage() {
       setData(await res.json());
     } catch {
       setError("Network error loading observability metrics.");
+    } finally {
+      setLoading(false);
     }
   }, [activeWorkspaceId]);
 
@@ -84,18 +93,25 @@ export default function ReportsPage() {
       {error ? (
         <div
           role="alert"
-          className="p-4 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+          className="p-4 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex flex-wrap items-center justify-between gap-3"
         >
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <span className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void load()}
+            leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+          >
+            Retry
+          </Button>
         </div>
-      ) : !data ? (
-        <GlassCard className="p-8 text-center text-sm text-[#928a79]">
-          <BarChart3 className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
-          Loading workspace observability metrics...
-        </GlassCard>
+      ) : loading || !data ? (
+        <SkeletonGrid count={4} label="Loading workspace observability metrics..." />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-6 animate-card-enter motion-reduce:animate-none">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <GlassCard className="p-5">
               <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#928a79]">

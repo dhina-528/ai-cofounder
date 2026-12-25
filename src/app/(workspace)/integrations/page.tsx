@@ -6,6 +6,7 @@ import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShe
 import { AiKeyAndImportPanel } from "@/components/ai/AiKeyAndImportPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
+import { SkeletonGrid } from "@/components/ui/Skeleton";
 import { useStartup } from "@/context/StartupContext";
 
 interface IntegrationItem {
@@ -23,9 +24,16 @@ export default function IntegrationsPage() {
   const [chatId, setChatId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
-    if (!activeWorkspaceId) return;
+    if (!activeWorkspaceId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await fetch(`/api/workspaces/${activeWorkspaceId}/integrations`, {
         cache: "no-store",
@@ -33,12 +41,17 @@ export default function IntegrationsPage() {
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         setError(d.error || "Unable to load integrations.");
+        setLoadFailed(true);
         return;
       }
       const data = await res.json();
       setIntegrations(data.integrations || []);
+      setError(null);
     } catch {
       setError("Network error loading integrations.");
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
     }
   }, [activeWorkspaceId]);
 
@@ -51,39 +64,47 @@ export default function IntegrationsPage() {
     if (!activeWorkspaceId || !secret.trim()) return;
     setMessage(null);
     setError(null);
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/integrations`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        provider,
-        secret,
-        config: chatId ? { chatId } : {},
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      setMessage(`${provider} connected with AES-256-GCM encrypted credentials.`);
-      setSecret("");
-      setChatId("");
-      await load();
-    } else {
-      setError(data.error || "Unable to connect integration.");
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/integrations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          secret,
+          config: chatId ? { chatId } : {},
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setMessage(`${provider} connected with AES-256-GCM encrypted credentials.`);
+        setSecret("");
+        setChatId("");
+        await load();
+      } else {
+        setError(data.error || "Unable to connect integration.");
+      }
+    } catch {
+      setError("Network error connecting integration.");
     }
   };
 
   const disconnect = async (prov: string) => {
     if (!activeWorkspaceId) return;
     setError(null);
-    const res = await fetch(
-      `/api/workspaces/${activeWorkspaceId}/integrations?provider=${prov}`,
-      { method: "DELETE" }
-    );
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Unable to disconnect integration.");
-      return;
+    try {
+      const res = await fetch(
+        `/api/workspaces/${activeWorkspaceId}/integrations?provider=${prov}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "Unable to disconnect integration.");
+        return;
+      }
+      await load();
+    } catch {
+      setError("Network error disconnecting integration.");
     }
-    await load();
   };
 
   return (
@@ -110,10 +131,21 @@ export default function IntegrationsPage() {
       {error && (
         <div
           role="alert"
-          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3"
         >
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          {loadFailed && (
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="shrink-0 px-2.5 py-1 rounded-[2px] border border-[rgba(201,168,76,0.38)] bg-[#0d0d0b] text-[11px] font-mono text-[#e8c97a] hover:border-[#e8c97a] transition-colors duration-200 smooth-spring"
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
 
@@ -166,32 +198,39 @@ export default function IntegrationsPage() {
         </form>
       </GlassCard>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {integrations.length === 0 ? (
-          <GlassCard className="p-8 text-center text-sm text-[#928a79] md:col-span-2">
-            No external integrations connected yet.
-          </GlassCard>
-        ) : (
-          integrations.map((intg) => (
-            <GlassCard key={intg.id} className="p-4 flex items-center justify-between">
-              <div>
-                <div className="text-sm font-bold text-[#fbf7ef]">{intg.provider}</div>
-                <div className="text-xs font-mono text-[#928a79]">Status: {intg.status}</div>
-              </div>
-              {intg.status === "CONNECTED" && (
-                <button
-                  type="button"
-                  onClick={() => disconnect(intg.provider)}
-                  className="px-3 py-1.5 rounded-[2px] bg-rose-500/10 text-rose-300 border border-rose-500/25 text-xs font-semibold flex items-center gap-1"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Disconnect
-                </button>
-              )}
+      {loading && integrations.length === 0 ? (
+        <SkeletonGrid count={2} label="Loading external integrations..." />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {integrations.length === 0 ? (
+            <GlassCard className="p-8 text-center text-sm text-[#928a79] md:col-span-2 animate-card-enter motion-reduce:animate-none">
+              No external integrations connected yet.
             </GlassCard>
-          ))
-        )}
-      </div>
+          ) : (
+            integrations.map((intg) => (
+              <GlassCard
+                key={intg.id}
+                className="p-4 flex items-center justify-between animate-card-enter motion-reduce:animate-none"
+              >
+                <div>
+                  <div className="text-sm font-bold text-[#fbf7ef]">{intg.provider}</div>
+                  <div className="text-xs font-mono text-[#928a79]">Status: {intg.status}</div>
+                </div>
+                {intg.status === "CONNECTED" && (
+                  <button
+                    type="button"
+                    onClick={() => disconnect(intg.provider)}
+                    className="px-3 py-1.5 rounded-[2px] bg-rose-500/10 text-rose-300 border border-rose-500/25 text-xs font-semibold flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Disconnect
+                  </button>
+                )}
+              </GlassCard>
+            ))
+          )}
+        </div>
+      )}
     </WorkspacePlatformShell>
   );
 }

@@ -195,7 +195,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
         className="py-20 sm:py-24 px-5 sm:px-8 lg:px-12 border-b border-[rgba(201,168,76,0.16)]"
       >
         <div className="max-w-[1240px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(280px,0.72fr)_minmax(0,1.28fr)] gap-10 lg:gap-16 items-center">
-          <div>
+          <div className="animate-card-enter motion-reduce:animate-none">
             <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#c9a84c] mb-4">
               The launch film
             </p>
@@ -210,7 +210,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
             <button
               type="button"
               onClick={() => setFilmModalOpen(true)}
-              className="mt-6 inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.14em] text-[#e8c97a] hover:text-[#fbf7ef] transition-colors"
+              className="mt-6 inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.14em] text-[#e8c97a] hover:text-[#fbf7ef] transition-colors duration-300 smooth-spring"
             >
               <span>Read the launch story</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -222,10 +222,10 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
               <button
                 type="button"
                 onClick={() => setFilmModalOpen(true)}
-                className="group relative aspect-video w-full overflow-hidden border border-[rgba(201,168,76,0.3)] bg-[#141410] rounded-[2px] text-left shadow-[0_28px_80px_rgba(0,0,0,0.45)] transition-colors duration-300 hover:border-[#e8c97a]"
+                className="group relative aspect-video w-full overflow-hidden border border-[rgba(201,168,76,0.3)] bg-[#141410] rounded-[2px] text-left shadow-[0_28px_80px_rgba(0,0,0,0.45)] transition-colors duration-300 smooth-spring hover:border-[#e8c97a]"
               >
                 <div className="absolute inset-0 bg-gradient-to-br from-[#1f1c12] via-[#141410] to-[#090907]" />
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_72%_40%,rgba(201,168,76,0.18),transparent_55%)]" />
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_72%_40%,rgba(201,168,76,0.18),transparent_55%)] animate-aura-drift motion-reduce:animate-none" />
                 <div className="relative z-10 h-full p-7 sm:p-10 flex flex-col justify-center">
                   <p className="font-serif text-3xl sm:text-5xl font-medium text-[#fbf7ef] leading-[0.95] tracking-tight">
                     ZERO
@@ -437,7 +437,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
                           cy={st.y}
                           r="22"
                           fill="rgba(232,201,122,0.16)"
-                          className="animate-pulse"
+                          className="animate-pulse motion-reduce:animate-none"
                         />
                         <circle
                           cx={st.x}
@@ -446,7 +446,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
                           fill="none"
                           stroke="#e8c97a"
                           strokeWidth="1.5"
-                          className="animate-ping origin-center"
+                          className="animate-ping origin-center motion-reduce:animate-none"
                           style={{ transformBox: "fill-box" }}
                         />
                       </>
@@ -487,8 +487,11 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
             </svg>
 
             {/* Stage Detail Box */}
-            <div className="mt-4 p-4 bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] rounded-[2px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
+            <div className="mt-4 p-4 bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] hover:border-[rgba(201,168,76,0.42)] transition-colors duration-300 smooth-spring rounded-[2px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div
+                key={activeStage.id}
+                className="animate-card-enter motion-reduce:animate-none"
+              >
                 <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
                   {activeStage.id} · {activeStage.name}
                 </p>
@@ -530,13 +533,14 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
 
           <Reveal3D delayMs={80}>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 border border-[rgba(201,168,76,0.2)] bg-[#141410] divide-y sm:divide-y-0 sm:divide-x divide-[rgba(201,168,76,0.16)] perspective-1200">
-              {WORKING_ROOMS.map((room) => {
+              {WORKING_ROOMS.map((room, idx) => {
                 const Icon = room.icon;
                 return (
                   <Link
                     key={room.title}
                     href={room.href}
-                    className="group p-5 flex flex-col justify-between gap-6 hover:bg-[#1a1a15] transition-all duration-300 smooth-spring hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
+                    style={{ animationDelay: `${idx * 55}ms` }}
+                    className="group p-5 flex flex-col justify-between gap-6 border border-transparent hover:border-[rgba(201,168,76,0.34)] hover:bg-[#1a1a15] transition-all duration-300 smooth-spring hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(0,0,0,0.45)] animate-card-enter motion-reduce:animate-none"
                   >
                   <div>
                     <div className="w-9 h-9 rounded-[2px] border border-[rgba(201,168,76,0.24)] bg-[#0d0d0b] flex items-center justify-center text-[#c9a84c] group-hover:border-[#e8c97a] transition-colors">
@@ -639,13 +643,22 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
                     "SLA guarantee",
                   ],
                 },
-              ].map((tier) => (
+              ].map((tier, idx) => (
                 <div
                   key={tier.name}
-                  className={`p-6 flex flex-col justify-between gap-6 ${
-                    tier.highlighted ? "bg-[#221e12]/55" : "bg-[#0d0d0b]"
+                  style={{ animationDelay: `${idx * 65}ms` }}
+                  className={`relative p-6 flex flex-col justify-between gap-6 transition-colors duration-300 smooth-spring animate-card-enter motion-reduce:animate-none ${
+                    tier.highlighted
+                      ? "bg-[#221e12]/55 hover:bg-[#272215]/70"
+                      : "bg-[#0d0d0b] hover:bg-[#141410]"
                   }`}
                 >
+                  {tier.highlighted && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[#e8c97a] animate-gold-border-pulse motion-reduce:animate-none"
+                    />
+                  )}
                   <div>
                     <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#c9a84c]">
                       {tier.eyebrow}
@@ -724,12 +737,12 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="deliverable-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090907]/85 backdrop-blur-md p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090907]/85 backdrop-blur-md p-4 animate-fade-in motion-reduce:animate-none"
           onClick={(e) => {
             if (e.target === e.currentTarget) setSelectedDeliverable(null);
           }}
         >
-          <div className="relative w-full max-w-lg bg-[#141410] border border-[rgba(201,168,76,0.34)] rounded-[2px] p-6 sm:p-8 text-[#f5f0e8] shadow-[0_34px_120px_rgba(0,0,0,0.65)]">
+          <div className="relative w-full max-w-lg bg-[#141410] border border-[rgba(201,168,76,0.34)] rounded-[2px] p-6 sm:p-8 text-[#f5f0e8] shadow-[0_34px_120px_rgba(0,0,0,0.65)] animate-card-enter motion-reduce:animate-none">
             <div className="flex items-center justify-between pb-4 border-b border-[rgba(201,168,76,0.16)]">
               <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
                 {selectedDeliverable.agents}
@@ -738,7 +751,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
                 type="button"
                 aria-label="Close"
                 onClick={() => setSelectedDeliverable(null)}
-                className="p-1.5 text-[#928a79] hover:text-[#fbf7ef]"
+                className="p-1.5 text-[#928a79] hover:text-[#fbf7ef] transition-colors duration-200 smooth-spring"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -772,12 +785,12 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="film-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090907]/85 backdrop-blur-md p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090907]/85 backdrop-blur-md p-4 animate-fade-in motion-reduce:animate-none"
           onClick={(e) => {
             if (e.target === e.currentTarget) setFilmModalOpen(false);
           }}
         >
-          <div className="relative w-full max-w-xl bg-[#141410] border border-[rgba(201,168,76,0.34)] rounded-[2px] p-6 sm:p-8 text-[#f5f0e8] shadow-[0_34px_120px_rgba(0,0,0,0.65)]">
+          <div className="relative w-full max-w-xl bg-[#141410] border border-[rgba(201,168,76,0.34)] rounded-[2px] p-6 sm:p-8 text-[#f5f0e8] shadow-[0_34px_120px_rgba(0,0,0,0.65)] animate-card-enter motion-reduce:animate-none">
             <div className="flex items-center justify-between pb-4 border-b border-[rgba(201,168,76,0.16)]">
               <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
                 The Launch Story · 5 Min
@@ -786,7 +799,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
                 type="button"
                 aria-label="Close"
                 onClick={() => setFilmModalOpen(false)}
-                className="p-1.5 text-[#928a79] hover:text-[#fbf7ef]"
+                className="p-1.5 text-[#928a79] hover:text-[#fbf7ef] transition-colors duration-200 smooth-spring"
               >
                 <X className="w-4 h-4" />
               </button>

@@ -88,6 +88,9 @@ const config: Config = {
         "scan-sweep": "scanSweep 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite",
         "spin-3d-slow": "spin3dSlow 10s linear infinite",
         "glow-breathe": "glowBreathe 3.2s ease-in-out infinite",
+        "aura-drift": "auraDrift 14s ease-in-out infinite",
+        "card-enter": "cardEnterStagger 0.55s cubic-bezier(0.22, 1, 0.36, 1) both",
+        "gold-border-pulse": "goldBorderPulse 3.6s ease-in-out infinite",
       },
       keyframes: {
         "marquee-scroll": {
@@ -159,6 +162,19 @@ const config: Config = {
         glowBreathe: {
           "0%, 100%": { opacity: "0.45", transform: "scale(0.98)" },
           "50%": { opacity: "0.95", transform: "scale(1.04)" },
+        },
+        auraDrift: {
+          "0%, 100%": { transform: "translate3d(0, 0, 0) scale(1)", opacity: "0.55" },
+          "33%": { transform: "translate3d(2%, -1.5%, 0) scale(1.04)", opacity: "0.72" },
+          "66%": { transform: "translate3d(-1.5%, 1%, 0) scale(0.98)", opacity: "0.48" },
+        },
+        cardEnterStagger: {
+          "0%": { opacity: "0", transform: "translate3d(0, 14px, 0) scale(0.99)" },
+          "100%": { opacity: "1", transform: "translate3d(0, 0, 0) scale(1)" },
+        },
+        goldBorderPulse: {
+          "0%, 100%": { opacity: "0.35" },
+          "50%": { opacity: "0.85" },
         },
       },
     },

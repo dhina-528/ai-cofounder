@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ShieldCheck, CheckCircle2, XCircle, Plus, AlertCircle } from "lucide-react";
+import { ShieldCheck, CheckCircle2, XCircle, Plus, AlertCircle, RotateCw } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
+import { SkeletonGrid } from "@/components/ui/Skeleton";
 import { useStartup } from "@/context/StartupContext";
 
 interface ActionItem {
@@ -26,9 +27,14 @@ export default function ApprovalsPage() {
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    if (!activeWorkspaceId) return;
+    if (!activeWorkspaceId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     try {
       const res = await fetch(`/api/workspaces/${activeWorkspaceId}/approvals`, {
         cache: "no-store",
@@ -40,8 +46,11 @@ export default function ApprovalsPage() {
       }
       const data = await res.json();
       setActions(data.actions || []);
+      setError(null);
     } catch {
       setError("Network error loading approval queue.");
+    } finally {
+      setLoading(false);
     }
   }, [activeWorkspaceId]);
 
@@ -53,41 +62,49 @@ export default function ApprovalsPage() {
     e.preventDefault();
     if (!activeWorkspaceId || !target.trim() || !reason.trim()) return;
     setError(null);
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/approvals`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        requestedByAgent: "PULSE",
-        actionType,
-        target,
-        reason,
-        payload: { message: reason },
-      }),
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      setError(d.error || "Failed to queue action.");
-      return;
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/approvals`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestedByAgent: "PULSE",
+          actionType,
+          target,
+          reason,
+          payload: { message: reason },
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to queue action.");
+        return;
+      }
+      setTarget("");
+      setReason("");
+      await load();
+    } catch {
+      setError("Network error queuing action. Please try again.");
     }
-    setTarget("");
-    setReason("");
-    await load();
   };
 
   const review = async (id: string, decision: "APPROVED" | "REJECTED") => {
     if (!activeWorkspaceId) return;
     setError(null);
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/approvals`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, decision }),
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      setError(d.error || "Failed to review approval.");
-      return;
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/approvals`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, decision }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to review approval.");
+        return;
+      }
+      await load();
+    } catch {
+      setError("Network error reviewing approval. Please try again.");
     }
-    await load();
   };
 
   return (
@@ -98,10 +115,22 @@ export default function ApprovalsPage() {
       {error && (
         <div
           role="alert"
-          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3"
         >
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void load()}
+            className="shrink-0"
+          >
+            <RotateCw className="w-3 h-3 mr-1" />
+            Retry
+          </Button>
         </div>
       )}
 
@@ -140,49 +169,53 @@ export default function ApprovalsPage() {
         </form>
       </GlassCard>
 
-      <div className="space-y-3">
-        {actions.length === 0 ? (
-          <GlassCard className="p-8 text-center text-sm text-[#928a79]">
-            <ShieldCheck className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
-            No pending or historical approval requests.
-          </GlassCard>
-        ) : (
-          actions.map((a) => (
-            <GlassCard key={a.id} className="p-5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-bold text-[#fbf7ef]">
-                  [{a.requestedByAgent}] {a.actionType} → {a.target}
-                </div>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] bg-[#c9a84c]/15 text-[#e8c97a] border border-[rgba(201,168,76,0.3)]">
-                  {a.status}
-                </span>
-              </div>
-              <p className="text-xs text-[#d4cfc4]">{a.reason}</p>
-              {a.reviewNote && <p className="text-[11px] text-amber-300">{a.reviewNote}</p>}
-              {a.status === "PENDING" && (
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => review(a.id, "APPROVED")}
-                    className="px-3 py-1.5 rounded-[2px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Approve & Execute
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => review(a.id, "REJECTED")}
-                    className="px-3 py-1.5 rounded-[2px] bg-rose-500/15 text-rose-300 border border-rose-500/30 text-xs font-semibold flex items-center gap-1"
-                  >
-                    <XCircle className="w-3.5 h-3.5" />
-                    Reject
-                  </button>
-                </div>
-              )}
+      {loading ? (
+        <SkeletonGrid count={3} label="Loading approval queue..." />
+      ) : (
+        <div className="space-y-3 animate-card-enter motion-reduce:animate-none">
+          {actions.length === 0 ? (
+            <GlassCard className="p-8 text-center text-sm text-[#928a79]">
+              <ShieldCheck className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
+              No pending or historical approval requests.
             </GlassCard>
-          ))
-        )}
-      </div>
+          ) : (
+            actions.map((a) => (
+              <GlassCard key={a.id} className="p-5 space-y-2 hover:border-[rgba(201,168,76,0.38)] transition-colors duration-300 smooth-spring">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#fbf7ef]">
+                    [{a.requestedByAgent}] {a.actionType} → {a.target}
+                  </div>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] bg-[#c9a84c]/15 text-[#e8c97a] border border-[rgba(201,168,76,0.3)]">
+                    {a.status}
+                  </span>
+                </div>
+                <p className="text-xs text-[#d4cfc4]">{a.reason}</p>
+                {a.reviewNote && <p className="text-[11px] text-amber-300">{a.reviewNote}</p>}
+                {a.status === "PENDING" && (
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => review(a.id, "APPROVED")}
+                      className="px-3 py-1.5 rounded-[2px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1 hover:bg-emerald-500/25 transition-colors"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Approve & Execute
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => review(a.id, "REJECTED")}
+                      className="px-3 py-1.5 rounded-[2px] bg-rose-500/15 text-rose-300 border border-rose-500/30 text-xs font-semibold flex items-center gap-1 hover:bg-rose-500/25 transition-colors"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </GlassCard>
+            ))
+          )}
+        </div>
+      )}
     </WorkspacePlatformShell>
   );
 }

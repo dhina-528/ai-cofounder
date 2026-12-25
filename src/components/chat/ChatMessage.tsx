@@ -28,13 +28,17 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   const senderLabel = isAi ? message.agentName || "AI Co-Founder" : "You (Founder)";
 
   return (
-    <div className={`flex gap-3.5 ${isAi ? "items-start" : "items-start flex-row-reverse"}`}>
+    <div
+      className={`flex gap-3.5 animate-card-enter motion-reduce:animate-none ${
+        isAi ? "items-start" : "items-start flex-row-reverse"
+      }`}
+    >
       {/* Avatar */}
       <div
-        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
+        className={`w-8 h-8 rounded-[2px] flex items-center justify-center shrink-0 border ${
           isAi
-            ? "bg-navy-900 border-brand-cyan/40 text-brand-cyan shadow-sm shadow-brand-cyan/20"
-            : "bg-navy-800 border-slate-700 text-slate-300"
+            ? "bg-[#141410] border-[rgba(201,168,76,0.42)] text-[#e8c97a] shadow-[0_0_16px_rgba(201,168,76,0.14)]"
+            : "bg-[#1a1a15] border-[rgba(201,168,76,0.22)] text-[#d4cfc4]"
         }`}
       >
         {isAi ? (
@@ -51,18 +55,18 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
       {/* Message Bubble */}
       <div className={`max-w-2xl space-y-2 ${isAi ? "text-left" : "text-right"}`}>
         <div
-          className={`flex flex-wrap items-center gap-2 text-[10px] text-slate-400 ${
+          className={`flex flex-wrap items-center gap-2 text-[10px] text-[#928a79] ${
             isAi ? "" : "justify-end"
           }`}
         >
-          <span className="font-semibold text-slate-300">{senderLabel}</span>
+          <span className="font-semibold text-[#f5f0e8]">{senderLabel}</span>
           {isAi && message.agentRole && (
-            <span className="text-slate-500">({message.agentRole})</span>
+            <span className="text-[#928a79]">({message.agentRole})</span>
           )}
           <span>•</span>
-          <span>{message.timestamp}</span>
+          <span className="font-mono">{message.timestamp}</span>
           {isAi && (message.provider || message.mode) && (
-            <span className="px-1.5 py-0.5 rounded bg-navy-950 border border-slate-800 text-[9px] font-mono text-brand-cyan uppercase">
+            <span className="px-1.5 py-0.5 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.24)] text-[9px] font-mono text-[#e8c97a] uppercase">
               {message.provider || message.mode}
             </span>
           )}
@@ -75,14 +79,14 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
                   ? `Stop voice playback for ${senderLabel}`
                   : `Listen to ${senderLabel}`
               }
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[10px] font-mono transition-colors ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[10px] font-mono transition-colors duration-200 smooth-spring ${
                 isSpeaking
                   ? "bg-[#c9a84c]/20 border-[#e8c97a] text-[#e8c97a]"
                   : "bg-[#141410] border-[rgba(201,168,76,0.22)] text-[#d4cfc4] hover:border-[#e8c97a] hover:text-[#fbf7ef]"
               }`}
             >
               {isLoadingVoice ? (
-                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                <Loader2 className="w-3 h-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
               ) : isSpeaking ? (
                 <Square className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
               ) : (
@@ -96,10 +100,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
         </div>
 
         <div
-          className={`p-4 rounded-2xl text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
+          className={`p-4 rounded-[2px] text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
             isAi
-              ? "bg-navy-900/80 border border-slate-800 text-slate-200 shadow-glass-sm"
-              : "bg-gradient-to-r from-brand-violet to-brand-cyan text-white shadow-md text-left"
+              ? "bg-[#141410]/95 border border-[rgba(201,168,76,0.2)] text-[#f5f0e8] shadow-[0_14px_36px_rgba(0,0,0,0.34)]"
+              : "bg-gradient-to-r from-[#c9a84c] to-[#e8c97a] text-[#17140c] font-medium shadow-[0_12px_28px_rgba(201,168,76,0.18)] text-left"
           }`}
         >
           {message.text}
@@ -111,13 +115,13 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
             {message.suggestedAction.route ? (
               <Link
                 href={message.suggestedAction.route}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-slate-800 border border-brand-cyan/40 text-brand-cyan transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-[2px] bg-[#141410] hover:bg-[#1a1a15] border border-[rgba(201,168,76,0.34)] hover:border-[#e8c97a] text-[#e8c97a] transition-colors duration-200 smooth-spring"
               >
                 <span>{message.suggestedAction.label}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-navy-900 border border-brand-cyan/30 text-brand-cyan">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.28)] text-[#e8c97a]">
                 {message.suggestedAction.label}
               </span>
             )}

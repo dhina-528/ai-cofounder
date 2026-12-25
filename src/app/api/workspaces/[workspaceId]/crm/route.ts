@@ -26,6 +26,11 @@ const feedbackSchema = z.object({
   linkedFeatureId: z.string().optional(),
 });
 
+const leadPatchSchema = z.object({
+  id: z.string().trim().min(1, "Lead id is required"),
+  stage: z.nativeEnum(LeadStage),
+});
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ workspaceId: string }> }
@@ -127,17 +132,22 @@ export async function PATCH(
   if (!access.ok) return access.response;
 
   const body = await request.json().catch(() => null);
-  if (typeof body?.id !== "string" || !(body?.stage in LeadStage)) {
+  const parsed = leadPatchSchema.safeParse(body);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "Lead id and valid stage are required." },
+      { error: parsed.error.issues[0]?.message || "Lead id and valid stage are required." },
       { status: 400 }
     );
   }
 
-  await prisma.leadContact.updateMany({
-    where: { id: body.id, workspaceId },
-    data: { stage: body.stage },
+  const updated = await prisma.leadContact.updateMany({
+    where: { id: parsed.data.id, workspaceId },
+    data: { stage: parsed.data.stage },
   });
+
+  if (updated.count === 0) {
+    return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+  }
 
   return NextResponse.json({ ok: true });
 }

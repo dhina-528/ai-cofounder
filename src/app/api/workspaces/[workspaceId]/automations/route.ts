@@ -15,6 +15,14 @@ const routineSchema = z.object({
   input: z.record(z.string(), z.unknown()).optional(),
 });
 
+const routinePatchSchema = z.object({
+  id: z.string().trim().min(1, "Routine id is required"),
+  enabled: z.boolean().optional(),
+  name: z.string().trim().min(1).max(160).optional(),
+  scheduleCron: z.string().trim().min(1).max(100).optional(),
+  frequency: z.enum(["daily", "weekly", "monthly"]).optional(),
+});
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ workspaceId: string }> }
@@ -82,16 +90,38 @@ export async function PATCH(
   if (!access.ok) return access.response;
 
   const body = await request.json().catch(() => null);
-  if (typeof body?.id !== "string") {
-    return NextResponse.json({ error: "Routine id is required." }, { status: 400 });
+  const parsed = routinePatchSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid routine update payload." },
+      { status: 400 }
+    );
+  }
+
+  const data: Prisma.AutomationRoutineUpdateManyMutationInput = {
+    ...(parsed.data.enabled !== undefined ? { enabled: parsed.data.enabled } : {}),
+    ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+    ...(parsed.data.scheduleCron !== undefined
+      ? { scheduleCron: parsed.data.scheduleCron }
+      : {}),
+    ...(parsed.data.frequency !== undefined ? { frequency: parsed.data.frequency } : {}),
+  };
+
+  if (Object.keys(data).length === 0) {
+    return NextResponse.json(
+      { error: "At least one field to update is required." },
+      { status: 400 }
+    );
   }
 
   const updated = await prisma.automationRoutine.updateMany({
-    where: { id: body.id, workspaceId },
-    data: {
-      ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
-    },
+    where: { id: parsed.data.id, workspaceId },
+    data,
   });
+
+  if (updated.count === 0) {
+    return NextResponse.json({ error: "Routine not found." }, { status: 404 });
+  }
 
   return NextResponse.json({ updatedCount: updated.count });
 }

@@ -117,7 +117,33 @@ export async function PATCH(
     string,
     unknown
   >;
-  let finalStatus: ApprovalStatus = parsed.data.decision as ApprovalStatus;
+  const claimedStatus = parsed.data.decision as ApprovalStatus;
+  const now = new Date();
+
+  // Atomically claim the PENDING row before dispatching any external side effect
+  const claim = await prisma.approvalRequest.updateMany({
+    where: {
+      id: existing.id,
+      workspaceId,
+      status: ApprovalStatus.PENDING,
+    },
+    data: {
+      status: claimedStatus,
+      payloadJson: payload as Prisma.InputJsonValue,
+      reviewedById: access.user.id,
+      reviewedAt: now,
+      reviewNote: parsed.data.reviewNote ?? null,
+    },
+  });
+
+  if (claim.count === 0) {
+    return NextResponse.json(
+      { error: "Action is already being processed or has been resolved." },
+      { status: 409 }
+    );
+  }
+
+  let finalStatus: ApprovalStatus = claimedStatus;
   let dispatchResult: { ok: boolean; detail: string } | null = null;
 
   if (parsed.data.decision === "APPROVED") {
@@ -147,9 +173,6 @@ export async function PATCH(
     where: { id: existing.id },
     data: {
       status: finalStatus,
-      payloadJson: payload as Prisma.InputJsonValue,
-      reviewedById: access.user.id,
-      reviewedAt: new Date(),
       reviewNote:
         dispatchResult && !dispatchResult.ok
           ? `${parsed.data.reviewNote || ""} (${dispatchResult.detail})`.trim()

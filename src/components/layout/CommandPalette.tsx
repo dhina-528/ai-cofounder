@@ -50,22 +50,7 @@ export const CommandPalette: React.FC<{
 }> = ({ open, onClose }) => {
   const router = useRouter();
   const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    if (!open) {
-      setQuery("");
-      return;
-    }
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  const [activeIndex, setActiveIndex] = useState(0);
 
   const filtered = COMMAND_ITEMS.filter(
     (item) =>
@@ -73,16 +58,53 @@ export const CommandPalette: React.FC<{
       item.group.toLowerCase().includes(query.toLowerCase())
   );
 
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, open]);
+
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      setActiveIndex(0);
+      return;
+    }
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (filtered.length === 0) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveIndex((prev) => (prev + 1) % filtered.length);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveIndex((prev) => (prev - 1 + filtered.length) % filtered.length);
+      } else if (e.key === "Enter") {
+        const target = filtered[activeIndex] ?? filtered[0];
+        if (target) {
+          e.preventDefault();
+          router.push(target.href);
+          onClose();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, onClose, filtered, activeIndex, router]);
+
+  if (!open) return null;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
-      className="fixed inset-0 z-[100] bg-[#090907]/80 backdrop-blur-sm flex items-start justify-center pt-20 p-4"
+      className="fixed inset-0 z-[100] bg-[#090907]/80 backdrop-blur-sm flex items-start justify-center pt-20 p-4 animate-fade-in motion-reduce:animate-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.34)] shadow-[0_28px_80px_rgba(0,0,0,0.75)] overflow-hidden"
+        className="w-full max-w-lg rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.34)] shadow-[0_28px_80px_rgba(0,0,0,0.75)] overflow-hidden animate-modal-pop motion-reduce:animate-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-[rgba(201,168,76,0.18)]">
@@ -100,7 +122,7 @@ export const CommandPalette: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="text-[#928a79] hover:text-[#fbf7ef] p-1"
+            className="text-[#928a79] hover:text-[#fbf7ef] p-1 transition-colors duration-200 smooth-spring"
           >
             <X className="w-4 h-4" />
           </button>
@@ -111,20 +133,31 @@ export const CommandPalette: React.FC<{
               No matching workspace modules.
             </div>
           ) : (
-            filtered.map((item) => {
+            filtered.map((item, idx) => {
               const Icon = item.icon;
+              const isActive = idx === activeIndex;
               return (
                 <button
                   key={item.href}
                   type="button"
+                  onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => {
                     router.push(item.href);
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-[2px] text-left text-xs text-[#d4cfc4] hover:bg-[#c9a84c]/15 hover:text-[#fbf7ef] transition"
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[2px] text-left text-xs transition-colors duration-200 smooth-spring border ${
+                    isActive
+                      ? "bg-[#c9a84c]/15 text-[#fbf7ef] border-[rgba(201,168,76,0.34)]"
+                      : "text-[#d4cfc4] border-transparent hover:bg-[#c9a84c]/10 hover:text-[#fbf7ef]"
+                  }`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 text-[#c9a84c]" aria-hidden="true" />
+                    <Icon
+                      className={`w-4 h-4 transition-colors duration-200 ${
+                        isActive ? "text-[#e8c97a]" : "text-[#c9a84c]"
+                      }`}
+                      aria-hidden="true"
+                    />
                     <span className="font-medium">{item.label}</span>
                   </div>
                   <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-[#928a79]">

@@ -50,7 +50,8 @@ export async function GET(
       ? workspace.financials.cashOnHand
       : 0;
 
-  const startingCash = startup?.budget ?? wsCash ?? 0;
+  const startingCash =
+    startup?.budget != null && startup.budget > 0 ? startup.budget : wsCash;
   const metrics = computeFinancialMetrics(records, startingCash);
 
   return NextResponse.json({
@@ -78,6 +79,18 @@ export async function POST(
     );
   }
 
+  let occurredAt = new Date();
+  if (parsed.data.occurredAt) {
+    const parsedDate = new Date(parsed.data.occurredAt);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return NextResponse.json(
+        { error: "Invalid occurredAt date format." },
+        { status: 400 }
+      );
+    }
+    occurredAt = parsedDate;
+  }
+
   const record = await prisma.financialRecord.create({
     data: {
       workspaceId,
@@ -86,7 +99,7 @@ export async function POST(
       vendor: parsed.data.vendor?.trim() ?? null,
       amount: parsed.data.amount,
       currency: parsed.data.currency,
-      occurredAt: parsed.data.occurredAt ? new Date(parsed.data.occurredAt) : new Date(),
+      occurredAt,
       isRecurring: parsed.data.isRecurring,
       recurringInterval: parsed.data.recurringInterval ?? null,
       notes: parsed.data.notes ?? null,
@@ -111,6 +124,9 @@ export async function DELETE(
     return NextResponse.json({ error: "Record id is required." }, { status: 400 });
   }
 
-  await prisma.financialRecord.deleteMany({ where: { id, workspaceId } });
+  const deleted = await prisma.financialRecord.deleteMany({ where: { id, workspaceId } });
+  if (deleted.count === 0) {
+    return NextResponse.json({ error: "Financial record not found." }, { status: 404 });
+  }
   return NextResponse.json({ ok: true });
 }

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
+import { SkeletonGrid } from "@/components/ui/Skeleton";
 import { useStartup } from "@/context/StartupContext";
 import {
   ShieldAlert,
@@ -39,7 +40,8 @@ export const ApprovalQueuePanel: React.FC = () => {
   const { isAuthenticated, activeWorkspaceId, switchWorkspace } = useStartup();
 
   const [actions, setActions] = useState<PendingActionItem[]>([]);
-  const [loadingActions, setLoadingActions] = useState(false);
+  const [loadingActions, setLoadingActions] = useState(true);
+  const [hasLoadedActions, setHasLoadedActions] = useState(false);
   const [actionsError, setActionsError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
@@ -62,9 +64,13 @@ export const ApprovalQueuePanel: React.FC = () => {
   const [intelError, setIntelError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
-    if (!isAuthenticated || !activeWorkspaceId) return;
+    if (!isAuthenticated || !activeWorkspaceId) {
+      setLoadingActions(false);
+      return;
+    }
     setLoadingActions(true);
     setActionsError(null);
+    setIntError(null);
 
     try {
       const [actRes, intRes] = await Promise.all([
@@ -77,10 +83,14 @@ export const ApprovalQueuePanel: React.FC = () => {
       ]);
 
       if (!actRes.ok) {
-        throw new Error(`Failed to load approval queue (${actRes.status}).`);
+        const errBody = (await actRes.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(
+          errBody?.error || `Failed to load approval queue (${actRes.status}).`
+        );
       }
       const actJson = (await actRes.json()) as { actions?: PendingActionItem[] };
       setActions(actJson.actions ?? []);
+      setHasLoadedActions(true);
 
       if (intRes.ok) {
         const intJson = (await intRes.json()) as IntegrationStatus;
@@ -88,6 +98,11 @@ export const ApprovalQueuePanel: React.FC = () => {
         setTelegramEnabled(intJson.telegramEnabled);
         setTelegramChatId(intJson.telegramChatId);
         setDiscordEnabled(intJson.discordEnabled);
+      } else {
+        const errBody = (await intRes.json().catch(() => null)) as { error?: string } | null;
+        setIntError(
+          errBody?.error || `Failed to load channel integrations (${intRes.status}).`
+        );
       }
     } catch (err) {
       setActionsError(
@@ -118,7 +133,13 @@ export const ApprovalQueuePanel: React.FC = () => {
       );
       const data = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) {
-        throw new Error(data?.error || `Failed to ${decision} action.`);
+        if (res.status === 403) {
+          throw new Error(
+            data?.error ||
+              "Approving or rejecting external broadcasts requires workspace OWNER permissions."
+          );
+        }
+        throw new Error(data?.error || `Failed to ${decision} action (${res.status}).`);
       }
       await Promise.all([loadData(), switchWorkspace(activeWorkspaceId)]);
     } catch (err) {
@@ -162,7 +183,13 @@ export const ApprovalQueuePanel: React.FC = () => {
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(data?.error || "Failed to save channel integrations.");
+        if (res.status === 403) {
+          throw new Error(
+            data?.error ||
+              "Saving encrypted channel credentials requires workspace OWNER permissions."
+          );
+        }
+        throw new Error(data?.error || `Failed to save channel integrations (${res.status}).`);
       }
       setIntegrations(data);
       setTelegramToken("");
@@ -339,12 +366,14 @@ export const ApprovalQueuePanel: React.FC = () => {
           </div>
         )}
 
-        {actions.length === 0 ? (
+        {loadingActions && !hasLoadedActions ? (
+          <SkeletonGrid count={2} label="Loading HITL approval queue..." />
+        ) : actions.length === 0 ? (
           <p className="text-xs text-[#928a79] py-4 text-center border border-dashed border-[rgba(201,168,76,0.2)] rounded-[2px]">
             No pending external actions awaiting approval.
           </p>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3 animate-card-enter motion-reduce:animate-none">
             {actions.map((act) => (
               <div
                 key={act.id}
@@ -460,7 +489,11 @@ export const ApprovalQueuePanel: React.FC = () => {
 
           <div className="md:col-span-2 flex items-center justify-between gap-3">
             <div className="text-xs">
-              {intError && <span className="text-rose-300">{intError}</span>}
+              {intError && (
+                <span role="alert" className="text-rose-300">
+                  {intError}
+                </span>
+              )}
               {intMessage && <span className="text-emerald-300">{intMessage}</span>}
             </div>
             <Button type="submit" variant="primary" size="sm" isLoading={savingInt}>

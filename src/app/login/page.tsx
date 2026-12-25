@@ -86,20 +86,20 @@ function LoginForm() {
       variant="elevated"
       hasReflection
       glow="subtle"
-      className="w-full max-w-md p-6 sm:p-8"
+      className="animate-card-enter motion-reduce:animate-none w-full max-w-md p-6 sm:p-8"
     >
       <div className="mb-6 text-center space-y-2">
         <div className="flex justify-center mb-1">
           <BrandLogo size="lg" showWordmark={false} />
         </div>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-cyan/10 border border-brand-cyan/25 text-xs font-semibold text-brand-cyan">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[2px] bg-[#c9a84c]/10 border border-[rgba(201,168,76,0.28)] text-[11px] font-mono uppercase tracking-[0.12em] text-[#e8c97a]">
           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Founder Workspace Access</span>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+        <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#fbf7ef] tracking-tight">
           Sign in to AI Co-Founder
         </h1>
-        <p className="text-xs sm:text-sm text-slate-400">
+        <p className="text-xs sm:text-sm text-[#928a79]">
           Sync your 90-day execution roadmap, agents, and startup workspaces across sessions.
         </p>
       </div>
@@ -107,7 +107,7 @@ function LoginForm() {
       {justRegistered && !error && (
         <div
           role="status"
-          className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300"
+          className="mb-5 rounded-[2px] border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300"
         >
           Account created successfully. Sign in below to open your workspace.
         </div>
@@ -117,7 +117,7 @@ function LoginForm() {
         <div
           role="alert"
           aria-live="polite"
-          className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-300"
+          className="mb-5 flex items-start gap-2.5 rounded-[2px] border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-300"
         >
           <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{error}</span>
@@ -128,13 +128,13 @@ function LoginForm() {
         <div className="space-y-1.5">
           <label
             htmlFor="login-email"
-            className="block text-xs font-medium text-slate-300"
+            className="block text-xs font-medium text-[#d4cfc4]"
           >
             Email address
           </label>
           <div className="relative">
             <Mail
-              className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#928a79] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -147,7 +147,7 @@ function LoginForm() {
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={Boolean(error)}
               placeholder="founder@startup.com"
-              className="w-full rounded-xl bg-navy-950/80 border border-slate-700/70 pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-cyan/50 focus:border-brand-cyan transition-colors"
+              className="w-full rounded-[2px] bg-[#0d0d0b]/90 border border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.38)] pl-10 pr-4 py-2.5 text-sm text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:ring-1 focus:ring-[#e8c97a]/40 focus:border-[#e8c97a] transition-colors duration-200 smooth-spring"
             />
           </div>
         </div>
@@ -155,13 +155,13 @@ function LoginForm() {
         <div className="space-y-1.5">
           <label
             htmlFor="login-password"
-            className="block text-xs font-medium text-slate-300"
+            className="block text-xs font-medium text-[#d4cfc4]"
           >
             Password
           </label>
           <div className="relative">
             <Lock
-              className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#928a79] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -174,13 +174,13 @@ function LoginForm() {
               onChange={(e) => setPassword(e.target.value)}
               aria-invalid={Boolean(error)}
               placeholder="Enter your password"
-              className="w-full rounded-xl bg-navy-950/80 border border-slate-700/70 pl-10 pr-10 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-cyan/50 focus:border-brand-cyan transition-colors"
+              className="w-full rounded-[2px] bg-[#0d0d0b]/90 border border-[rgba(201,168,76,0.22)] hover:border-[rgba(201,168,76,0.38)] pl-10 pr-10 py-2.5 text-sm text-[#f5f0e8] placeholder:text-[#928a79]/70 focus:outline-none focus:ring-1 focus:ring-[#e8c97a]/40 focus:border-[#e8c97a] transition-colors duration-200 smooth-spring"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 focus:outline-none focus:text-brand-cyan p-1"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#928a79] hover:text-[#f5f0e8] focus:outline-none focus:text-[#e8c97a] p-1 transition-colors"
             >
               {showPassword ? (
                 <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -203,7 +203,7 @@ function LoginForm() {
         </Button>
       </form>
 
-      <div className="mt-6 pt-5 border-t border-slate-800/80 space-y-3">
+      <div className="mt-6 pt-5 border-t border-[rgba(201,168,76,0.16)] space-y-3">
         <Link
           href="/dashboard"
           className={buttonVariants({
@@ -212,15 +212,15 @@ function LoginForm() {
             className: "w-full",
           })}
         >
-          <Compass className="w-4 h-4 text-brand-cyan" aria-hidden="true" />
+          <Compass className="w-4 h-4 text-[#e8c97a]" aria-hidden="true" />
           <span>Continue in Live Demo</span>
         </Link>
 
-        <p className="text-center text-xs text-slate-400">
+        <p className="text-center text-xs text-[#928a79]">
           New to AI Co-Founder?{" "}
           <Link
             href="/register"
-            className="text-brand-cyan hover:text-brand-cyanGlow font-medium underline-offset-4 hover:underline"
+            className="text-[#c9a84c] hover:text-[#e8c97a] font-medium underline-offset-4 hover:underline transition-colors"
           >
             Create a free workspace
           </Link>
@@ -244,7 +244,7 @@ export default function LoginPage() {
         <Reveal3D className="relative z-10 w-full flex justify-center">
           <Suspense
             fallback={
-              <GlassCard variant="elevated" className="w-full max-w-md p-8 text-center text-sm text-slate-400">
+              <GlassCard variant="elevated" className="w-full max-w-md p-8 text-center text-sm text-[#928a79]">
                 Loading sign-in form...
               </GlassCard>
             }

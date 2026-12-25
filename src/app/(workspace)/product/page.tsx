@@ -5,6 +5,7 @@ import { Plus, Trash2, Boxes, AlertCircle } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
+import { SkeletonGrid } from "@/components/ui/Skeleton";
 import { useStartup } from "@/context/StartupContext";
 
 interface FeatureItem {
@@ -30,10 +31,17 @@ export default function ProductStudioPage() {
   const [impact, setImpact] = useState("3");
   const [confidence] = useState("0.8");
   const [effort, setEffort] = useState("2");
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!activeWorkspaceId) return;
+    if (!activeWorkspaceId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
         cache: "no-store",
@@ -41,12 +49,17 @@ export default function ProductStudioPage() {
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         setError(d.error || "Failed to load product backlog.");
+        setLoadFailed(true);
         return;
       }
       const data = await res.json();
       setFeatures(data.features || []);
+      setError(null);
     } catch {
       setError("Network error loading product backlog.");
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
     }
   }, [activeWorkspaceId]);
 
@@ -58,55 +71,67 @@ export default function ProductStudioPage() {
     e.preventDefault();
     if (!activeWorkspaceId || !title.trim()) return;
     setError(null);
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title,
-        priorityFramework: framework,
-        reach: Math.max(0, Number(reach) || 0),
-        impact: Math.max(1, Number(impact) || 1),
-        confidence: Number(confidence),
-        effort: Math.max(0.5, Number(effort) || 1),
-      }),
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      setError(d.error || "Failed to add product feature.");
-      return;
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          priorityFramework: framework,
+          reach: Math.max(0, Number(reach) || 0),
+          impact: Math.max(1, Number(impact) || 1),
+          confidence: Number(confidence),
+          effort: Math.max(0.5, Number(effort) || 1),
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to add product feature.");
+        return;
+      }
+      setTitle("");
+      await load();
+    } catch {
+      setError("Network error adding product feature.");
     }
-    setTitle("");
-    await load();
   };
 
   const updateStatus = async (id: string, status: string) => {
     if (!activeWorkspaceId) return;
     setError(null);
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      setError(d.error || "Failed to update feature status.");
-      return;
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to update feature status.");
+        return;
+      }
+      await load();
+    } catch {
+      setError("Network error updating feature status.");
     }
-    await load();
   };
 
   const remove = async (id: string) => {
     if (!activeWorkspaceId) return;
     setError(null);
-    const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product?id=${id}`, {
-      method: "DELETE",
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      setError(d.error || "Failed to delete feature.");
-      return;
+    try {
+      const res = await fetch(`/api/workspaces/${activeWorkspaceId}/product?id=${id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || "Failed to delete feature.");
+        return;
+      }
+      await load();
+    } catch {
+      setError("Network error deleting feature.");
     }
-    await load();
   };
 
   return (
@@ -117,10 +142,21 @@ export default function ProductStudioPage() {
       {error && (
         <div
           role="alert"
-          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2"
+          className="p-3 rounded-[2px] bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3"
         >
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          {loadFailed && (
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="shrink-0 px-2.5 py-1 rounded-[2px] border border-[rgba(201,168,76,0.38)] bg-[#0d0d0b] text-[11px] font-mono text-[#e8c97a] hover:border-[#e8c97a] transition-colors duration-200 smooth-spring"
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
       <GlassCard className="p-5">
@@ -190,15 +226,21 @@ export default function ProductStudioPage() {
         </form>
       </GlassCard>
 
-      <GlassCard className="divide-y divide-[rgba(201,168,76,0.14)]">
-        {features.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#928a79]">
-            <Boxes className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
-            No product features scored yet.
-          </div>
-        ) : (
-          features.map((f) => (
-            <div key={f.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+      {loading && features.length === 0 ? (
+        <SkeletonGrid count={3} label="Loading product backlog..." />
+      ) : (
+        <GlassCard className="divide-y divide-[rgba(201,168,76,0.14)]">
+          {features.length === 0 ? (
+            <div className="p-8 text-center text-sm text-[#928a79] animate-card-enter motion-reduce:animate-none">
+              <Boxes className="w-8 h-8 mx-auto mb-2 text-[#c9a84c]/50" />
+              No product features scored yet.
+            </div>
+          ) : (
+            features.map((f) => (
+              <div
+                key={f.id}
+                className="p-4 flex flex-wrap items-center justify-between gap-3 animate-card-enter motion-reduce:animate-none"
+              >
               <div>
                 <div className="text-sm font-semibold text-[#fbf7ef]">{f.title}</div>
                 <div className="text-xs text-[#928a79]">
@@ -232,7 +274,8 @@ export default function ProductStudioPage() {
             </div>
           ))
         )}
-      </GlassCard>
+        </GlassCard>
+      )}
     </WorkspacePlatformShell>
   );
 }
