@@ -21,6 +21,29 @@ export async function createWorkspaceMemory(params: {
   });
 }
 
+export {
+  clearLocalVectorStore,
+  cosineSimilarity,
+  createEmbedding,
+  createEmbeddingAdapter,
+  createLocalVectorStore,
+  createPineconeVectorStore,
+  createQdrantVectorStore,
+  embedTextFallback,
+  getVectorStore,
+  getVectorStoreConfigStatus,
+  indexMemoryVector,
+  semanticSearchMemories,
+  type CreateEmbeddingOptions,
+  type EmbeddingAdapter,
+  type EmbeddingProvider,
+  type VectorDocumentInput,
+  type VectorSearchResult,
+  type VectorStoreAdapter,
+  type VectorStoreBackend,
+  type VectorStoreConfigStatus,
+} from "@/lib/ai/vector-memory";
+
 export async function searchWorkspaceMemories(
   workspaceId: string,
   options?: { category?: MemoryCategory; query?: string; includeArchived?: boolean }

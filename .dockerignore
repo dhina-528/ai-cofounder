@@ -1,0 +1,12 @@
+node_modules
+.next
+.env*
+.git
+.gitignore
+test-results
+playwright-report
+coverage
+*.log
+.DS_Store
+Thumbs.db
+README.md
