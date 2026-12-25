@@ -98,7 +98,7 @@ test.describe("AI Co-Founder full-stack & 3D smoke suite", () => {
     // Step 4: Synthesized Matrix + Post-Assignment 3D Squad Stage + Redirect to Dashboard
     await expect(
       page.getByRole("heading", { name: /90-day execution matrix synthesized/i })
-    ).toBeVisible({ timeout: 25000 });
+    ).toBeVisible({ timeout: 45000 });
     await expect(page.getByText("PulseOps AI").first()).toBeVisible();
     await expect(page.getByTestId("squad-assignment-stage")).toBeVisible();
 

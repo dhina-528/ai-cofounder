@@ -10,6 +10,7 @@ interface WorkspacePlatformShellProps {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  demoAccessibleSlot?: ReactNode;
   children: ReactNode;
 }
 
@@ -17,6 +18,7 @@ export const WorkspacePlatformShell: React.FC<WorkspacePlatformShellProps> = ({
   title,
   subtitle,
   actions,
+  demoAccessibleSlot,
   children,
 }) => {
   const { isAuthenticated, activeWorkspaceId, isHydrated } = useStartup();
@@ -34,6 +36,8 @@ export const WorkspacePlatformShell: React.FC<WorkspacePlatformShellProps> = ({
         </div>
         {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
       </div>
+
+      {demoAccessibleSlot}
 
       {!isHydrated ? (
         <div className="rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.18)] p-8 text-center text-sm text-[#928a79] animate-pulse">
