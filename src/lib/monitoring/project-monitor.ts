@@ -1,3 +1,9 @@
+import { lookup as dnsLookup } from "node:dns/promises";
+import type { LookupAddress } from "node:dns";
+import { request as httpRequest } from "node:http";
+import type { LookupFunction } from "node:net";
+import { isIP } from "node:net";
+import { request as httpsRequest } from "node:https";
 import type {
   ProjectGithubCheck,
   ProjectHealthEndpointCheck,
@@ -8,33 +14,119 @@ import type {
 
 const MONITOR_TIMEOUT_MS = 6500;
 
+const BLOCKED_IPV4_RANGES: Array<[string, number]> = [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
+  ["192.88.99.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
+];
+
+function ipv4ToNumber(address: string): number | null {
+  if (isIP(address) !== 4) return null;
+  return address
+    .split(".")
+    .reduce((value, octet) => ((value << 8) | Number(octet)) >>> 0, 0);
+}
+
+function isIPv4InRange(address: string, network: string, prefix: number): boolean {
+  const ipNumber = ipv4ToNumber(address);
+  const networkNumber = ipv4ToNumber(network);
+  if (ipNumber === null || networkNumber === null) return false;
+  const mask = (0xffffffff << (32 - prefix)) >>> 0;
+  const maskedIp = (ipNumber & mask) >>> 0;
+  const maskedNetwork = (networkNumber & mask) >>> 0;
+  return maskedIp === maskedNetwork;
+}
+
+function ipv6ToGroups(address: string): number[] | null {
+  if (address.includes("%")) return null;
+
+  let normalized = address.toLowerCase();
+  if (normalized.includes(".")) {
+    const lastColon = normalized.lastIndexOf(":");
+    const embeddedIpv4 = normalized.slice(lastColon + 1);
+    const ipv4Number = ipv4ToNumber(embeddedIpv4);
+    if (ipv4Number === null) return null;
+    const high = ((ipv4Number >>> 16) & 0xffff).toString(16);
+    const low = (ipv4Number & 0xffff).toString(16);
+    normalized = `${normalized.slice(0, lastColon + 1)}${high}:${low}`;
+  }
+
+  const compressionIndex = normalized.indexOf("::");
+  let groups: string[];
+  if (compressionIndex >= 0) {
+    if (normalized.indexOf("::", compressionIndex + 2) >= 0) return null;
+    const left = normalized.slice(0, compressionIndex).split(":").filter(Boolean);
+    const right = normalized.slice(compressionIndex + 2).split(":").filter(Boolean);
+    const missingGroups = 8 - left.length - right.length;
+    if (missingGroups < 1) return null;
+    groups = [...left, ...Array(missingGroups).fill("0"), ...right];
+  } else {
+    groups = normalized.split(":");
+    if (groups.length !== 8) return null;
+  }
+
+  if (groups.length !== 8 || groups.some((group) => !/^[\da-f]{1,4}$/.test(group))) {
+    return null;
+  }
+  return groups.map((group) => Number.parseInt(group, 16));
+}
+
+function isPublicIpAddress(address: string): boolean {
+  if (isIP(address) === 4) {
+    return !BLOCKED_IPV4_RANGES.some(([network, prefix]) =>
+      isIPv4InRange(address, network, prefix)
+    );
+  }
+
+  if (isIP(address) !== 6) return false;
+  const groups = ipv6ToGroups(address);
+  if (!groups) return false;
+
+  const isGlobalUnicast = (groups[0] & 0xe000) === 0x2000;
+  const isSpecialPurpose2001Range =
+    groups[0] === 0x2001 && (groups[1] & 0xfe00) === 0;
+  const isDocumentationRange = groups[0] === 0x2001 && groups[1] === 0x0db8;
+  const isSixToFour = groups[0] === 0x2002;
+  const isIpv6DocumentationRange =
+    groups[0] === 0x3fff && (groups[1] & 0xf000) === 0;
+  return (
+    isGlobalUnicast &&
+    !isSpecialPurpose2001Range &&
+    !isDocumentationRange &&
+    !isSixToFour &&
+    !isIpv6DocumentationRange
+  );
+}
+
 function isDisallowedHost(hostname: string): boolean {
-  const lower = hostname.trim().toLowerCase();
+  const lower = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
   if (!lower) return true;
   if (
     lower === "localhost" ||
-    lower === "127.0.0.1" ||
-    lower === "0.0.0.0" ||
-    lower === "::1" ||
-    lower === "[::1]" ||
+    lower.endsWith(".localhost") ||
     lower.endsWith(".local") ||
     lower.endsWith(".internal")
   ) {
     return true;
   }
 
-  // Block private IPv4 ranges and cloud metadata IP
-  const ipv4Match = lower.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    const a = Number(ipv4Match[1]);
-    const b = Number(ipv4Match[2]);
-    if (a === 10 || a === 127 || a === 0) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-  }
-
-  return false;
+  return isIP(lower) > 0 && !isPublicIpAddress(lower);
 }
 
 export function sanitizeExternalUrl(raw?: string | null): string | null {
@@ -46,13 +138,171 @@ export function sanitizeExternalUrl(raw?: string | null): string | null {
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       return null;
     }
-    if (isDisallowedHost(parsed.hostname)) {
+    if (parsed.username || parsed.password || isDisallowedHost(parsed.hostname)) {
       return null;
     }
     return parsed.toString();
   } catch {
     return null;
   }
+}
+
+type ResolveAllAddresses = (hostname: string) => Promise<LookupAddress[]>;
+
+export function createPublicAddressLookup(
+  resolveAll: ResolveAllAddresses = (hostname) =>
+    dnsLookup(hostname, { all: true, verbatim: true })
+): LookupFunction {
+  return (hostname, options, callback) => {
+    void resolveAll(hostname).then(
+      (addresses) => {
+        if (
+          addresses.length === 0 ||
+          addresses.some(({ address }) => !isPublicIpAddress(address))
+        ) {
+          callback(
+            Object.assign(new Error("Blocked non-public network address."), {
+              code: "EACCES",
+            }),
+            "",
+            0
+          );
+          return;
+        }
+
+        let family = options.family;
+        if (family === "IPv4") family = 4;
+        if (family === "IPv6") family = 6;
+        const matchingAddresses = family
+          ? addresses.filter((address) => address.family === family)
+          : addresses;
+        if (matchingAddresses.length === 0) {
+          callback(
+            Object.assign(new Error("No public address found for hostname."), {
+              code: "ENOTFOUND",
+            }),
+            "",
+            0
+          );
+          return;
+        }
+
+        if (options.all) {
+          callback(null, matchingAddresses);
+          return;
+        }
+
+        callback(
+          null,
+          matchingAddresses[0].address,
+          matchingAddresses[0].family
+        );
+      },
+      (error: unknown) => {
+        const lookupError =
+          error instanceof Error ? error : new Error("Hostname resolution failed.");
+        const code =
+          "code" in lookupError && typeof lookupError.code === "string"
+            ? lookupError.code
+            : "ENOTFOUND";
+        callback(
+          Object.assign(lookupError, { code }),
+          "",
+          0
+        );
+      }
+    );
+  };
+}
+
+// The HTTP client connects to this validated address without resolving the hostname again.
+const publicAddressLookup = createPublicAddressLookup();
+
+interface PublicUrlResponse {
+  statusCode: number;
+  contentType: string;
+  body: string;
+}
+
+function requestPublicUrl(
+  url: string,
+  headers: Record<string, string>,
+  maxBodyBytes: number
+): Promise<PublicUrlResponse> {
+  const parsed = new URL(url);
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
+  const transport = parsed.protocol === "https:" ? httpsRequest : httpRequest;
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (response: PublicUrlResponse) => {
+      if (settled) return;
+      settled = true;
+      resolve(response);
+    };
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+
+    const request = transport(
+      {
+        protocol: parsed.protocol,
+        hostname,
+        port: parsed.port || undefined,
+        path: `${parsed.pathname}${parsed.search}`,
+        method: "GET",
+        headers,
+        lookup: publicAddressLookup,
+        timeout: MONITOR_TIMEOUT_MS,
+        signal: AbortSignal.timeout(MONITOR_TIMEOUT_MS),
+      },
+      (response) => {
+        const contentTypeHeader = response.headers["content-type"];
+        const contentType = Array.isArray(contentTypeHeader)
+          ? contentTypeHeader.join(",")
+          : contentTypeHeader || "";
+        const result = {
+          statusCode: response.statusCode || 0,
+          contentType,
+          body: "",
+        };
+
+        if (maxBodyBytes <= 0) {
+          response.destroy();
+          finish(result);
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let bodyBytes = 0;
+        response.on("data", (chunk: Buffer | string) => {
+          const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          const remainingBytes = maxBodyBytes - bodyBytes;
+          if (remainingBytes > 0) {
+            const retained = bytes.subarray(0, remainingBytes);
+            chunks.push(retained);
+            bodyBytes += retained.length;
+          }
+          if (bodyBytes >= maxBodyBytes) {
+            result.body = Buffer.concat(chunks).toString("utf8");
+            response.destroy();
+            finish(result);
+          }
+        });
+        response.on("end", () => {
+          result.body = Buffer.concat(chunks).toString("utf8");
+          finish(result);
+        });
+        response.on("error", fail);
+      }
+    );
+
+    request.on("timeout", () => request.destroy(new Error("Request timed out.")));
+    request.on("error", fail);
+    request.end();
+  });
 }
 
 export function parseGithubRepoSlug(rawUrl?: string | null): string | null {
@@ -101,30 +351,29 @@ async function checkWebsite(url: string): Promise<ProjectWebsiteCheck> {
 
   const startedAt = Date.now();
   try {
-    const res = await fetch(safeUrl, {
-      method: "GET",
-      redirect: "follow",
-      headers: {
+    const res = await requestPublicUrl(
+      safeUrl,
+      {
         "User-Agent": "CoFounderAI-Monitor/1.0",
         Accept: "text/html,application/json;q=0.9,*/*;q=0.8",
       },
-      signal: AbortSignal.timeout(MONITOR_TIMEOUT_MS),
-    });
+      32_000
+    );
     const latencyMs = Date.now() - startedAt;
-    const contentType = res.headers.get("content-type") || "";
     let title: string | undefined;
-    if (contentType.includes("text/html")) {
-      const text = await res.text();
-      title = extractHtmlTitle(text.slice(0, 32_000));
+    if (res.contentType.includes("text/html")) {
+      title = extractHtmlTitle(res.body);
     }
 
     return {
       url: safeUrl,
-      reachable: res.ok,
-      statusCode: res.status,
+      reachable: res.statusCode >= 200 && res.statusCode < 300,
+      statusCode: res.statusCode,
       latencyMs,
       ...(title ? { title } : {}),
-      ...(!res.ok ? { error: `HTTP ${res.status}` } : {}),
+      ...(res.statusCode < 200 || res.statusCode >= 300
+        ? { error: `HTTP ${res.statusCode}` }
+        : {}),
     };
   } catch (err) {
     return {
@@ -244,17 +493,15 @@ async function checkHealthEndpoint(
   }
 
   try {
-    const res = await fetch(safeUrl, {
-      method: "GET",
-      headers,
-      signal: AbortSignal.timeout(MONITOR_TIMEOUT_MS),
-    });
+    const res = await requestPublicUrl(safeUrl, headers, 0);
     return {
       url: safeUrl,
-      reachable: res.ok,
-      statusCode: res.status,
+      reachable: res.statusCode >= 200 && res.statusCode < 300,
+      statusCode: res.statusCode,
       latencyMs: Date.now() - startedAt,
-      ...(!res.ok ? { error: `HTTP ${res.status}` } : {}),
+      ...(res.statusCode < 200 || res.statusCode >= 300
+        ? { error: `HTTP ${res.statusCode}` }
+        : {}),
     };
   } catch (err) {
     return {

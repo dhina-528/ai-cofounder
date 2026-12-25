@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { EventEmitter } from "node:events";
+import { Readable } from "node:stream";
+import type { IncomingMessage } from "node:http";
+import type { LookupFunction } from "node:net";
 import {
+  createPublicAddressLookup,
   parseGithubRepoSlug,
   runProjectMonitor,
   sanitizeExternalUrl,
@@ -10,6 +15,29 @@ import {
   stripMarkdownForSpeech,
 } from "@/lib/ai/voice";
 import { stripSecretsFromOnboardingData } from "@/lib/workspace-serializer";
+
+const monitorMocks = vi.hoisted(() => ({
+  dnsLookup: vi.fn(),
+  httpRequest: vi.fn(),
+  httpsRequest: vi.fn(),
+  receivedResponses: vi.fn(),
+  connectedAddresses: vi.fn(),
+}));
+
+vi.mock("node:dns/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:dns/promises")>()),
+  lookup: monitorMocks.dnsLookup,
+}));
+
+vi.mock("node:http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:http")>()),
+  request: monitorMocks.httpRequest,
+}));
+
+vi.mock("node:https", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:https")>()),
+  request: monitorMocks.httpsRequest,
+}));
 
 vi.mock("@/lib/auth-helpers", () => ({
   getSessionUser: vi.fn().mockResolvedValue({ id: "user-1", email: "test@example.com" }),
@@ -23,9 +51,63 @@ import { POST as ttsPost } from "@/app/api/ai/tts/route";
 
 describe("Project Monitor & Link Security", () => {
   const originalFetch = global.fetch;
+  const monitorResponses = new Map<
+    string,
+    { statusCode: number; headers: Record<string, string>; body: string }
+  >();
+
+  function mockRequest(
+    requestMock: typeof monitorMocks.httpRequest
+  ) {
+    requestMock.mockImplementation(
+      (
+        options: { hostname: string; lookup: LookupFunction },
+        onResponse: (response: IncomingMessage) => void
+      ) => {
+        const request = Object.assign(new EventEmitter(), {
+          end() {
+            options.lookup(options.hostname, {}, (error, address) => {
+              if (error) {
+                request.emit("error", error);
+                return;
+              }
+
+              monitorMocks.connectedAddresses(address);
+              const responseConfig = monitorResponses.get(options.hostname) ?? {
+                statusCode: 404,
+                headers: { "content-type": "text/plain" },
+                body: "Not Found",
+              };
+              monitorMocks.receivedResponses(options.hostname);
+              const response = Object.assign(
+                Readable.from([Buffer.from(responseConfig.body)]),
+                {
+                  statusCode: responseConfig.statusCode,
+                  headers: responseConfig.headers,
+                }
+              ) as IncomingMessage;
+              onResponse(response);
+            });
+            return request;
+          },
+          destroy(error?: Error) {
+            if (error) request.emit("error", error);
+            return request;
+          },
+        });
+        return request;
+      }
+    );
+  }
 
   beforeEach(() => {
     vi.clearAllMocks();
+    monitorResponses.clear();
+    monitorMocks.dnsLookup.mockResolvedValue([
+      { address: "93.184.216.34", family: 4 },
+    ]);
+    mockRequest(monitorMocks.httpRequest);
+    mockRequest(monitorMocks.httpsRequest);
   });
 
   afterEach(() => {
@@ -34,11 +116,55 @@ describe("Project Monitor & Link Security", () => {
 
   it("blocks localhost/private SSRF targets and allows valid public URLs", () => {
     expect(sanitizeExternalUrl("http://localhost:3000")).toBeNull();
+    expect(sanitizeExternalUrl("http://service.localhost")).toBeNull();
     expect(sanitizeExternalUrl("http://127.0.0.1:8080/health")).toBeNull();
     expect(sanitizeExternalUrl("http://169.254.169.254/latest/meta-data")).toBeNull();
     expect(sanitizeExternalUrl("http://10.0.0.1/internal")).toBeNull();
+    expect(sanitizeExternalUrl("http://100.64.0.1/internal")).toBeNull();
+    expect(sanitizeExternalUrl("http://[fc00::1]/internal")).toBeNull();
+    expect(sanitizeExternalUrl("http://[2001:db8::1]/internal")).toBeNull();
+    expect(sanitizeExternalUrl("http://[3fff::1]/internal")).toBeNull();
+    expect(sanitizeExternalUrl("http://[5f00::1]/internal")).toBeNull();
+    expect(sanitizeExternalUrl("https://user:pass@example.com")).toBeNull();
     expect(sanitizeExternalUrl("ftp://example.com")).toBeNull();
     expect(sanitizeExternalUrl("https://medisyncops.in")).toBe("https://medisyncops.in/");
+    expect(sanitizeExternalUrl("https://[2001:4860:4860::8888]")).toBe(
+      "https://[2001:4860:4860::8888]/"
+    );
+  });
+
+  it("pins a validated public DNS answer and rejects private or mixed DNS answers", async () => {
+    const resolveLookup = async (answers: Array<{ address: string; family: number }>) => {
+      const lookup = createPublicAddressLookup(async () => answers);
+      return new Promise<{ error: NodeJS.ErrnoException | null; address?: string }>(
+        (resolve) => {
+          lookup("monitor.example", {}, (error, address) => {
+            resolve({
+              error,
+              ...(typeof address === "string" ? { address } : {}),
+            });
+          });
+        }
+      );
+    };
+
+    await expect(resolveLookup([{ address: "203.0.113.8", family: 4 }])).resolves.toMatchObject({
+      error: expect.objectContaining({ code: "EACCES" }),
+    });
+
+    await expect(
+      resolveLookup([
+        { address: "93.184.216.34", family: 4 },
+        { address: "10.0.0.8", family: 4 },
+      ])
+    ).resolves.toMatchObject({
+      error: expect.objectContaining({ code: "EACCES" }),
+    });
+
+    await expect(resolveLookup([{ address: "93.184.216.34", family: 4 }])).resolves.toEqual({
+      error: null,
+      address: "93.184.216.34",
+    });
   });
 
   it("parses GitHub repository slugs cleanly", () => {
@@ -55,14 +181,19 @@ describe("Project Monitor & Link Security", () => {
     const empty = await runProjectMonitor({ projectLinks: {} });
     expect(empty.overallStatus).toBe("unconfigured");
 
+    monitorResponses.set("startup.example.com", {
+      statusCode: 200,
+      headers: { "content-type": "text/html" },
+      body: "<html><title>Startup Home</title></html>",
+    });
+    monitorResponses.set("api.startup.example.com", {
+      statusCode: 200,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "ok" }),
+    });
+
     global.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "https://startup.example.com/") {
-        return new Response("<html><title>Startup Home</title></html>", {
-          status: 200,
-          headers: { "content-type": "text/html" },
-        });
-      }
       if (url === "https://api.github.com/repos/acme/app") {
         return new Response(
           JSON.stringify({
@@ -81,12 +212,6 @@ describe("Project Monitor & Link Security", () => {
           { status: 200, headers: { "content-type": "application/json" } }
         );
       }
-      if (url === "https://api.startup.example.com/health") {
-        return new Response(JSON.stringify({ status: "ok" }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
-      }
       return new Response("Not Found", { status: 404 });
     }) as typeof fetch;
 
@@ -103,6 +228,60 @@ describe("Project Monitor & Link Security", () => {
     expect(snap.github?.stars).toBe(14);
     expect(snap.github?.latestCommitMessage).toBe("feat: launch monitor");
     expect(snap.healthEndpoint?.reachable).toBe(true);
+    expect(monitorMocks.connectedAddresses).toHaveBeenCalledWith(
+      "93.184.216.34"
+    );
+  });
+
+  it("does not make requests when a hostname resolves to a private address", async () => {
+    monitorMocks.dnsLookup.mockResolvedValue([
+      { address: "127.0.0.1", family: 4 },
+    ]);
+
+    const snapshot = await runProjectMonitor({
+      projectLinks: { websiteUrl: "https://attacker-controlled.example" },
+    });
+
+    expect(snapshot.website?.reachable).toBe(false);
+    expect(monitorMocks.receivedResponses).not.toHaveBeenCalled();
+  });
+
+  it("does not follow redirects to a new destination", async () => {
+    monitorResponses.set("redirect.example.com", {
+      statusCode: 302,
+      headers: {
+        "content-type": "text/plain",
+        location: "http://127.0.0.1/admin",
+      },
+      body: "",
+    });
+    monitorResponses.set("health-redirect.example.com", {
+      statusCode: 302,
+      headers: {
+        "content-type": "text/plain",
+        location: "http://127.0.0.1/admin",
+      },
+      body: "",
+    });
+
+    const snapshot = await runProjectMonitor({
+      projectLinks: {
+        websiteUrl: "https://redirect.example.com",
+        monitoringHealthEndpoint: "https://health-redirect.example.com/health",
+      },
+    });
+
+    expect(snapshot.website?.statusCode).toBe(302);
+    expect(snapshot.website?.reachable).toBe(false);
+    expect(snapshot.healthEndpoint?.statusCode).toBe(302);
+    expect(snapshot.healthEndpoint?.reachable).toBe(false);
+    expect(monitorMocks.receivedResponses).toHaveBeenCalledTimes(2);
+    expect(monitorMocks.receivedResponses).toHaveBeenCalledWith(
+      "redirect.example.com"
+    );
+    expect(monitorMocks.receivedResponses).toHaveBeenCalledWith(
+      "health-redirect.example.com"
+    );
   });
 
   it("strips raw monitoring tokens from persisted onboarding JSON", () => {
