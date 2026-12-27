@@ -19,10 +19,12 @@ The application supports two modes:
 
 Core capabilities include:
 
-- Startup onboarding and tailored 90-day plans
+- Startup onboarding, tailored 90-day plans, and an Obsidian-Gold 3D spatial workspace
+- **Bring-Your-Own-Key (BYOK) AI**: Connect **Google Gemini**, **OpenAI**, or **Anthropic Claude** API keys (`/onboarding`, `/integrations`, `/knowledge`) stored strictly in browser `sessionStorage` in Demo Mode or encrypted with AES-256-GCM in PostgreSQL per workspace when signed in
+- **Existing AI Project Importer** (`POST /api/ai/import-project`): Parse ChatGPT `conversations.json` exports, Markdown/notes, public websites/GitHub repos, and discovered OpenAI Assistants/Vector Stores/Files to auto-prefill onboarding or sync workspace knowledge & memory
 - Milestones, task dependencies, blockers, and readiness tracking
-- Six specialist agents for strategy, research, growth, product, finance, and legal research
-- AI chat with browser speech recognition and optional text-to-speech
+- Six named 3D specialist assistants (**Anu**, **Kavin**, **Yazhini**, **Arjun**, **Nila**, **Tamizh**) for strategy, research, growth, product, finance, and legal research with sequential assignment animations and workspace takeover
+- Pluggable vector memory retrieval, Yjs-ready realtime collaboration, and AI chat with browser speech recognition and Gemini TTS voice
 - Website, GitHub repository, and health-endpoint monitoring
 - Finance, CRM, product, growth, knowledge, and reporting workspaces
 - Human review and approval workflows for external actions
@@ -136,8 +138,8 @@ Workspace modules are accessible from the application sidebar. Use `Ctrl+K` (or 
 ## Security notes
 
 - Workspace access is role-based (`OWNER`, `EDITOR`, and `VIEWER`), and security-relevant activity is recorded in audit events.
-- Integration and monitoring credentials are encrypted with AES-256-GCM when persisted. Do not commit `.env.local` or share production secrets.
-- The project monitor validates external URLs and blocks private and local network addresses.
+- Persisted integration tokens, monitoring credentials, and workspace BYOK AI keys are encrypted with AES-256-GCM in PostgreSQL; Demo Mode BYOK keys stay strictly in browser `sessionStorage` and are never written to `localStorage` or returned in API responses.
+- The project monitor and project importer validate external URLs and enforce DNS-pinned SSRF protection blocking private and local network addresses.
 - External actions are routed through human approval workflows.
 
 Review the application configuration and deployment environment before exposing an instance publicly. Use unique production secrets and configure only the integrations required for your deployment.
@@ -156,7 +158,7 @@ Review the application configuration and deployment environment before exposing 
 | `npm run db:generate` | Generate Prisma Client |
 | `npm run db:migrate` | Apply deployed Prisma migrations |
 
-Build the application before running `npm run test:e2e`. Playwright starts the production server on port `3100`.
+Build the application before running `npm run test:e2e`. Playwright starts the production server on port `3100`. A `Dockerfile` and `.github/workflows/ci-cd.yml` workflow are also included for CI (`tsc --noEmit`, lint, Vitest, Next.js build, and Docker image build verification).
 
 ## Project structure
 
