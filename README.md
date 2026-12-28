@@ -20,6 +20,7 @@ The application supports two modes:
 Core capabilities include:
 
 - Startup onboarding, tailored 90-day plans, and an Obsidian-Gold 3D spatial workspace
+- **5-Minute Launch Film & Interactive World (`#launch-film`)**: Streamed 1080p launch film (`/videos/launch-film.mp4`) with 5-act chapter markers, English WebVTT subtitles (`/videos/launch-film.vtt`), **Launch Story** manifesto (*Zero Equity · Zero Drama · All Execution*), and an optional **Genie 4 Interactive Live World** preview (`POST`/`DELETE /api/ai/genie-session`, `models/genie-4`)
 - **Bring-Your-Own-Key (BYOK) AI**: Connect **Google Gemini**, **OpenAI**, or **Anthropic Claude** API keys (`/onboarding`, `/integrations`, `/knowledge`) stored strictly in browser `sessionStorage` in Demo Mode or encrypted with AES-256-GCM in PostgreSQL per workspace when signed in
 - **Existing AI Project Importer** (`POST /api/ai/import-project`): Parse ChatGPT `conversations.json` exports, Markdown/notes, public websites/GitHub repos, and discovered OpenAI Assistants/Vector Stores/Files to auto-prefill onboarding or sync workspace knowledge & memory
 - Milestones, task dependencies, blockers, and readiness tracking

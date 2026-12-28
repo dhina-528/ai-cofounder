@@ -1,9 +1,24 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Tilt3DCard, Reveal3D } from "@/components/ui/Spatial3D";
+import { GenieWorldPreview } from "@/components/landing/GenieWorldPreview";
+import {
+  DEFAULT_LAUNCH_FILM_CHAPTERS,
+  LAUNCH_FILM_MANIFEST_SRC,
+  LAUNCH_FILM_MANIFESTO_PILLARS,
+  LAUNCH_FILM_POSTER_SRC,
+  LAUNCH_FILM_VIDEO_SRC,
+  LAUNCH_FILM_VTT_SRC,
+  findActiveChapter,
+  formatFilmTimestamp,
+  getPrefersReducedMotion,
+  normalizeManifestChapters,
+  type LaunchFilmChapter,
+} from "@/lib/launch-film";
 import {
   Play,
   X,
@@ -14,6 +29,11 @@ import {
   Hammer,
   FolderOpen,
   ArrowRight,
+  Download,
+  Film,
+  BookOpen,
+  Compass,
+  Clock,
 } from "lucide-react";
 
 interface DeliverableCard {
@@ -159,6 +179,8 @@ export interface HowItWorksProps {
   onFilmModalOpenChange?: (open: boolean) => void;
 }
 
+type LaunchModalTab = "film" | "story" | "world";
+
 export const HowItWorks: React.FC<HowItWorksProps> = ({
   filmModalOpen: controlledFilmOpen,
   onFilmModalOpenChange,
@@ -166,6 +188,15 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
   const [selectedDeliverable, setSelectedDeliverable] = useState<DeliverableCard | null>(null);
   const [activeStageIdx, setActiveStageIdx] = useState(0);
   const [internalFilmModalOpen, setInternalFilmModalOpen] = useState(false);
+  const [activeModalTab, setActiveModalTab] = useState<LaunchModalTab>("film");
+  const [chapters, setChapters] = useState<LaunchFilmChapter[]>(DEFAULT_LAUNCH_FILM_CHAPTERS);
+  const [currentTimeSec, setCurrentTimeSec] = useState(0);
+  const [videoLoadFailed, setVideoLoadFailed] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const openedViaInternalTabRef = useRef(false);
+  const pendingSeekRef = useRef<{ timeSec: number; shouldPlay: boolean } | null>(null);
+
   const filmModalOpen =
     controlledFilmOpen !== undefined ? controlledFilmOpen : internalFilmModalOpen;
   const setFilmModalOpen = (open: boolean) => {
@@ -173,9 +204,117 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
     onFilmModalOpenChange?.(open);
   };
 
-  const activeStage = STAGES[activeStageIdx];
+  const openFilmModalOnTab = (tab: LaunchModalTab) => {
+    openedViaInternalTabRef.current = true;
+    setActiveModalTab(tab);
+    setFilmModalOpen(true);
+  };
 
   useEffect(() => {
+    if (filmModalOpen) {
+      if (!openedViaInternalTabRef.current) {
+        setActiveModalTab("film");
+      }
+      openedViaInternalTabRef.current = false;
+    }
+  }, [filmModalOpen]);
+
+  const activeStage = STAGES[activeStageIdx];
+  const activeChapter = findActiveChapter(chapters, currentTimeSec);
+
+  useEffect(() => {
+    setReducedMotion(getPrefersReducedMotion());
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = (ev: MediaQueryListEvent) => setReducedMotion(ev.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!filmModalOpen) return;
+    let cancelled = false;
+    setVideoLoadFailed(false);
+
+    const controller =
+      typeof AbortController !== "undefined" ? new AbortController() : null;
+
+    fetch(LAUNCH_FILM_MANIFEST_SRC, {
+      signal: controller?.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setChapters(normalizeManifestChapters(data));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setChapters(DEFAULT_LAUNCH_FILM_CHAPTERS);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller?.abort();
+    };
+  }, [filmModalOpen]);
+
+  const applySeekToVideo = (
+    videoEl: HTMLVideoElement,
+    timeSec: number,
+    shouldPlay: boolean
+  ) => {
+    try {
+      videoEl.currentTime = timeSec;
+    } catch {
+      // Ignore seek errors when media metadata is unavailable in headless/test environments
+    }
+    if (
+      shouldPlay &&
+      !reducedMotion &&
+      !videoLoadFailed &&
+      typeof videoEl.play === "function"
+    ) {
+      void videoEl.play()?.catch?.(() => {});
+    }
+  };
+
+  const handleJumpToChapter = (chapter: LaunchFilmChapter, switchToFilm = false) => {
+    setCurrentTimeSec(chapter.startSec);
+    if (switchToFilm) {
+      pendingSeekRef.current = { timeSec: chapter.startSec, shouldPlay: true };
+      setVideoLoadFailed(false);
+      setActiveModalTab("film");
+      return;
+    }
+    const videoEl = videoRef.current;
+    if (videoEl) {
+      pendingSeekRef.current = { timeSec: chapter.startSec, shouldPlay: true };
+      applySeekToVideo(videoEl, chapter.startSec, true);
+    }
+  };
+
+  useEffect(() => {
+    if (!filmModalOpen || activeModalTab !== "film") return;
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+    const pending = pendingSeekRef.current;
+    if (pending) {
+      if (videoEl.readyState >= 1) {
+        pendingSeekRef.current = null;
+      }
+      applySeekToVideo(videoEl, pending.timeSec, pending.shouldPlay);
+    } else if (currentTimeSec > 0) {
+      applySeekToVideo(videoEl, currentTimeSec, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filmModalOpen, activeModalTab]);
+
+  useEffect(() => {
+    if (!filmModalOpen && !selectedDeliverable) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSelectedDeliverable(null);
@@ -185,7 +324,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onFilmModalOpenChange]);
+  }, [filmModalOpen, onFilmModalOpenChange, selectedDeliverable]);
 
   return (
     <>
@@ -207,21 +346,32 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
               Five minutes on why we built a partner instead of another dashboard — and what
               changes when solo builders gain an executive team on day one.
             </p>
-            <button
-              type="button"
-              onClick={() => setFilmModalOpen(true)}
-              className="mt-6 inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.14em] text-[#e8c97a] hover:text-[#fbf7ef] transition-colors duration-300 smooth-spring"
-            >
-              <span>Read the launch story</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="mt-6 flex flex-wrap items-center gap-5">
+              <button
+                type="button"
+                onClick={() => openFilmModalOnTab("story")}
+                className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.14em] text-[#e8c97a] hover:text-[#fbf7ef] transition-colors duration-300 smooth-spring"
+              >
+                <span>Read the launch story</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => openFilmModalOnTab("world")}
+                className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-[0.14em] text-[#928a79] hover:text-[#e8c97a] transition-colors duration-300 smooth-spring"
+              >
+                <Compass className="w-3.5 h-3.5 text-[#c9a84c]" />
+                <span>Interactive Live World (Genie 4)</span>
+              </button>
+            </div>
           </div>
 
           <Reveal3D delayMs={80}>
             <Tilt3DCard intensity={7} lift={8} className="rounded-[2px]">
               <button
                 type="button"
-                onClick={() => setFilmModalOpen(true)}
+                aria-label="Play the 5-minute launch film"
+                onClick={() => openFilmModalOnTab("film")}
                 className="group relative aspect-video w-full overflow-hidden border border-[rgba(201,168,76,0.3)] bg-[#141410] rounded-[2px] text-left shadow-[0_28px_80px_rgba(0,0,0,0.45)] transition-colors duration-300 smooth-spring hover:border-[#e8c97a]"
               >
                 <div className="absolute inset-0 bg-gradient-to-br from-[#1f1c12] via-[#141410] to-[#090907]" />
@@ -790,54 +940,345 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({
         </div>
       )}
 
-      {/* Launch Story Modal */}
-      {filmModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="The Launch Story — 5 minute overview"
-          aria-labelledby="film-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090907]/85 backdrop-blur-md p-4 animate-fade-in motion-reduce:animate-none"
+      {/* Launch Film & Interactive World Modal */}
+      {filmModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="The Launch Film & Story — 5 minute overview"
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-[#090907]/85 backdrop-blur-md p-3 sm:p-5 animate-fade-in motion-reduce:animate-none"
           onClick={(e) => {
             if (e.target === e.currentTarget) setFilmModalOpen(false);
           }}
         >
-          <div className="relative w-full max-w-xl bg-[#141410] border border-[rgba(201,168,76,0.34)] rounded-[2px] p-6 sm:p-8 text-[#f5f0e8] shadow-[0_34px_120px_rgba(0,0,0,0.65)] animate-card-enter motion-reduce:animate-none">
-            <div className="flex items-center justify-between pb-4 border-b border-[rgba(201,168,76,0.16)]">
-              <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
-                The Launch Story · 5 Min
-              </span>
+          <div className="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-[#141410] border border-[rgba(201,168,76,0.34)] rounded-[2px] p-5 sm:p-7 text-[#f5f0e8] shadow-[0_34px_120px_rgba(0,0,0,0.75)] animate-card-enter motion-reduce:animate-none">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[rgba(201,168,76,0.16)]">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
+                  The Launch Film · 5 Min · Zero Equity · All Execution
+                </span>
+                <h3
+                  id="film-modal-title"
+                  className="mt-1 font-serif text-2xl sm:text-3xl font-medium text-[#fbf7ef]"
+                >
+                  Built for momentum, <em className="text-[#c9a84c] italic">not busywork.</em>
+                </h3>
+              </div>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setFilmModalOpen(false)}
-                className="p-1.5 text-[#928a79] hover:text-[#fbf7ef] transition-colors duration-200 smooth-spring"
+                className="p-1.5 text-[#928a79] hover:text-[#fbf7ef] transition-colors duration-200 smooth-spring self-start"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <h3
-              id="film-modal-title"
-              className="mt-5 font-serif text-3xl font-medium text-[#fbf7ef]"
+
+            {/* Modal Navigation Tabs */}
+            <div
+              role="tablist"
+              aria-label="Launch film sections"
+              className="mt-4 flex flex-wrap items-center gap-2 border-b border-[rgba(201,168,76,0.14)] pb-3"
+              onKeyDown={(e) => {
+                const order: LaunchModalTab[] = ["film", "story", "world"];
+                const currentIdx = order.indexOf(activeModalTab);
+                let nextIdx = currentIdx;
+                if (e.key === "ArrowRight") {
+                  nextIdx = (currentIdx + 1) % order.length;
+                } else if (e.key === "ArrowLeft") {
+                  nextIdx = (currentIdx - 1 + order.length) % order.length;
+                } else if (e.key === "Home") {
+                  nextIdx = 0;
+                } else if (e.key === "End") {
+                  nextIdx = order.length - 1;
+                } else {
+                  return;
+                }
+                e.preventDefault();
+                const nextTab = order[nextIdx];
+                if (nextTab === "film") {
+                  setVideoLoadFailed(false);
+                }
+                setActiveModalTab(nextTab);
+                document.getElementById(`launch-tab-${nextTab}`)?.focus();
+              }}
             >
-              Built for momentum, <em className="text-[#c9a84c] italic">not busywork.</em>
-            </h3>
-            <p className="mt-4 text-sm text-[#d4cfc4] font-light leading-relaxed">
-              Most founders don’t stall because they lack prompts — they stall because every tool
-              still waits on them to decide what happens next. CoFounder.AI flips the model: one
-              executive partner holds your context, prioritizes the next five moves, and briefs
-              specialists to deliver finished work.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <Link href="/onboarding">
-                <Button variant="primary" size="sm">
-                  Meet Your Cofounder
-                </Button>
-              </Link>
+              {(
+                [
+                  { id: "film", label: "Watch Film (5 Min)", icon: Film },
+                  { id: "story", label: "Launch Story", icon: BookOpen },
+                  { id: "world", label: "Interactive Live World (Genie 4)", icon: Compass },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => {
+                const isSelected = activeModalTab === id;
+                return (
+                  <button
+                    key={id}
+                    id={`launch-tab-${id}`}
+                    type="button"
+                    role="tab"
+                    tabIndex={isSelected ? 0 : -1}
+                    aria-selected={isSelected}
+                    aria-controls={`launch-panel-${id}`}
+                    onClick={() => {
+                      if (id === "film") {
+                        setVideoLoadFailed(false);
+                      }
+                      setActiveModalTab(id);
+                    }}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[2px] text-xs font-mono uppercase tracking-[0.1em] border transition-colors ${
+                      isSelected
+                        ? "border-[#c9a84c] bg-[#c9a84c]/18 text-[#e8c97a]"
+                        : "border-[rgba(201,168,76,0.18)] bg-[#0d0d0b] text-[#928a79] hover:text-[#fbf7ef]"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
+
+            {/* TAB 1: 5-Minute Launch Film Player + 5-Act Chapters */}
+            {activeModalTab === "film" && (
+              <div
+                id="launch-panel-film"
+                role="tabpanel"
+                aria-labelledby="launch-tab-film"
+                className="mt-5 space-y-5"
+              >
+                {reducedMotion && (
+                  <p
+                    role="status"
+                    className="text-xs text-[#d4cfc4] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] px-3 py-2 rounded-[2px]"
+                  >
+                    Reduced motion preference is active — video playback stays paused until you
+                    explicitly press play.
+                  </p>
+                )}
+
+                <div className="relative aspect-video w-full overflow-hidden rounded-[2px] border border-[rgba(201,168,76,0.3)] bg-[#090907]">
+                  <video
+                    ref={videoRef}
+                    src={LAUNCH_FILM_VIDEO_SRC}
+                    poster={LAUNCH_FILM_POSTER_SRC}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    autoPlay={false}
+                    aria-label="CoFounder.AI 5-minute launch film"
+                    onTimeUpdate={(e) => {
+                      setCurrentTimeSec(e.currentTarget.currentTime);
+                    }}
+                    onLoadedMetadata={(e) => {
+                      setVideoLoadFailed(false);
+                      const pending = pendingSeekRef.current;
+                      if (pending) {
+                        pendingSeekRef.current = null;
+                        applySeekToVideo(e.currentTarget, pending.timeSec, pending.shouldPlay);
+                      }
+                    }}
+                    onLoadedData={() => setVideoLoadFailed(false)}
+                    onError={() => setVideoLoadFailed(true)}
+                    className="w-full h-full object-cover"
+                  >
+                    <track
+                      kind="subtitles"
+                      src={LAUNCH_FILM_VTT_SRC}
+                      srcLang="en"
+                      label="English"
+                      default
+                    />
+                  </video>
+
+                  {videoLoadFailed && (
+                    <div
+                      data-testid="launch-film-fallback"
+                      className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#090907]/90"
+                    >
+                      <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
+                        ZERO EQUITY · ZERO DRAMA · ALL EXECUTION
+                      </p>
+                      <p className="mt-2 font-serif text-2xl text-[#fbf7ef]">
+                        Launch film stream is preparing
+                      </p>
+                      <p className="mt-2 max-w-md text-xs text-[#928a79] leading-relaxed">
+                        The 5-minute MP4 is still loading or unavailable in this environment. You
+                        can explore all five acts below, read the full Launch Story, or enter the
+                        Genie 4 Interactive World.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Interactive 5-Act Chapter Markers */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#c9a84c]">
+                      5-Act Chapter Markers
+                    </span>
+                    <span className="text-[11px] font-mono text-[#928a79]">
+                      Current: {formatFilmTimestamp(currentTimeSec)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                    {chapters.map((chapter) => {
+                      const isCurrent = activeChapter.id === chapter.id;
+                      return (
+                        <button
+                          key={chapter.id}
+                          type="button"
+                          aria-pressed={isCurrent}
+                          onClick={() => handleJumpToChapter(chapter)}
+                          className={`p-3 rounded-[2px] border text-left transition-colors ${
+                            isCurrent
+                              ? "border-[#e8c97a] bg-[#221e12] text-[#fbf7ef]"
+                              : "border-[rgba(201,168,76,0.2)] bg-[#0d0d0b] text-[#d4cfc4] hover:border-[#c9a84c]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 text-[10px] font-mono uppercase tracking-[0.12em] text-[#c9a84c]">
+                            <span>{chapter.act}</span>
+                            <span>{formatFilmTimestamp(chapter.startSec)}</span>
+                          </div>
+                          <p className="mt-1.5 text-xs font-medium leading-snug line-clamp-2">
+                            {chapter.title}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Active Chapter Narration & Transcript Preview */}
+                <div className="p-4 rounded-[2px] border border-[rgba(201,168,76,0.22)] bg-[#0d0d0b]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.14em] text-[#c9a84c]">
+                    <span>
+                      {activeChapter.act} · {activeChapter.title}
+                    </span>
+                    <span className="text-[#928a79]">{activeChapter.voice}</span>
+                  </div>
+                  <p className="mt-2 text-xs sm:text-sm text-[#d4cfc4] font-light leading-relaxed">
+                    {activeChapter.text}
+                  </p>
+                </div>
+
+                <div className="pt-3 border-t border-[rgba(201,168,76,0.14)] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <a
+                      href={LAUNCH_FILM_VIDEO_SRC}
+                      download="cofounder-ai-launch-film.mp4"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] border border-[rgba(201,168,76,0.28)] bg-[#0d0d0b] hover:border-[#e8c97a] text-xs font-mono uppercase tracking-[0.1em] text-[#e8c97a]"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download MP4</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModalTab("story")}
+                      className="text-xs font-mono uppercase tracking-[0.1em] text-[#928a79] hover:text-[#fbf7ef]"
+                    >
+                      Read Launch Story
+                    </button>
+                  </div>
+                  <Link href="/onboarding">
+                    <Button variant="primary" size="sm">
+                      Meet Your Cofounder
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: Full Launch Story Narrative */}
+            {activeModalTab === "story" && (
+              <div
+                id="launch-panel-story"
+                role="tabpanel"
+                aria-labelledby="launch-tab-story"
+                className="mt-5 space-y-5"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {LAUNCH_FILM_MANIFESTO_PILLARS.map((pillar) => (
+                    <div
+                      key={pillar.label}
+                      className="p-3.5 rounded-[2px] border border-[rgba(201,168,76,0.22)] bg-[#0d0d0b]"
+                    >
+                      <p className="text-xs font-mono uppercase tracking-[0.14em] text-[#e8c97a]">
+                        {pillar.label}
+                      </p>
+                      <p className="mt-1 text-xs text-[#928a79]">{pillar.detail}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-3">
+                  {chapters.map((chapter) => (
+                    <article
+                      key={chapter.id}
+                      className="p-4 rounded-[2px] border border-[rgba(201,168,76,0.18)] bg-[#0d0d0b]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.14em] text-[#c9a84c]">
+                          <span>{chapter.act}</span>
+                          <span className="text-[#928a79]">· {chapter.voice}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleJumpToChapter(chapter, true)}
+                          className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-[0.12em] text-[#e8c97a] hover:text-[#fbf7ef]"
+                        >
+                          <Clock className="w-3 h-3" />
+                          <span>
+                            Jump to {formatFilmTimestamp(chapter.startSec)}
+                          </span>
+                        </button>
+                      </div>
+                      <h4 className="mt-1.5 font-serif text-xl text-[#fbf7ef]">
+                        {chapter.title}
+                      </h4>
+                      <p className="mt-2 text-xs sm:text-sm text-[#d4cfc4] font-light leading-relaxed">
+                        {chapter.text}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+
+                <div className="pt-3 border-t border-[rgba(201,168,76,0.14)] flex flex-wrap items-center justify-between gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setActiveModalTab("world")}
+                    leftIcon={<Compass className="w-3.5 h-3.5" />}
+                  >
+                    Enter Genie 4 Live World
+                  </Button>
+                  <Link href="/onboarding">
+                    <Button variant="primary" size="sm">
+                      Meet Your Cofounder
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: Optional Interactive Live World (Genie 4) */}
+            {activeModalTab === "world" && (
+              <div
+                id="launch-panel-world"
+                role="tabpanel"
+                aria-labelledby="launch-tab-world"
+                className="mt-5"
+              >
+                <GenieWorldPreview />
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </>
   );
 };

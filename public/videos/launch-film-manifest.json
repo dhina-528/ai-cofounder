@@ -1,0 +1,52 @@
+{
+  "title": "CoFounder.AI \u2014 The Launch Film",
+  "durationSec": 300.0,
+  "hasOmniBroll": false,
+  "chapters": [
+    {
+      "id": "act-1",
+      "act": "Act I",
+      "title": "Manifesto & Solo Builder Paradox",
+      "voice": "Founder Narrative",
+      "startSec": 0.0,
+      "endSec": 52.39,
+      "text": "Zero equity. Zero drama. All execution. Five minutes on why we built a partner instead of another dashboard, and what changes when solo builders gain an executive team on day one. Most founders do not stall because they lack prompts or inspiration. They stall because every software tool still waits on them to decide what happens next. Twenty disconnected tabs. Generic docs. Chat threads that forget your thesis the moment a window closes. What if your workspace stopped waiting for isolated prompts and started holding context like a co-founder? Not another passive chat box\u2014an executive partner that understands your startup thesis, tracks your real evidence, and sequences your first ninety days."
+    },
+    {
+      "id": "act-2",
+      "act": "Act II",
+      "title": "Day-One Executive Partner",
+      "voice": "Jordan Ellis \u00b7 CoFounder",
+      "startSec": 52.39,
+      "endSec": 101.06,
+      "text": "On CoFounder dot AI, you start by choosing how your lead cofounder operates. Pair with the strategic rigor, customer obsession, or relentless product focus you need\u2014without giving away a single basis point of equity. Built in a tactile Obsidian and Gold spatial workspace with GPU-composited three-dimensional surfaces, every card maps directly to execution truth: milestone dependencies, sprint velocity, financial runway, and live blockers. Flattery kills startups. CoFounder dot AI enforces five-pillar evidence readiness. It separates verified facts from unverified hypotheses, never invents fake TAM stats, and calibrates your readiness strictly around customer interviews and shipped deliverables."
+    },
+    {
+      "id": "act-3",
+      "act": "Act III",
+      "title": "6-Agent Executive Squad (Anu, Kavin, Yazhini, Arjun, Nila & Tamizh)",
+      "voice": "Executive Squad",
+      "startSec": 101.06,
+      "endSec": 183.18,
+      "text": "Inside your virtual office, you do not rely on one generic prompt. You command six specialized executive assistants\u2014each anchored by a distinct three-dimensional presence and standing autonomous routines. I am Anu, your Chief Strategy and Operations partner. Every sprint, I audit open tasks, isolate your critical path blockers, and produce an executive priority briefing before you touch code. I am Kavin, focused on market validation and customer discovery. I craft non-leading Mom Test interview scripts and map competitor weaknesses so you test willingness to pay before building. I am Yazhini, driving marketing and growth. I turn real customer pain signals into positioning copy, outbound sequences, and launch playbooks ready for your one-click sign-off. I am Arjun, your Product and Technology Architect. My mandate is ruthless scope reduction\u2014stripping secondary bloat so a new user hits core product value inside sixty seconds. I am Nila, modeling burn rate, pricing tiers, and default-alive runway. Alongside me, Tamizh prepares compliance checklists, privacy readiness, and intellectual property research drafts\u2014always transparent, never synthetic legal claims."
+    },
+    {
+      "id": "act-4",
+      "act": "Act IV",
+      "title": "BYOK Keys & Existing AI Project Importer",
+      "voice": "Arjun \u00b7 Tech Architect",
+      "startSec": 183.18,
+      "endSec": 237.86,
+      "text": "Already paying for Google Gemini, OpenAI, or Anthropic Claude? Connect your own API keys directly across onboarding, knowledge, and integrations. In Demo Mode keys stay inside browser session storage only; when signed in, every key is encrypted with AES-256-GCM inside PostgreSQL. Already sketched your product in ChatGPT, Claude, or GitHub? Drop in your conversations JSON export, Markdown notes, website, or repository URL. We discover your OpenAI assistants and vector stores and compile your history into a tailored ninety-day roadmap in seconds. Encode your decision principles, brand voice, non-negotiable veto rules, and hard-won lessons inside Founder AI-Clone. Backed by semantic vector memory, every specialist stays aligned to how you build."
+    },
+    {
+      "id": "act-5",
+      "act": "Act V",
+      "title": "Governance, Telemetry & Launch",
+      "voice": "Anu \u00b7 Strategy Core",
+      "startSec": 237.86,
+      "endSec": 300.0,
+      "text": "Fast execution still demands founder sovereignty. Whenever an agent drafts a Telegram digest, Discord update, outbound campaign, or schedule adjustment, it waits in your Human-in-the-Loop approval queue until you say ship. Track production health endpoints and GitHub commit velocity directly in your workspace with DNS-pinned SSRF safeguards, role-based access control, and full audit logging from prototype to scale. Zero equity. Zero drama. All execution. Built for momentum, not busywork. Stop juggling isolated prompts and start building with an executive team on day one. Meet your cofounder at CoFounder dot AI."
+    }
+  ]
+}

@@ -18,6 +18,7 @@ const PUBLIC_EXACT_ROUTES = new Set([
 
 const PUBLIC_PREFIX_ROUTES = [
   "/api/auth/",
+  "/videos/",
   "/dashboard/",
   "/planner/",
   "/agents/",
@@ -74,8 +75,8 @@ export function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * Match all request paths except Next.js internals and static image assets.
+     * Match all request paths except Next.js internals and static image/video assets.
      */
-    "/((?!_next/static|_next/image|favicon.ico|images/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|images/|videos/).*)",
   ],
 };

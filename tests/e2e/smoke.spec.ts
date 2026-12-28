@@ -204,6 +204,63 @@ test.describe("AI Co-Founder full-stack & 3D smoke suite", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("launch film section and modal play 5-minute video, seek chapters, show story, and switch to Genie 4 tab", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/");
+
+    const launchSection = page.locator("#launch-film");
+    await launchSection.scrollIntoViewIfNeeded();
+    await expect(
+      launchSection.getByRole("heading", { name: /your ai cofounder is here/i })
+    ).toBeVisible();
+
+    await launchSection.getByRole("button", { name: /play the 5-minute launch film/i }).click();
+
+    const dialog = page.getByRole("dialog", { name: /the launch film & story/i });
+    await expect(dialog).toBeVisible();
+
+    const video = dialog.getByLabel("CoFounder.AI 5-minute launch film");
+    await expect(video).toHaveAttribute("src", "/videos/launch-film.mp4");
+    await expect(video).toHaveAttribute("poster", "/videos/launch-film-poster.png");
+    await expect(video.locator("track")).toHaveAttribute("src", "/videos/launch-film.vtt");
+
+    // Verify full 5-minute duration metadata loads cleanly in Chromium
+    await expect
+      .poll(
+        async () =>
+          video.evaluate((el: HTMLVideoElement) =>
+            Number.isFinite(el.duration) ? el.duration : 0
+          ),
+        { timeout: 15000 }
+      )
+      .toBeGreaterThan(280);
+
+    // Jump to Act III chapter and confirm seek position updates
+    await dialog.getByRole("button", { name: /act iii/i }).click();
+    await expect
+      .poll(
+        async () => video.evaluate((el: HTMLVideoElement) => el.currentTime),
+        { timeout: 10000 }
+      )
+      .toBeGreaterThan(95);
+
+    // Verify Launch Story tab and Genie 4 Interactive World tab
+    await dialog.getByRole("tab", { name: /launch story/i }).click();
+    await expect(dialog.getByText("Zero Equity").first()).toBeVisible();
+
+    await dialog.getByRole("tab", { name: /interactive live world/i }).click();
+    await expect(dialog.locator("#launch-panel-world")).toBeVisible();
+
+    await dialog.getByRole("button", { name: /^close$/i }).click();
+    await expect(dialog).toBeHidden();
+
+    expect(pageErrors).toEqual([]);
+  });
+
   test("mobile viewport (Pixel 5) toggles workspace sidebar drawer", async ({
     page,
     isMobile,
