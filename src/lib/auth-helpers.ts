@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import {
+  databaseUnavailableResponse,
+  isDatabaseUnavailableError,
+} from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 
 export type WorkspaceRoleLevel = "OWNER" | "EDITOR" | "VIEWER";
@@ -75,17 +79,28 @@ export async function requireWorkspaceAccess(
     };
   }
 
-  const membership = await prisma.workspaceMember.findUnique({
-    where: {
-      workspaceId_userId: {
-        workspaceId,
-        userId: authRes.user.id,
+  let membership: { role: string } | null;
+  try {
+    membership = await prisma.workspaceMember.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId,
+          userId: authRes.user.id,
+        },
       },
-    },
-    select: {
-      role: true,
-    },
-  });
+      select: {
+        role: true,
+      },
+    });
+  } catch (err) {
+    if (isDatabaseUnavailableError(err)) {
+      return {
+        ok: false,
+        response: databaseUnavailableResponse(),
+      };
+    }
+    throw err;
+  }
 
   if (!membership) {
     return {

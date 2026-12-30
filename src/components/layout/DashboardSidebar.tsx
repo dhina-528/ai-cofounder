@@ -33,6 +33,8 @@ import {
   Plug,
   Lightbulb,
   BarChart3,
+  Database,
+  RefreshCw,
 } from "lucide-react";
 import { useStartup } from "@/context/StartupContext";
 import { CommandPalette } from "./CommandPalette";
@@ -46,6 +48,8 @@ export const DashboardSidebar: React.FC = () => {
     resetToDemo,
     artifacts,
     isAuthenticated,
+    dbOfflineFallback = false,
+    retryDatabaseConnection,
     workspaces,
     activeWorkspaceId,
     switchWorkspace,
@@ -231,6 +235,31 @@ export const DashboardSidebar: React.FC = () => {
               <LogIn className="w-3 h-3" aria-hidden="true" />
               <span>Sign in to save</span>
             </Link>
+          </div>
+        ) : dbOfflineFallback ? (
+          <div
+            role="status"
+            className="p-3 rounded-[2px] bg-[#1a1a15] border border-[rgba(201,168,76,0.32)] space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.08em] text-[#e8c97a]">
+                <Database className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Offline Demo Fallback</span>
+              </span>
+            </div>
+            <p className="text-[11px] text-[#928a79] leading-snug">
+              PostgreSQL is offline. Changes are saved locally in this browser.
+            </p>
+            {retryDatabaseConnection && (
+              <button
+                type="button"
+                onClick={() => void retryDatabaseConnection()}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-[11px] font-semibold bg-[#c9a84c] hover:bg-[#e8c97a] text-[#17140c] transition-colors"
+              >
+                <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                <span>Retry DB Sync</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="p-3 rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.2)] space-y-2.5">

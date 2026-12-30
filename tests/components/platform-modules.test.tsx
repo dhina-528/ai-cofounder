@@ -79,6 +79,31 @@ describe("Unified Platform UI Modules", () => {
     expect(screen.getByText("Secret Metrics")).toBeInTheDocument();
   });
 
+  it("WorkspacePlatformShell renders Demo Mode offline banner and retry action when DB is offline", () => {
+    const mockRetry = vi.fn().mockResolvedValue(undefined);
+    mockUseStartup.mockReturnValue({
+      isAuthenticated: true,
+      activeWorkspaceId: null,
+      isHydrated: true,
+      dbOfflineFallback: true,
+      retryDatabaseConnection: mockRetry,
+    });
+
+    render(
+      <WorkspacePlatformShell title="Finance">
+        <div>Secret Metrics</div>
+      </WorkspacePlatformShell>
+    );
+
+    expect(
+      screen.getByText(/Database Offline — Demo Mode Active/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Secret Metrics")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Retry Connection/i }));
+    expect(mockRetry).toHaveBeenCalledTimes(1);
+  });
+
   it("SpecialistTeamPanel fetches and displays all 6 specialist agents including FINN and LEGALIS", async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(
       new Response(

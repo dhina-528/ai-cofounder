@@ -286,4 +286,65 @@ test.describe("AI Co-Founder full-stack & 3D smoke suite", () => {
       .click();
     await expect(drawer).toBeHidden();
   });
+
+  test("health probe reports DB telemetry and authenticated workspace falls back cleanly to Demo Mode on 503", async ({
+    page,
+    isMobile,
+  }) => {
+    const basicHealth = await page.request.get("/api/health");
+    expect(basicHealth.status()).toBe(200);
+    expect((await basicHealth.json()).status).toBe("ok");
+
+    const dbHealth = await page.request.get("/api/health?check=db");
+    expect(dbHealth.status()).toBe(200);
+    const dbBody = await dbHealth.json();
+    expect(["connected", "unavailable"]).toContain(dbBody.database);
+    expect(["full-stack", "demo-fallback"]).toContain(dbBody.mode);
+
+    const hydrationConsoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error" && msg.text().includes("Failed to hydrate authenticated workspace")) {
+        hydrationConsoleErrors.push(msg.text());
+      }
+    });
+
+    // Simulate an active NextAuth JWT session while Postgres returns 503 DATABASE_UNAVAILABLE
+    await page.route("**/api/auth/session", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          user: { id: "e2e-user-1", name: "Ada Founder", email: "ada@example.com" },
+          expires: "2099-01-01T00:00:00.000Z",
+        }),
+      });
+    });
+
+    await page.route("**/api/workspaces", async (route) => {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "PostgreSQL database is currently unavailable. Continuing in offline Demo fallback mode.",
+          code: "DATABASE_UNAVAILABLE",
+        }),
+      });
+    });
+
+    await page.goto("/integrations");
+    await expect(
+      page.getByText(/Database Offline — Demo Mode Active/i)
+    ).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: /Retry Connection/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Return to Dashboard/i })).toBeVisible();
+
+    if (!isMobile) {
+      await expect(page.getByText(/Offline Demo Fallback/i)).toBeVisible();
+    }
+
+    await page.getByRole("link", { name: /Return to Dashboard/i }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.locator("h1", { hasText: "Synthetix AI" })).toBeVisible();
+    expect(hydrationConsoleErrors).toEqual([]);
+  });
 });

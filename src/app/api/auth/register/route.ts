@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import {
+  databaseUnavailableResponse,
+  isDatabaseUnavailableError,
+} from "@/lib/db-errors";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/validation";
 import { initialAgents } from "@/lib/agent-data";
@@ -247,6 +251,12 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "An account with this email already exists." },
         { status: 409 }
+      );
+    }
+
+    if (isDatabaseUnavailableError(err)) {
+      return databaseUnavailableResponse(
+        "Account registration requires PostgreSQL. You can explore Demo Mode right away while the database is offline."
       );
     }
 

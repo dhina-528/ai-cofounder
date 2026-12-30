@@ -2,7 +2,7 @@
 
 import React, { ReactNode } from "react";
 import Link from "next/link";
-import { Lock, LogIn } from "lucide-react";
+import { Database, Lock, LogIn, RefreshCw } from "lucide-react";
 import { useStartup } from "@/context/StartupContext";
 import { buttonVariants } from "@/components/ui/Button";
 import { SkeletonGrid } from "@/components/ui/Skeleton";
@@ -22,7 +22,13 @@ export const WorkspacePlatformShell: React.FC<WorkspacePlatformShellProps> = ({
   demoAccessibleSlot,
   children,
 }) => {
-  const { isAuthenticated, activeWorkspaceId, isHydrated } = useStartup();
+  const {
+    isAuthenticated,
+    activeWorkspaceId,
+    isHydrated,
+    dbOfflineFallback = false,
+    retryDatabaseConnection,
+  } = useStartup();
 
   return (
     <div className="space-y-6">
@@ -42,6 +48,39 @@ export const WorkspacePlatformShell: React.FC<WorkspacePlatformShellProps> = ({
 
       {!isHydrated ? (
         <SkeletonGrid count={3} label={`Loading ${title}...`} />
+      ) : isAuthenticated && dbOfflineFallback && !activeWorkspaceId ? (
+        <div
+          role="status"
+          className="rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.28)] p-8 text-center max-w-lg mx-auto my-8 space-y-4"
+        >
+          <div className="w-12 h-12 rounded-[2px] bg-[#c9a84c]/15 border border-[rgba(201,168,76,0.35)] flex items-center justify-center mx-auto">
+            <Database className="w-6 h-6 text-[#e8c97a]" aria-hidden="true" />
+          </div>
+          <h2 className="font-serif text-xl text-[#fbf7ef]">
+            Database Offline — Demo Mode Active
+          </h2>
+          <p className="text-sm text-[#928a79] leading-relaxed">
+            PostgreSQL is currently unavailable, so {title} telemetry cannot sync from the server. Core planning in Dashboard, Roadmap, Agents, Knowledge, and Chat continues automatically in browser Demo fallback mode.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-1 flex-wrap">
+            {retryDatabaseConnection && (
+              <button
+                type="button"
+                onClick={() => void retryDatabaseConnection()}
+                className={buttonVariants({ variant: "primary", size: "sm" })}
+              >
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                <span>Retry Connection</span>
+              </button>
+            )}
+            <Link
+              href="/dashboard"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              Return to Dashboard
+            </Link>
+          </div>
+        </div>
       ) : !isAuthenticated || !activeWorkspaceId ? (
         <div className="rounded-[2px] bg-[#141410] border border-[rgba(201,168,76,0.28)] p-8 text-center max-w-lg mx-auto my-8 space-y-4">
           <div className="w-12 h-12 rounded-[2px] bg-[#c9a84c]/15 border border-[rgba(201,168,76,0.35)] flex items-center justify-center mx-auto">

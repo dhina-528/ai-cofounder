@@ -71,7 +71,7 @@ describe("rate-limit-and-api", () => {
       process.env.GEMINI_API_KEY = "secret-gemini-key";
       process.env.OPENAI_API_KEY = "secret-openai-key";
 
-      const res = await getHealth();
+      const res = await getHealth(new Request("http://localhost/api/health"));
       const body = await res.json();
 
       expect(res.status).toBe(200);

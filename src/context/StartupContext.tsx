@@ -106,14 +106,23 @@ interface SerializedWorkspaceState {
 
 class ApiError extends Error {
   status: number;
+  code?: string;
   data?: unknown;
 
-  constructor(message: string, status: number, data?: unknown) {
+  constructor(message: string, status: number, data?: unknown, code?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
     this.data = data;
   }
+}
+
+function isOfflineDbApiError(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    (err.status === 503 || err.code === "DATABASE_UNAVAILABLE")
+  );
 }
 
 function normalizeAdjustmentsSummary(raw: unknown): string[] {
@@ -149,6 +158,7 @@ async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
+    let errCode: string | undefined = undefined;
     let errBody: unknown = undefined;
     try {
       errBody = await res.json();
@@ -161,10 +171,19 @@ async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
       ) {
         message = (errBody as { error: string }).error;
       }
+      if (
+        errBody &&
+        typeof errBody === "object" &&
+        "code" in errBody &&
+        typeof (errBody as { code?: unknown }).code === "string" &&
+        (errBody as { code: string }).code.trim()
+      ) {
+        errCode = (errBody as { code: string }).code;
+      }
     } catch {
       // ignore non-JSON error body
     }
-    throw new ApiError(message, res.status, errBody);
+    throw new ApiError(message, res.status, errBody, errCode);
   }
 
   return (await res.json()) as T;
@@ -383,11 +402,13 @@ export interface StartupContextType {
   isGeneratingIntelligence: boolean;
   isHydrated: boolean;
   isAuthenticated: boolean;
+  dbOfflineFallback: boolean;
   user: SessionUserSummary | null;
   workspaces: WorkspaceSummary[];
   activeWorkspaceId: string | null;
   hasLegacyLocalData: boolean;
   isImportingLocalData: boolean;
+  retryDatabaseConnection: () => Promise<void>;
   switchWorkspace: (workspaceId: string) => Promise<void>;
   importLegacyLocalData: () => Promise<void>;
   dismissLegacyLocalData: () => void;
@@ -600,6 +621,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [dbOfflineFallback, setDbOfflineFallback] = useState<boolean>(false);
   const [hasLegacyLocalData, setHasLegacyLocalData] = useState<boolean>(false);
   const [isImportingLocalData, setIsImportingLocalData] = useState<boolean>(false);
 
@@ -627,6 +649,8 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   pendingActionsRef.current = pendingActions;
   const activeWorkspaceIdRef = useRef(activeWorkspaceId);
   activeWorkspaceIdRef.current = activeWorkspaceId;
+  const dbOfflineFallbackRef = useRef(dbOfflineFallback);
+  dbOfflineFallbackRef.current = dbOfflineFallback;
   const workspacesRef = useRef(workspaces);
   workspacesRef.current = workspaces;
   const onboardingCompletedRef = useRef(onboardingCompleted);
@@ -671,80 +695,63 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     return list;
   }, []);
 
-  // 1. Hydrate based on auth session state
-  useEffect(() => {
-    if (sessionStatus === "loading") return;
-
-    let cancelled = false;
-    setIsHydrated(false);
-
-    if (sessionStatus === "unauthenticated") {
-      setWorkspaces([]);
-      setActiveWorkspaceId(null);
-      setHasLegacyLocalData(false);
-
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (
-            parsed.project &&
-            Array.isArray(parsed.milestones) &&
-            Array.isArray(parsed.tasks)
-          ) {
-            setProject(parsed.project);
-            setMilestones(parsed.milestones);
-            setTasks(parsed.tasks);
-            setAgents(
-              Array.isArray(parsed.agents) && parsed.agents.length > 0
-                ? parsed.agents
-                : initialAgents
-            );
-            setExecutionLogs(
-              Array.isArray(parsed.executionLogs)
-                ? parsed.executionLogs
-                : initialExecutionLogs
-            );
-            setArtifacts(
-              Array.isArray(parsed.artifacts) ? parsed.artifacts : initialArtifacts
-            );
-            setAiClone(parsed.aiClone ?? initialAiClone);
-            setOrgKnowledge(parsed.orgKnowledge ?? initialOrgKnowledge);
-            setIntegrations(sanitizeIntegrationsForState(parsed.integrations));
-            setOnboardingData(parsed.onboardingData ?? null);
-            setOnboardingCompleted(
-              typeof parsed.onboardingCompleted === "boolean"
-                ? parsed.onboardingCompleted
-                : true
-            );
-            setTailoredAnalysis(parsed.tailoredAnalysis ?? null);
-            setPendingActions(
-              Array.isArray(parsed.pendingActions) ? parsed.pendingActions : []
-            );
-            readinessBonusRef.current =
-              typeof parsed.readinessBonus === "number" ? parsed.readinessBonus : 0;
-            appliedScopeBonusRoutineIdsRef.current = new Set(
-              Array.isArray(parsed.appliedScopeBonusRoutineIds)
-                ? parsed.appliedScopeBonusRoutineIds.filter(
-                    (id: unknown): id is string => typeof id === "string"
-                  )
-                : []
-            );
-          }
+  const hydrateFromLocalStorage = useCallback(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (
+          parsed.project &&
+          Array.isArray(parsed.milestones) &&
+          Array.isArray(parsed.tasks)
+        ) {
+          setProject(parsed.project);
+          setMilestones(parsed.milestones);
+          setTasks(parsed.tasks);
+          setAgents(
+            Array.isArray(parsed.agents) && parsed.agents.length > 0
+              ? parsed.agents
+              : initialAgents
+          );
+          setExecutionLogs(
+            Array.isArray(parsed.executionLogs)
+              ? parsed.executionLogs
+              : initialExecutionLogs
+          );
+          setArtifacts(
+            Array.isArray(parsed.artifacts) ? parsed.artifacts : initialArtifacts
+          );
+          setAiClone(parsed.aiClone ?? initialAiClone);
+          setOrgKnowledge(parsed.orgKnowledge ?? initialOrgKnowledge);
+          setIntegrations(sanitizeIntegrationsForState(parsed.integrations));
+          setOnboardingData(parsed.onboardingData ?? null);
+          setOnboardingCompleted(
+            typeof parsed.onboardingCompleted === "boolean"
+              ? parsed.onboardingCompleted
+              : true
+          );
+          setTailoredAnalysis(parsed.tailoredAnalysis ?? null);
+          setPendingActions(
+            Array.isArray(parsed.pendingActions) ? parsed.pendingActions : []
+          );
+          readinessBonusRef.current =
+            typeof parsed.readinessBonus === "number" ? parsed.readinessBonus : 0;
+          appliedScopeBonusRoutineIdsRef.current = new Set(
+            Array.isArray(parsed.appliedScopeBonusRoutineIds)
+              ? parsed.appliedScopeBonusRoutineIds.filter(
+                  (id: unknown): id is string => typeof id === "string"
+                )
+              : []
+          );
         }
-      } catch (err) {
-        console.warn("Failed to load startup state from localStorage, using defaults:", err);
-      } finally {
-        if (!cancelled) setIsHydrated(true);
       }
-
-      return () => {
-        cancelled = true;
-      };
+    } catch (err) {
+      console.warn("Failed to load startup state from localStorage, using defaults:", err);
     }
+  }, []);
 
-    // Authenticated hydration from PostgreSQL APIs
-    const hydrateAuthenticated = async () => {
+  const hydrateAuthenticated = useCallback(
+    async (isCancelled: () => boolean = () => false) => {
       try {
         try {
           const legacyRaw = localStorage.getItem(STORAGE_KEY);
@@ -762,7 +769,9 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         }
 
         const list = await refreshWorkspaceList();
-        if (cancelled) return;
+        if (isCancelled()) return;
+
+        setDbOfflineFallback(false);
 
         if (list.length === 0) {
           const created = await apiRequest<{
@@ -772,7 +781,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             method: "POST",
             body: JSON.stringify(buildDefaultOnboardingPayload()),
           });
-          if (cancelled) return;
+          if (isCancelled()) return;
 
           localStorage.setItem(ACTIVE_WORKSPACE_KEY, created.workspaceId);
           setActiveWorkspaceId(created.workspaceId);
@@ -791,7 +800,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         const detail = await apiRequest<{ state: SerializedWorkspaceState }>(
           `/api/workspaces/${targetId}`
         );
-        if (cancelled) return;
+        if (isCancelled()) return;
 
         if (detail.state) {
           const summary = list.find((w) => w.id === targetId);
@@ -805,29 +814,69 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           const paRes = await apiRequest<{ pendingActions?: PendingActionItem[] }>(
             `/api/workspaces/${targetId}/pending-actions`
           );
-          if (!cancelled && Array.isArray(paRes.pendingActions)) {
+          if (!isCancelled() && Array.isArray(paRes.pendingActions)) {
             setPendingActions(paRes.pendingActions);
           }
         } catch {
           // rely on pendingActions included in workspace detail state
         }
       } catch (err) {
+        if (isCancelled()) return;
+        if (isOfflineDbApiError(err)) {
+          console.warn(
+            "PostgreSQL unavailable (503 DATABASE_UNAVAILABLE); switching cleanly to offline Demo fallback mode."
+          );
+          setDbOfflineFallback(true);
+          setWorkspaces([]);
+          setActiveWorkspaceId(null);
+          setHasLegacyLocalData(false);
+          hydrateFromLocalStorage();
+          return;
+        }
         console.error("Failed to hydrate authenticated workspace:", err);
       } finally {
-        if (!cancelled) setIsHydrated(true);
+        if (!isCancelled()) setIsHydrated(true);
       }
-    };
+    },
+    [applyWorkspaceState, hydrateFromLocalStorage, refreshWorkspaceList]
+  );
 
-    void hydrateAuthenticated();
+  const retryDatabaseConnection = useCallback(async () => {
+    if (!isAuthenticatedRef.current) return;
+    setIsHydrated(false);
+    await hydrateAuthenticated(() => false);
+  }, [hydrateAuthenticated]);
+
+  // 1. Hydrate based on auth session state
+  useEffect(() => {
+    if (sessionStatus === "loading") return;
+
+    let cancelled = false;
+    setIsHydrated(false);
+
+    if (sessionStatus === "unauthenticated") {
+      setDbOfflineFallback(false);
+      setWorkspaces([]);
+      setActiveWorkspaceId(null);
+      setHasLegacyLocalData(false);
+      hydrateFromLocalStorage();
+      if (!cancelled) setIsHydrated(true);
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void hydrateAuthenticated(() => cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, [sessionStatus, applyWorkspaceState, refreshWorkspaceList]);
+  }, [sessionStatus, hydrateFromLocalStorage, hydrateAuthenticated]);
 
-  // 2. Persist state changes to localStorage ONLY in unauthenticated Live Demo Mode
+  // 2. Persist state changes to localStorage in unauthenticated Demo Mode or offline DB fallback
   useEffect(() => {
-    if (!isHydrated || sessionStatus !== "unauthenticated") return;
+    if (!isHydrated || (sessionStatus !== "unauthenticated" && !dbOfflineFallback)) return;
     try {
       const payload = {
         project,
@@ -869,6 +918,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     pendingActions,
     isHydrated,
     sessionStatus,
+    dbOfflineFallback,
   ]);
 
   // 3. Keep derived progress and metrics in sync whenever tasks or interview count change
@@ -1820,7 +1870,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           : [],
       });
 
-      if (isAuthenticatedRef.current) {
+      if (isAuthenticatedRef.current && !dbOfflineFallbackRef.current) {
         void apiRequest<{
           workspaceId: string;
           state: SerializedWorkspaceState;
@@ -1835,6 +1885,11 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             await refreshWorkspaceList();
           })
           .catch((err) => {
+            if (isOfflineDbApiError(err)) {
+              setDbOfflineFallback(true);
+              setActiveWorkspaceId(null);
+              return;
+            }
             console.error("Failed to create workspace on server:", err);
             readinessBonusRef.current = prevSnapshot.readinessBonus;
             setProject(prevSnapshot.project);
@@ -1903,7 +1958,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
       setTailoredAnalysis(analysis);
 
-      if (isAuthenticatedRef.current) {
+      if (isAuthenticatedRef.current && !dbOfflineFallbackRef.current) {
         const currentWorkspaceId = activeWorkspaceIdRef.current;
         const activeSummary = workspacesRef.current.find(
           (w) => w.id === currentWorkspaceId
@@ -1914,42 +1969,50 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             (activeSummary?.onboardingCompleted === undefined &&
               onboardingCompletedRef.current === false));
 
-        const res = shouldTailorInPlace
-          ? await apiRequest<{
-              workspaceId?: string;
-              state: SerializedWorkspaceState;
-            }>(`/api/workspaces/${currentWorkspaceId}/onboarding`, {
-              method: "POST",
-              body: JSON.stringify({
-                ...data,
-                analysis,
-                replaceStarterPlan: true,
-              }),
-            })
-          : await apiRequest<{
-              workspaceId: string;
-              state: SerializedWorkspaceState;
-            }>("/api/workspaces", {
-              method: "POST",
-              body: JSON.stringify({
-                ...data,
-                analysis,
-              }),
-            });
+        try {
+          const res = shouldTailorInPlace
+            ? await apiRequest<{
+                workspaceId?: string;
+                state: SerializedWorkspaceState;
+              }>(`/api/workspaces/${currentWorkspaceId}/onboarding`, {
+                method: "POST",
+                body: JSON.stringify({
+                  ...data,
+                  analysis,
+                  replaceStarterPlan: true,
+                }),
+              })
+            : await apiRequest<{
+                workspaceId: string;
+                state: SerializedWorkspaceState;
+              }>("/api/workspaces", {
+                method: "POST",
+                body: JSON.stringify({
+                  ...data,
+                  analysis,
+                }),
+              });
 
-        const resolvedWorkspaceId = res.workspaceId || currentWorkspaceId;
-        if (resolvedWorkspaceId) {
-          localStorage.setItem(ACTIVE_WORKSPACE_KEY, resolvedWorkspaceId);
-          setActiveWorkspaceId(resolvedWorkspaceId);
+          const resolvedWorkspaceId = res.workspaceId || currentWorkspaceId;
+          if (resolvedWorkspaceId) {
+            localStorage.setItem(ACTIVE_WORKSPACE_KEY, resolvedWorkspaceId);
+            setActiveWorkspaceId(resolvedWorkspaceId);
+          }
+          skipNextMetricsRecalcRef.current = true;
+          applyWorkspaceState({
+            ...res.state,
+            onboardingCompleted: true,
+            tailoredAnalysis: analysis,
+          });
+          await refreshWorkspaceList();
+          return { project: res.state.project, analysis };
+        } catch (err) {
+          if (!isOfflineDbApiError(err)) {
+            throw err;
+          }
+          setDbOfflineFallback(true);
+          setActiveWorkspaceId(null);
         }
-        skipNextMetricsRecalcRef.current = true;
-        applyWorkspaceState({
-          ...res.state,
-          onboardingCompleted: true,
-          tailoredAnalysis: analysis,
-        });
-        await refreshWorkspaceList();
-        return { project: res.state.project, analysis };
       }
 
       // Unauthenticated Demo Mode: apply TailoredStartupAnalysis directly to client state
@@ -2873,11 +2936,13 @@ ${
       isGeneratingIntelligence,
       isHydrated,
       isAuthenticated,
+      dbOfflineFallback,
       user,
       workspaces,
       activeWorkspaceId,
       hasLegacyLocalData,
       isImportingLocalData,
+      retryDatabaseConnection,
       switchWorkspace,
       importLegacyLocalData,
       dismissLegacyLocalData,
@@ -2929,11 +2994,13 @@ ${
       isGeneratingIntelligence,
       isHydrated,
       isAuthenticated,
+      dbOfflineFallback,
       user,
       workspaces,
       activeWorkspaceId,
       hasLegacyLocalData,
       isImportingLocalData,
+      retryDatabaseConnection,
       switchWorkspace,
       importLegacyLocalData,
       dismissLegacyLocalData,

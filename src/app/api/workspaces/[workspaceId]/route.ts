@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { encryptSecret } from "@/lib/crypto";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import {
   validateDiscordWebhookUrl,
@@ -112,12 +113,14 @@ export async function GET(
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  const state = await loadSerializedWorkspace(workspaceId, prisma);
-  if (!state) {
-    return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
-  }
+  return withDatabaseGuard(async () => {
+    const state = await loadSerializedWorkspace(workspaceId, prisma);
+    if (!state) {
+      return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
+    }
 
-  return NextResponse.json({ state }, { status: 200 });
+    return NextResponse.json({ state }, { status: 200 });
+  });
 }
 
 export async function PATCH(
@@ -175,14 +178,15 @@ export async function PATCH(
     );
   }
 
-  const state = await prisma.$transaction(async (tx) => {
-    const existing = await tx.workspace.findUnique({
-      where: { id: workspaceId },
-      select: { id: true },
-    });
-    if (!existing) {
-      return null;
-    }
+  return withDatabaseGuard(async () => {
+    const state = await prisma.$transaction(async (tx) => {
+      const existing = await tx.workspace.findUnique({
+        where: { id: workspaceId },
+        select: { id: true },
+      });
+      if (!existing) {
+        return null;
+      }
 
     if (Object.keys(workspaceFields).length > 0) {
       await tx.workspace.update({
@@ -296,11 +300,12 @@ export async function PATCH(
     return serializeWorkspaceState(synced);
   });
 
-  if (!state) {
-    return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
-  }
+    if (!state) {
+      return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
+    }
 
-  return NextResponse.json({ state }, { status: 200 });
+    return NextResponse.json({ state }, { status: 200 });
+  });
 }
 
 export async function DELETE(
@@ -311,17 +316,19 @@ export async function DELETE(
   const access = await requireWorkspaceAccess(workspaceId, "OWNER");
   if (!access.ok) return access.response;
 
-  const existing = await prisma.workspace.findUnique({
-    where: { id: workspaceId },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
-  }
+  return withDatabaseGuard(async () => {
+    const existing = await prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
+    }
 
-  await prisma.workspace.delete({
-    where: { id: workspaceId },
-  });
+    await prisma.workspace.delete({
+      where: { id: workspaceId },
+    });
 
-  return NextResponse.json({ deleted: true }, { status: 200 });
+    return NextResponse.json({ deleted: true }, { status: 200 });
+  });
 }
