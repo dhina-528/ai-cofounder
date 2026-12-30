@@ -255,4 +255,54 @@ describe("LaunchExperienceView (/launch cinema page)", () => {
     expect(video.currentTime).toBe(180);
     expect(playSpy).not.toHaveBeenCalled();
   });
+
+  it("preserves and restores video playback timestamp when switching away from Watch Film and back", () => {
+    render(<LaunchExperienceView />);
+
+    const initialVideo = screen.getByLabelText(
+      "CoFounder.AI 5-minute launch film"
+    ) as HTMLVideoElement;
+    const playSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(initialVideo, "play", { configurable: true, value: playSpy });
+
+    // Seek to 142s via timeupdate
+    Object.defineProperty(initialVideo, "currentTime", {
+      configurable: true,
+      writable: true,
+      value: 142,
+    });
+    fireEvent.timeUpdate(initialVideo);
+    expect(screen.getByText(/Current: 02:22/i)).toBeInTheDocument();
+
+    // Switch to Launch Story and then Genie 4 tab (unmounting <video>)
+    fireEvent.click(screen.getByRole("tab", { name: /launch story/i }));
+    expect(screen.getByRole("tabpanel")).toHaveAttribute(
+      "id",
+      "launch-page-panel-story"
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /interactive live world/i }));
+    expect(screen.getByRole("tabpanel")).toHaveAttribute(
+      "id",
+      "launch-page-panel-world"
+    );
+
+    // Return to Watch Film: remounted <video> must seek back to 142s without autoplaying
+    fireEvent.click(screen.getByRole("tab", { name: /watch film/i }));
+    const remountedVideo = screen.getByLabelText(
+      "CoFounder.AI 5-minute launch film"
+    ) as HTMLVideoElement;
+    const remountPlaySpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(remountedVideo, "play", {
+      configurable: true,
+      value: remountPlaySpy,
+    });
+
+    // Simulate spurious 0 timeupdate before metadata loads — timestamp must not reset
+    fireEvent.timeUpdate(remountedVideo);
+    expect(screen.getByText(/Current: 02:22/i)).toBeInTheDocument();
+
+    fireEvent.loadedMetadata(remountedVideo);
+    expect(remountedVideo.currentTime).toBe(142);
+    expect(remountPlaySpy).not.toHaveBeenCalled();
+  });
 });

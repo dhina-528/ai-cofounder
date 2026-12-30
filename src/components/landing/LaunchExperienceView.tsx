@@ -94,6 +94,9 @@ export const LaunchExperienceView: React.FC = () => {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const activeTabRef = useRef<LaunchExperienceTab>(initialTab);
+  activeTabRef.current = activeTab;
+  const lastFilmTimeRef = useRef<number>(initialChapter.startSec);
   const pendingSeekRef = useRef<{ timeSec: number; shouldPlay: boolean } | null>(
     initialAct ? { timeSec: initialChapter.startSec, shouldPlay: false } : null
   );
@@ -149,6 +152,7 @@ export const LaunchExperienceView: React.FC = () => {
           if (deepLinkAct && !hasUserInteractedRef.current) {
             const target = normalized[deepLinkAct - 1];
             if (target) {
+              lastFilmTimeRef.current = target.startSec;
               setCurrentTimeSec(target.startSec);
               pendingSeekRef.current = { timeSec: target.startSec, shouldPlay: false };
             }
@@ -176,15 +180,26 @@ export const LaunchExperienceView: React.FC = () => {
     lastAppliedParamsRef.current = paramKey;
 
     const nextTab = parseTabParam(rawTabParam);
-    setActiveTab(nextTab);
-    if (nextTab === "film") {
-      setVideoLoadFailed(false);
+    const prevTab = activeTabRef.current;
+    if (prevTab === "film" && nextTab !== "film" && videoRef.current) {
+      if (!pendingSeekRef.current && Number.isFinite(videoRef.current.currentTime)) {
+        lastFilmTimeRef.current = videoRef.current.currentTime;
+        setCurrentTimeSec(videoRef.current.currentTime);
+      }
     }
+    if (nextTab === "film" && prevTab !== "film") {
+      setVideoLoadFailed(false);
+      if (lastFilmTimeRef.current > 0 && !pendingSeekRef.current) {
+        pendingSeekRef.current = { timeSec: lastFilmTimeRef.current, shouldPlay: false };
+      }
+    }
+    setActiveTab(nextTab);
 
     const nextAct = parseActParam(rawActParam, chapters.length);
     if (nextAct) {
       const target = chapters[nextAct - 1];
       if (target) {
+        lastFilmTimeRef.current = target.startSec;
         setCurrentTimeSec(target.startSec);
         pendingSeekRef.current = { timeSec: target.startSec, shouldPlay: false };
       }
@@ -246,8 +261,17 @@ export const LaunchExperienceView: React.FC = () => {
   }, [activeTab, chapters, applySeekToVideo]);
 
   const handleSelectTab = (nextTab: LaunchExperienceTab) => {
+    if (activeTab === "film" && nextTab !== "film" && videoRef.current) {
+      if (!pendingSeekRef.current && Number.isFinite(videoRef.current.currentTime)) {
+        lastFilmTimeRef.current = videoRef.current.currentTime;
+        setCurrentTimeSec(videoRef.current.currentTime);
+      }
+    }
     if (nextTab === "film") {
       setVideoLoadFailed(false);
+      if (activeTab !== "film" && lastFilmTimeRef.current > 0) {
+        pendingSeekRef.current = { timeSec: lastFilmTimeRef.current, shouldPlay: false };
+      }
     }
     setActiveTab(nextTab);
     syncUrlParams(activeActNumber, nextTab);
@@ -260,6 +284,7 @@ export const LaunchExperienceView: React.FC = () => {
   ) => {
     hasUserInteractedRef.current = true;
     const actNumber = chapterIndex + 1;
+    lastFilmTimeRef.current = chapter.startSec;
     setCurrentTimeSec(chapter.startSec);
     syncUrlParams(actNumber, switchToFilm ? "film" : activeTab);
 
@@ -474,7 +499,12 @@ export const LaunchExperienceView: React.FC = () => {
                 autoPlay={false}
                 aria-label="CoFounder.AI 5-minute launch film"
                 onTimeUpdate={(e) => {
-                  setCurrentTimeSec(e.currentTarget.currentTime);
+                  if (pendingSeekRef.current) {
+                    return;
+                  }
+                  const nextTime = e.currentTarget.currentTime;
+                  lastFilmTimeRef.current = nextTime;
+                  setCurrentTimeSec(nextTime);
                 }}
                 onLoadedMetadata={(e) => {
                   setVideoLoadFailed(false);
