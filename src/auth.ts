@@ -3,9 +3,8 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import GitHub from "next-auth/providers/github";
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import bcrypt from "bcryptjs";
+import { authorizeCredentials } from "@/lib/auth-credentials";
 import { prisma } from "@/lib/prisma";
-import { loginSchema } from "@/lib/validation";
 
 const providers: NextAuthConfig["providers"] = [
   Credentials({
@@ -14,36 +13,7 @@ const providers: NextAuthConfig["providers"] = [
       email: { label: "Email", type: "email" },
       password: { label: "Password", type: "password" },
     },
-    async authorize(credentials) {
-      const parsed = loginSchema.safeParse(credentials);
-      if (!parsed.success) {
-        return null;
-      }
-
-      const user = await prisma.user.findUnique({
-        where: { email: parsed.data.email },
-      });
-
-      if (!user || !user.passwordHash) {
-        return null;
-      }
-
-      const passwordMatches = await bcrypt.compare(
-        parsed.data.password,
-        user.passwordHash
-      );
-
-      if (!passwordMatches) {
-        return null;
-      }
-
-      return {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        image: user.image,
-      };
-    },
+    authorize: authorizeCredentials,
   }),
 ];
 

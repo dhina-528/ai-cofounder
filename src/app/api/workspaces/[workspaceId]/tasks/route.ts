@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import { taskCreateSchema } from "@/lib/validation";
 import { serializeWorkspaceState, syncWorkspaceProgress } from "@/lib/workspace-serializer";
@@ -31,42 +32,44 @@ export async function POST(
   }
 
   const data = parsed.data;
-  if (data.milestoneId) {
-    const milestone = await prisma.milestone.findFirst({
-      where: { id: data.milestoneId, workspaceId },
-      select: { id: true },
-    });
-    if (!milestone) {
-      return NextResponse.json(
-        { error: "Milestone not found in this workspace." },
-        { status: 404 }
-      );
+  return withDatabaseGuard(async () => {
+    if (data.milestoneId) {
+      const milestone = await prisma.milestone.findFirst({
+        where: { id: data.milestoneId, workspaceId },
+        select: { id: true },
+      });
+      if (!milestone) {
+        return NextResponse.json(
+          { error: "Milestone not found in this workspace." },
+          { status: 404 }
+        );
+      }
     }
-  }
 
-  const result = await prisma.$transaction(async (tx) => {
-    const createdTask = await tx.task.create({
-      data: {
-        workspaceId,
-        milestoneId: data.milestoneId ?? null,
-        title: data.title,
-        description: data.description ?? null,
-        status: data.status,
-        priority: data.priority,
-        category: data.category,
-        dueDate: data.dueDate,
-        estimatedHours: data.estimatedHours ?? null,
-        aiCoFounderTip: data.aiCoFounderTip ?? null,
-        assignedTo: data.assignedTo ?? null,
-      },
+    const result = await prisma.$transaction(async (tx) => {
+      const createdTask = await tx.task.create({
+        data: {
+          workspaceId,
+          milestoneId: data.milestoneId ?? null,
+          title: data.title,
+          description: data.description ?? null,
+          status: data.status,
+          priority: data.priority,
+          category: data.category,
+          dueDate: data.dueDate,
+          estimatedHours: data.estimatedHours ?? null,
+          aiCoFounderTip: data.aiCoFounderTip ?? null,
+          assignedTo: data.assignedTo ?? null,
+        },
+      });
+
+      const synced = await syncWorkspaceProgress(tx, workspaceId);
+      const state = serializeWorkspaceState(synced);
+      const serializedTask = state.tasks.find((t) => t.id === createdTask.id) ?? null;
+
+      return { task: serializedTask, state };
     });
 
-    const synced = await syncWorkspaceProgress(tx, workspaceId);
-    const state = serializeWorkspaceState(synced);
-    const serializedTask = state.tasks.find((t) => t.id === createdTask.id) ?? null;
-
-    return { task: serializedTask, state };
+    return NextResponse.json(result, { status: 201 });
   });
-
-  return NextResponse.json(result, { status: 201 });
 }

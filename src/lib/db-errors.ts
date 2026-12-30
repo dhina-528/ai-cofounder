@@ -102,10 +102,10 @@ export function databaseUnavailableResponse(message?: string): NextResponse {
 /**
  * Execute a database-backed route action and translate connectivity errors to HTTP 503.
  */
-export async function withDatabaseGuard(
-  run: () => Promise<NextResponse>,
+export async function withDatabaseGuard<T extends Response = NextResponse>(
+  run: () => Promise<T>,
   message?: string
-): Promise<NextResponse> {
+): Promise<T | NextResponse> {
   try {
     return await run();
   } catch (err) {

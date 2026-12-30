@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { analyzeStartupAndTailorPlan } from "@/lib/ai/startup-analyzer";
 import { hasAnyByokKey, resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import { recordAuditEvent } from "@/lib/security/audit";
 import { onboardingSchema as sharedOnboardingSchema } from "@/lib/validation";
@@ -203,14 +204,16 @@ export async function GET(
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  const [startupProfile, founderProfile] = await Promise.all([
-    prisma.startupProfile.findUnique({ where: { workspaceId } }),
-    prisma.founderProfile.findUnique({
-      where: { workspaceId_userId: { workspaceId, userId: access.user.id } },
-    }),
-  ]);
+  return withDatabaseGuard(async () => {
+    const [startupProfile, founderProfile] = await Promise.all([
+      prisma.startupProfile.findUnique({ where: { workspaceId } }),
+      prisma.founderProfile.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId: access.user.id } },
+      }),
+    ]);
 
-  return NextResponse.json({ startupProfile, founderProfile });
+    return NextResponse.json({ startupProfile, founderProfile });
+  });
 }
 
 export async function POST(
@@ -241,111 +244,113 @@ export async function POST(
     rawAnalysis,
   } = normalized;
 
-  const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
-  const analysis =
-    parseTailoredAnalysis(rawAnalysis) ??
-    (hasAnyByokKey(byokKeys)
-      ? await analyzeStartupAndTailorPlan(onboardingValues, { byokKeys })
-      : await analyzeStartupAndTailorPlan(onboardingValues));
+  return withDatabaseGuard(async () => {
+    const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
+    const analysis =
+      parseTailoredAnalysis(rawAnalysis) ??
+      (hasAnyByokKey(byokKeys)
+        ? await analyzeStartupAndTailorPlan(onboardingValues, { byokKeys })
+        : await analyzeStartupAndTailorPlan(onboardingValues));
 
-  const result = await prisma.$transaction(async (tx) => {
-    const existingStartupProfile = tx.startupProfile?.findUnique
-      ? await tx.startupProfile.findUnique({
-          where: { workspaceId },
-          select: { onboardingCompleted: true },
-        })
-      : null;
+    const result = await prisma.$transaction(async (tx) => {
+      const existingStartupProfile = tx.startupProfile?.findUnique
+        ? await tx.startupProfile.findUnique({
+            where: { workspaceId },
+            select: { onboardingCompleted: true },
+          })
+        : null;
 
-    const shouldReplacePlan =
-      !existingStartupProfile?.onboardingCompleted || replaceStarterPlan;
+      const shouldReplacePlan =
+        !existingStartupProfile?.onboardingCompleted || replaceStarterPlan;
 
-    await tx.workspace.update({
-      where: { id: workspaceId },
-      data: {
-        name: onboardingValues.name,
-        tagline: onboardingValues.tagline,
-        description: onboardingValues.description || null,
-        targetMarket: onboardingValues.targetAudience,
-        stage: onboardingValues.currentStage,
-        onboardingData: stripSecretsFromOnboardingData(
-          onboardingValues
-        ) as unknown as Prisma.InputJsonValue,
-      },
+      await tx.workspace.update({
+        where: { id: workspaceId },
+        data: {
+          name: onboardingValues.name,
+          tagline: onboardingValues.tagline,
+          description: onboardingValues.description || null,
+          targetMarket: onboardingValues.targetAudience,
+          stage: onboardingValues.currentStage,
+          onboardingData: stripSecretsFromOnboardingData(
+            onboardingValues
+          ) as unknown as Prisma.InputJsonValue,
+        },
+      });
+
+      const applied = await applyTailoredAnalysisToWorkspace(
+        tx,
+        workspaceId,
+        onboardingValues,
+        analysis,
+        {
+          userId: access.user.id,
+          replaceStarterPlan: shouldReplacePlan,
+          skipMilestonesAndTasks: !shouldReplacePlan,
+          skipOrgKnowledgeAndCompetitors: !shouldReplacePlan,
+          founderProfile,
+          startupProfileOverrides,
+        }
+      );
+
+      if (shouldReplacePlan) {
+        const suffix = buildStartupAgentContextSuffix(onboardingValues, analysis);
+        if (suffix && tx.agent?.findMany && tx.agent?.update) {
+          const existingAgents = await tx.agent.findMany({
+            where: { workspaceId },
+            select: { id: true, systemPrompt: true },
+          });
+          for (const agent of existingAgents) {
+            await tx.agent.update({
+              where: { id: agent.id },
+              data: {
+                systemPrompt: applyStartupContextToPrompt(agent.systemPrompt, suffix),
+              },
+            });
+          }
+        }
+        if (suffix && tx.agentConfig?.findMany && tx.agentConfig?.update) {
+          const existingConfigs = await tx.agentConfig.findMany({
+            where: { workspaceId },
+            select: { id: true, systemPrompt: true },
+          });
+          for (const cfg of existingConfigs) {
+            await tx.agentConfig.update({
+              where: { id: cfg.id },
+              data: {
+                systemPrompt: applyStartupContextToPrompt(cfg.systemPrompt, suffix),
+              },
+            });
+          }
+        }
+      }
+
+      const synced = await syncWorkspaceProgress(tx, workspaceId);
+      const serializedState = serializeWorkspaceState(synced);
+
+      return {
+        workspaceId,
+        state: serializedState,
+        startupProfile: applied.startupProfile,
+        founderProfile: applied.founderProfile,
+      };
     });
 
-    const applied = await applyTailoredAnalysisToWorkspace(
-      tx,
+    const startupProfileId =
+      result.startupProfile &&
+      typeof result.startupProfile === "object" &&
+      "id" in result.startupProfile &&
+      typeof (result.startupProfile as { id?: unknown }).id === "string"
+        ? (result.startupProfile as { id: string }).id
+        : null;
+
+    await recordAuditEvent({
       workspaceId,
-      onboardingValues,
-      analysis,
-      {
-        userId: access.user.id,
-        replaceStarterPlan: shouldReplacePlan,
-        skipMilestonesAndTasks: !shouldReplacePlan,
-        skipOrgKnowledgeAndCompetitors: !shouldReplacePlan,
-        founderProfile,
-        startupProfileOverrides,
-      }
-    );
+      userId: access.user.id,
+      action: "onboarding.complete",
+      entityType: "StartupProfile",
+      entityId: startupProfileId,
+    });
 
-    if (shouldReplacePlan) {
-      const suffix = buildStartupAgentContextSuffix(onboardingValues, analysis);
-      if (suffix && tx.agent?.findMany && tx.agent?.update) {
-        const existingAgents = await tx.agent.findMany({
-          where: { workspaceId },
-          select: { id: true, systemPrompt: true },
-        });
-        for (const agent of existingAgents) {
-          await tx.agent.update({
-            where: { id: agent.id },
-            data: {
-              systemPrompt: applyStartupContextToPrompt(agent.systemPrompt, suffix),
-            },
-          });
-        }
-      }
-      if (suffix && tx.agentConfig?.findMany && tx.agentConfig?.update) {
-        const existingConfigs = await tx.agentConfig.findMany({
-          where: { workspaceId },
-          select: { id: true, systemPrompt: true },
-        });
-        for (const cfg of existingConfigs) {
-          await tx.agentConfig.update({
-            where: { id: cfg.id },
-            data: {
-              systemPrompt: applyStartupContextToPrompt(cfg.systemPrompt, suffix),
-            },
-          });
-        }
-      }
-    }
-
-    const synced = await syncWorkspaceProgress(tx, workspaceId);
-    const serializedState = serializeWorkspaceState(synced);
-
-    return {
-      workspaceId,
-      state: serializedState,
-      startupProfile: applied.startupProfile,
-      founderProfile: applied.founderProfile,
-    };
+    return NextResponse.json(result, { status: 201 });
   });
-
-  const startupProfileId =
-    result.startupProfile &&
-    typeof result.startupProfile === "object" &&
-    "id" in result.startupProfile &&
-    typeof (result.startupProfile as { id?: unknown }).id === "string"
-      ? (result.startupProfile as { id: string }).id
-      : null;
-
-  await recordAuditEvent({
-    workspaceId,
-    userId: access.user.id,
-    action: "onboarding.complete",
-    entityType: "StartupProfile",
-    entityId: startupProfileId,
-  });
-
-  return NextResponse.json(result, { status: 201 });
 }

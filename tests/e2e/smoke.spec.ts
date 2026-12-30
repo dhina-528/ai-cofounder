@@ -346,5 +346,14 @@ test.describe("AI Co-Founder full-stack & 3D smoke suite", () => {
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.locator("h1", { hasText: "Synthetix AI" })).toBeVisible();
     expect(hydrationConsoleErrors).toEqual([]);
+
+    // Verify /login surfaces offline DB guidance when NextAuth reports database_unavailable
+    await page.goto("/login?error=CredentialsSignin&code=database_unavailable");
+    await expect(
+      page.getByText(/PostgreSQL database is currently offline, so account sign-in is unavailable/i)
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Continue in Live Demo/i })
+    ).toBeVisible();
   });
 });

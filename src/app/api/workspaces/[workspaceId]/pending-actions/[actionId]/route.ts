@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import {
   dispatchDiscordMessage,
   dispatchTelegramMessage,
@@ -109,196 +110,198 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.pendingAction.findFirst({
-    where: { id: actionId, workspaceId },
-  });
-
-  if (!existing) {
-    return NextResponse.json(
-      { error: "Pending action not found." },
-      { status: 404 }
-    );
-  }
-
-  if (existing.status !== "pending") {
-    return NextResponse.json(
-      { error: `Action has already been ${existing.status}.` },
-      { status: 409 }
-    );
-  }
-
-  const decision = parsed.data.action;
-  const nextStatus = decision === "approve" ? "approved" : "rejected";
-  const now = new Date();
-  let dispatchResult: Record<string, unknown> | null = null;
-  const dispatchResults: {
-    telegram?: ChannelDispatchResult;
-    discord?: ChannelDispatchResult;
-  } = {};
-
-  const supportsUpdateMany = typeof prisma.pendingAction.updateMany === "function";
-  if (supportsUpdateMany) {
-    // Atomically claim the pending row before dispatching any external message
-    const claim = await prisma.pendingAction.updateMany({
-      where: { id: existing.id, workspaceId, status: "pending" },
-      data: {
-        status: nextStatus,
-        resolvedAt: now,
-        resolvedByUserId: access.user.id,
-      },
+  return withDatabaseGuard(async () => {
+    const existing = await prisma.pendingAction.findFirst({
+      where: { id: actionId, workspaceId },
     });
-    if (claim.count === 0) {
+
+    if (!existing) {
       return NextResponse.json(
-        { error: "Action is already being processed or has been resolved." },
+        { error: "Pending action not found." },
+        { status: 404 }
+      );
+    }
+
+    if (existing.status !== "pending") {
+      return NextResponse.json(
+        { error: `Action has already been ${existing.status}.` },
         { status: 409 }
       );
     }
-  }
 
-  const revertClaimToPending = async () => {
-    if (!supportsUpdateMany) return;
-    await prisma.pendingAction.updateMany({
-      where: { id: existing.id, workspaceId, status: nextStatus },
-      data: { status: "pending", resolvedAt: null, resolvedByUserId: null },
-    });
-  };
+    const decision = parsed.data.action;
+    const nextStatus = decision === "approve" ? "approved" : "rejected";
+    const now = new Date();
+    let dispatchResult: Record<string, unknown> | null = null;
+    const dispatchResults: {
+      telegram?: ChannelDispatchResult;
+      discord?: ChannelDispatchResult;
+    } = {};
 
-  if (decision === "approve") {
-    const messageText = extractChannelMessage(
-      existing.payload,
-      existing.title,
-      existing.description
-    );
-
-    if (existing.actionType === "telegram_broadcast") {
-      const integration = await prisma.channelIntegration.findUnique({
-        where: { workspaceId },
+    const supportsUpdateMany = typeof prisma.pendingAction.updateMany === "function";
+    if (supportsUpdateMany) {
+      // Atomically claim the pending row before dispatching any external message
+      const claim = await prisma.pendingAction.updateMany({
+        where: { id: existing.id, workspaceId, status: "pending" },
+        data: {
+          status: nextStatus,
+          resolvedAt: now,
+          resolvedByUserId: access.user.id,
+        },
       });
-      if (!integration?.telegramEnabled || !integration.telegramBotTokenEncrypted) {
-        await revertClaimToPending();
+      if (claim.count === 0) {
         return NextResponse.json(
-          { error: "Telegram integration is not enabled or configured for this workspace." },
-          { status: 400 }
+          { error: "Action is already being processed or has been resolved." },
+          { status: 409 }
         );
-      }
-      try {
-        dispatchResult = await sendTelegramMessage({
-          encryptedBotToken: integration.telegramBotTokenEncrypted,
-          chatId: integration.telegramChatId,
-          text: messageText,
-        });
-      } catch (err) {
-        await revertClaimToPending();
-        return NextResponse.json(
-          { error: err instanceof Error ? err.message : "Telegram dispatch failed." },
-          { status: 502 }
-        );
-      }
-    } else if (existing.actionType === "discord_webhook") {
-      const integration = await prisma.channelIntegration.findUnique({
-        where: { workspaceId },
-      });
-      if (!integration?.discordEnabled || !integration.discordWebhookUrlEncrypted) {
-        await revertClaimToPending();
-        return NextResponse.json(
-          { error: "Discord integration is not enabled or configured for this workspace." },
-          { status: 400 }
-        );
-      }
-      try {
-        dispatchResult = await sendDiscordWebhook({
-          encryptedWebhookUrl: integration.discordWebhookUrlEncrypted,
-          title: existing.title,
-          text: messageText,
-        });
-      } catch (err) {
-        await revertClaimToPending();
-        return NextResponse.json(
-          { error: err instanceof Error ? err.message : "Discord dispatch failed." },
-          { status: 502 }
-        );
-      }
-    } else if (existing.actionType === "channel_dispatch") {
-      const integration = await prisma.channelIntegration.findUnique({
-        where: { workspaceId },
-      });
-
-      if (
-        integration?.telegramEnabled &&
-        integration.telegramBotTokenEncrypted &&
-        integration.telegramChatId
-      ) {
-        const botToken = safeDecryptSecret(integration.telegramBotTokenEncrypted);
-        dispatchResults.telegram = botToken
-          ? await dispatchTelegramMessage(botToken, integration.telegramChatId, messageText)
-          : { ok: false, error: "Telegram bot token could not be decrypted." };
-      }
-
-      if (integration?.discordEnabled && integration.discordWebhookUrlEncrypted) {
-        const webhookUrl = safeDecryptSecret(integration.discordWebhookUrlEncrypted);
-        dispatchResults.discord = webhookUrl
-          ? await dispatchDiscordMessage(webhookUrl, messageText)
-          : { ok: false, error: "Discord webhook URL could not be decrypted." };
       }
     }
-  }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const action = await tx.pendingAction.update({
-      where: { id: existing.id },
-      data: {
-        status: nextStatus,
-        resolvedAt: now,
-        resolvedByUserId: access.user.id,
-      },
+    const revertClaimToPending = async () => {
+      if (!supportsUpdateMany) return;
+      await prisma.pendingAction.updateMany({
+        where: { id: existing.id, workspaceId, status: nextStatus },
+        data: { status: "pending", resolvedAt: null, resolvedByUserId: null },
+      });
+    };
+
+    if (decision === "approve") {
+      const messageText = extractChannelMessage(
+        existing.payload,
+        existing.title,
+        existing.description
+      );
+
+      if (existing.actionType === "telegram_broadcast") {
+        const integration = await prisma.channelIntegration.findUnique({
+          where: { workspaceId },
+        });
+        if (!integration?.telegramEnabled || !integration.telegramBotTokenEncrypted) {
+          await revertClaimToPending();
+          return NextResponse.json(
+            { error: "Telegram integration is not enabled or configured for this workspace." },
+            { status: 400 }
+          );
+        }
+        try {
+          dispatchResult = await sendTelegramMessage({
+            encryptedBotToken: integration.telegramBotTokenEncrypted,
+            chatId: integration.telegramChatId,
+            text: messageText,
+          });
+        } catch (err) {
+          await revertClaimToPending();
+          return NextResponse.json(
+            { error: err instanceof Error ? err.message : "Telegram dispatch failed." },
+            { status: 502 }
+          );
+        }
+      } else if (existing.actionType === "discord_webhook") {
+        const integration = await prisma.channelIntegration.findUnique({
+          where: { workspaceId },
+        });
+        if (!integration?.discordEnabled || !integration.discordWebhookUrlEncrypted) {
+          await revertClaimToPending();
+          return NextResponse.json(
+            { error: "Discord integration is not enabled or configured for this workspace." },
+            { status: 400 }
+          );
+        }
+        try {
+          dispatchResult = await sendDiscordWebhook({
+            encryptedWebhookUrl: integration.discordWebhookUrlEncrypted,
+            title: existing.title,
+            text: messageText,
+          });
+        } catch (err) {
+          await revertClaimToPending();
+          return NextResponse.json(
+            { error: err instanceof Error ? err.message : "Discord dispatch failed." },
+            { status: 502 }
+          );
+        }
+      } else if (existing.actionType === "channel_dispatch") {
+        const integration = await prisma.channelIntegration.findUnique({
+          where: { workspaceId },
+        });
+
+        if (
+          integration?.telegramEnabled &&
+          integration.telegramBotTokenEncrypted &&
+          integration.telegramChatId
+        ) {
+          const botToken = safeDecryptSecret(integration.telegramBotTokenEncrypted);
+          dispatchResults.telegram = botToken
+            ? await dispatchTelegramMessage(botToken, integration.telegramChatId, messageText)
+            : { ok: false, error: "Telegram bot token could not be decrypted." };
+        }
+
+        if (integration?.discordEnabled && integration.discordWebhookUrlEncrypted) {
+          const webhookUrl = safeDecryptSecret(integration.discordWebhookUrlEncrypted);
+          dispatchResults.discord = webhookUrl
+            ? await dispatchDiscordMessage(webhookUrl, messageText)
+            : { ok: false, error: "Discord webhook URL could not be decrypted." };
+        }
+      }
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const action = await tx.pendingAction.update({
+        where: { id: existing.id },
+        data: {
+          status: nextStatus,
+          resolvedAt: now,
+          resolvedByUserId: access.user.id,
+        },
+      });
+
+      await tx.executionLog.create({
+        data: {
+          workspaceId,
+          routineId: `hitl-${existing.id}`,
+          agentId: existing.agentId,
+          agentName: "Founder Approval Gate",
+          agentAvatar: decision === "approve" ? "✓" : "✕",
+          executedAt: now,
+          headline: `${decision === "approve" ? "Approved" : "Rejected"}: ${existing.title}`,
+          summary: `Founder ${nextStatus} external action (${existing.actionType}).`,
+          deliverablesCreated: [],
+          tasksAdded: [],
+          logSteps: [
+            {
+              timestamp: now.toISOString(),
+              type: "action",
+              text: `HITL ${nextStatus} by user ${access.user.id}${
+                dispatchResult || dispatchResults.telegram?.ok || dispatchResults.discord?.ok
+                  ? " and dispatched."
+                  : "."
+              }`,
+            },
+          ],
+        },
+      });
+
+      return action;
     });
 
-    await tx.executionLog.create({
-      data: {
-        workspaceId,
-        routineId: `hitl-${existing.id}`,
-        agentId: existing.agentId,
-        agentName: "Founder Approval Gate",
-        agentAvatar: decision === "approve" ? "✓" : "✕",
-        executedAt: now,
-        headline: `${decision === "approve" ? "Approved" : "Rejected"}: ${existing.title}`,
-        summary: `Founder ${nextStatus} external action (${existing.actionType}).`,
-        deliverablesCreated: [],
-        tasksAdded: [],
-        logSteps: [
-          {
-            timestamp: now.toISOString(),
-            type: "action",
-            text: `HITL ${nextStatus} by user ${access.user.id}${
-              dispatchResult || dispatchResults.telegram?.ok || dispatchResults.discord?.ok
-                ? " and dispatched."
-                : "."
-            }`,
-          },
-        ],
-      },
+    const dispatched = Boolean(
+      dispatchResult || dispatchResults.telegram?.ok || dispatchResults.discord?.ok
+    );
+
+    await recordAuditEvent({
+      workspaceId,
+      userId: access.user.id,
+      action: `pending_action.${nextStatus}`,
+      entityType: "PendingAction",
+      entityId: updated.id,
+      metadata: { actionType: updated.actionType, dispatched },
     });
 
-    return action;
-  });
-
-  const dispatched = Boolean(
-    dispatchResult || dispatchResults.telegram?.ok || dispatchResults.discord?.ok
-  );
-
-  await recordAuditEvent({
-    workspaceId,
-    userId: access.user.id,
-    action: `pending_action.${nextStatus}`,
-    entityType: "PendingAction",
-    entityId: updated.id,
-    metadata: { actionType: updated.actionType, dispatched },
-  });
-
-  return NextResponse.json({
-    action: updated,
-    pendingAction: serializePendingAction(updated),
-    dispatched,
-    dispatchResults,
+    return NextResponse.json({
+      action: updated,
+      pendingAction: serializePendingAction(updated),
+      dispatched,
+      dispatchResults,
+    });
   });
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import { blockerCreateSchema } from "@/lib/validation";
 
@@ -49,14 +50,16 @@ export async function POST(
   }
 
   const data = parsed.data;
-  const created = await prisma.blocker.create({
-    data: {
-      workspaceId,
-      title: data.title,
-      severity: data.severity,
-      suggestedAction: data.suggestedAction,
-    },
-  });
+  return withDatabaseGuard(async () => {
+    const created = await prisma.blocker.create({
+      data: {
+        workspaceId,
+        title: data.title,
+        severity: data.severity,
+        suggestedAction: data.suggestedAction,
+      },
+    });
 
-  return NextResponse.json({ blocker: serializeBlocker(created) }, { status: 201 });
+    return NextResponse.json({ blocker: serializeBlocker(created) }, { status: 201 });
+  });
 }

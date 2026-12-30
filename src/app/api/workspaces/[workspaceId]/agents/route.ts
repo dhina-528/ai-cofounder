@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AgentKey, Prisma } from "@prisma/client";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import { ensureAgentConfigs } from "@/lib/agents/defaults";
 import { agentCreateSchema } from "@/lib/validation";
@@ -23,22 +24,24 @@ export async function GET(
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  await ensureAgentConfigs(workspaceId);
+  return withDatabaseGuard(async () => {
+    await ensureAgentConfigs(workspaceId);
 
-  const [agents, executions] = await Promise.all([
-    prisma.agentConfig.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.agentExecution.findMany({
-      where: { workspaceId },
-      orderBy: { startedAt: "desc" },
-      take: 30,
-      include: { logs: { orderBy: { createdAt: "asc" } } },
-    }),
-  ]);
+    const [agents, executions] = await Promise.all([
+      prisma.agentConfig.findMany({
+        where: { workspaceId },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.agentExecution.findMany({
+        where: { workspaceId },
+        orderBy: { startedAt: "desc" },
+        take: 30,
+        include: { logs: { orderBy: { createdAt: "asc" } } },
+      }),
+    ]);
 
-  return NextResponse.json({ agents, executions });
+    return NextResponse.json({ agents, executions });
+  });
 }
 
 export async function PATCH(
@@ -58,27 +61,29 @@ export async function PATCH(
     );
   }
 
-  await ensureAgentConfigs(workspaceId);
+  return withDatabaseGuard(async () => {
+    await ensureAgentConfigs(workspaceId);
 
-  const updated = await prisma.agentConfig.update({
-    where: {
-      workspaceId_agentKey: {
-        workspaceId,
-        agentKey: parsed.data.agentKey,
+    const updated = await prisma.agentConfig.update({
+      where: {
+        workspaceId_agentKey: {
+          workspaceId,
+          agentKey: parsed.data.agentKey,
+        },
       },
-    },
-    data: {
-      ...(parsed.data.enabled !== undefined ? { enabled: parsed.data.enabled } : {}),
-      ...(parsed.data.systemPrompt !== undefined
-        ? { systemPrompt: parsed.data.systemPrompt }
-        : {}),
-      ...(parsed.data.modelPreference !== undefined
-        ? { modelPreference: parsed.data.modelPreference }
-        : {}),
-    },
-  });
+      data: {
+        ...(parsed.data.enabled !== undefined ? { enabled: parsed.data.enabled } : {}),
+        ...(parsed.data.systemPrompt !== undefined
+          ? { systemPrompt: parsed.data.systemPrompt }
+          : {}),
+        ...(parsed.data.modelPreference !== undefined
+          ? { modelPreference: parsed.data.modelPreference }
+          : {}),
+      },
+    });
 
-  return NextResponse.json({ agent: updated });
+    return NextResponse.json({ agent: updated });
+  });
 }
 
 function buildAgentSlug(displayName: string): string {
@@ -129,32 +134,34 @@ export async function POST(
     actionType: r.actionType,
   }));
 
-  const result = await prisma.$transaction(async (tx) => {
-    await tx.agent.create({
-      data: {
-        workspaceId,
-        slug,
-        displayName: data.displayName,
-        role: data.role,
-        department: data.department,
-        avatar: data.avatar,
-        color: data.color,
-        model: data.model,
-        enabled: data.enabled,
-        schedule: data.schedule,
-        status: "idle",
-        skills: data.skills,
-        systemPrompt: data.systemPrompt,
-        routines: normalizedRoutines as unknown as Prisma.InputJsonValue,
-      },
+  return withDatabaseGuard(async () => {
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.agent.create({
+        data: {
+          workspaceId,
+          slug,
+          displayName: data.displayName,
+          role: data.role,
+          department: data.department,
+          avatar: data.avatar,
+          color: data.color,
+          model: data.model,
+          enabled: data.enabled,
+          schedule: data.schedule,
+          status: "idle",
+          skills: data.skills,
+          systemPrompt: data.systemPrompt,
+          routines: normalizedRoutines as unknown as Prisma.InputJsonValue,
+        },
+      });
+
+      const state = await loadSerializedWorkspace(workspaceId, tx);
+      return {
+        agent: state?.agents.find((a) => a.id === slug) ?? null,
+        state,
+      };
     });
 
-    const state = await loadSerializedWorkspace(workspaceId, tx);
-    return {
-      agent: state?.agents.find((a) => a.id === slug) ?? null,
-      state,
-    };
+    return NextResponse.json(result, { status: 201 });
   });
-
-  return NextResponse.json(result, { status: 201 });
 }

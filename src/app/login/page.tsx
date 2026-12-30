@@ -40,8 +40,15 @@ function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(() => {
     const authError = searchParams.get("error");
+    const authCode = searchParams.get("code");
+    if (authCode === "database_unavailable") {
+      return "PostgreSQL database is currently offline, so account sign-in is unavailable. You can continue in Live Demo Mode below.";
+    }
     if (authError === "CredentialsSignin") {
       return "Invalid email or password. Please try again.";
+    }
+    if (authError === "Configuration") {
+      return "Authentication service could not connect to the database. You can continue in Live Demo Mode below.";
     }
     if (authError) {
       return "Authentication could not be completed. Please try again.";
@@ -68,7 +75,17 @@ function LoginForm() {
       });
 
       if (!result || result.error || !result.ok) {
-        setError("Invalid email or password. Please check your credentials.");
+        if (result?.code === "database_unavailable") {
+          setError(
+            "PostgreSQL database is currently offline, so account sign-in is unavailable. You can continue in Live Demo Mode below."
+          );
+        } else if (result?.error === "Configuration") {
+          setError(
+            "Authentication service could not connect to the database. You can continue in Live Demo Mode below."
+          );
+        } else {
+          setError("Invalid email or password. Please check your credentials.");
+        }
         setIsSubmitting(false);
         return;
       }

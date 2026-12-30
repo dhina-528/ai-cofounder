@@ -148,4 +148,140 @@ describe("StartupProvider offline PostgreSQL fallback", () => {
     errorSpy.mockRestore();
     warnSpy.mockRestore();
   });
+
+  it("transitions mid-session into Demo fallback without rolling back edits when a workspace mutation returns 503", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/workspaces") {
+        return new Response(
+          JSON.stringify({
+            workspaces: [
+              {
+                id: "ws-live-1",
+                name: "CloudOps AI",
+                tagline: "Live DB workspace",
+                stage: "mvp",
+                role: "OWNER",
+                progressPercent: 0,
+                readinessScore: 50,
+                onboardingCompleted: true,
+                updatedAt: new Date().toISOString(),
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url === "/api/workspaces/ws-live-1") {
+        return new Response(
+          JSON.stringify({
+            state: {
+              project: {
+                id: "ws-live-1",
+                name: "CloudOps AI",
+                tagline: "Live DB workspace",
+                targetMarket: "DevOps teams",
+                stage: "mvp",
+                currentWeeklyGoal: "Ship v1",
+                progressPercent: 0,
+                readinessScore: 50,
+                createdAt: "2026-12-30",
+                updatedAt: "2026-12-30",
+                founder: { name: "Ada Founder", role: "Founder" },
+                metrics: {
+                  interviewsCompleted: 2,
+                  waitlistCount: 10,
+                  mvpProgress: 10,
+                  tasksRemainingThisWeek: 1,
+                },
+                blockers: [],
+              },
+              milestones: [
+                {
+                  id: "m-1",
+                  month: 1,
+                  monthName: "Month 1",
+                  title: "Discovery",
+                  description: "Validate problem",
+                  targetDate: "2027-01-30",
+                  status: "in_progress",
+                  progressPercent: 0,
+                  keyDeliverables: [],
+                },
+              ],
+              tasks: [
+                {
+                  id: "task-1",
+                  milestoneId: "m-1",
+                  title: "Run 5 interviews",
+                  status: "todo",
+                  priority: "high",
+                  category: "validation",
+                  dueDate: "This Week",
+                },
+              ],
+              onboardingCompleted: true,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url === "/api/workspaces/ws-live-1/pending-actions") {
+        return new Response(JSON.stringify({ pendingActions: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      // Simulate mid-session PostgreSQL outage on subsequent mutations
+      return new Response(
+        JSON.stringify({
+          error: "PostgreSQL database is currently unavailable.",
+          code: "DATABASE_UNAVAILABLE",
+        }),
+        { status: 503, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    const { result } = renderHook(() => useStartup(), { wrapper });
+
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+    expect(result.current.dbOfflineFallback).toBe(false);
+    expect(result.current.activeWorkspaceId).toBe("ws-live-1");
+
+    // Toggle task while DB goes offline mid-session -> preserves completion & enters fallback
+    let toggleRes: { ok: boolean; error?: string } | undefined;
+    await act(async () => {
+      toggleRes = await result.current.toggleTaskStatus("task-1");
+    });
+
+    expect(toggleRes?.ok).toBe(true);
+    await waitFor(() => {
+      expect(result.current.dbOfflineFallback).toBe(true);
+      expect(result.current.activeWorkspaceId).toBeNull();
+      expect(result.current.tasks.find((t) => t.id === "task-1")?.status).toBe(
+        "completed"
+      );
+    });
+
+    await waitFor(() => {
+      const saved = window.localStorage.getItem("ai_cofounder_data_v2");
+      expect(saved).toContain('"status":"completed"');
+    });
+
+    // Running a skill while offline also succeeds via local fallback
+    let skillRes: Awaited<ReturnType<typeof result.current.runSkill>> | undefined;
+    await act(async () => {
+      skillRes = await result.current.runSkill("seo-audit");
+    });
+
+    expect(skillRes?.mode).toBe("fallback");
+    expect(skillRes?.artifact.title).toBeTruthy();
+    expect(errorSpy).not.toHaveBeenCalled();
+
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
 });

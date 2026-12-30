@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import { blockerUpdateSchema } from "@/lib/validation";
 
@@ -48,26 +49,28 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.blocker.findFirst({
-    where: { id: blockerId, workspaceId },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: "Blocker not found." }, { status: 404 });
-  }
+  return withDatabaseGuard(async () => {
+    const existing = await prisma.blocker.findFirst({
+      where: { id: blockerId, workspaceId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Blocker not found." }, { status: 404 });
+    }
 
-  const data = parsed.data;
-  const updated = await prisma.blocker.update({
-    where: { id: blockerId },
-    data: {
-      ...(data.title !== undefined && { title: data.title }),
-      ...(data.severity !== undefined && { severity: data.severity }),
-      ...(data.suggestedAction !== undefined && { suggestedAction: data.suggestedAction }),
-      ...(data.resolved !== undefined && { resolved: data.resolved }),
-    },
-  });
+    const data = parsed.data;
+    const updated = await prisma.blocker.update({
+      where: { id: blockerId },
+      data: {
+        ...(data.title !== undefined && { title: data.title }),
+        ...(data.severity !== undefined && { severity: data.severity }),
+        ...(data.suggestedAction !== undefined && { suggestedAction: data.suggestedAction }),
+        ...(data.resolved !== undefined && { resolved: data.resolved }),
+      },
+    });
 
-  return NextResponse.json({ blocker: serializeBlocker(updated) }, { status: 200 });
+    return NextResponse.json({ blocker: serializeBlocker(updated) }, { status: 200 });
+  });
 }
 
 export async function DELETE(
@@ -78,17 +81,19 @@ export async function DELETE(
   const access = await requireWorkspaceAccess(workspaceId, "EDITOR");
   if (!access.ok) return access.response;
 
-  const existing = await prisma.blocker.findFirst({
-    where: { id: blockerId, workspaceId },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: "Blocker not found." }, { status: 404 });
-  }
+  return withDatabaseGuard(async () => {
+    const existing = await prisma.blocker.findFirst({
+      where: { id: blockerId, workspaceId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Blocker not found." }, { status: 404 });
+    }
 
-  await prisma.blocker.delete({
-    where: { id: blockerId },
-  });
+    await prisma.blocker.delete({
+      where: { id: blockerId },
+    });
 
-  return NextResponse.json({ deleted: true }, { status: 200 });
+    return NextResponse.json({ deleted: true }, { status: 200 });
+  });
 }

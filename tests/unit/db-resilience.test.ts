@@ -10,7 +10,14 @@ const { mockAuth, mockPrisma, mockCheckRateLimit } = vi.hoisted(() => ({
     user: {
       findUnique: vi.fn(),
     },
+    channelIntegration: {
+      findUnique: vi.fn(),
+    },
+    task: {
+      findMany: vi.fn(),
+    },
     $queryRaw: vi.fn(),
+    $transaction: vi.fn(),
   },
   mockCheckRateLimit: vi.fn(),
 }));
@@ -29,6 +36,10 @@ vi.mock("@/lib/rate-limit", () => ({
 }));
 
 import {
+  DatabaseUnavailableSigninError,
+  authorizeCredentials,
+} from "@/lib/auth-credentials";
+import {
   DATABASE_UNAVAILABLE_CODE,
   databaseUnavailableResponse,
   isDatabaseUnavailableError,
@@ -36,7 +47,9 @@ import {
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { GET as getWorkspaces } from "@/app/api/workspaces/route";
 import { GET as getHealth } from "@/app/api/health/route";
+import { GET as getAiKeys } from "@/app/api/ai/keys/route";
 import { POST as postRegister } from "@/app/api/auth/register/route";
+import { POST as postTask } from "@/app/api/workspaces/[workspaceId]/tasks/route";
 
 describe("database connectivity resilience", () => {
   beforeEach(() => {
@@ -177,6 +190,67 @@ describe("database connectivity resilience", () => {
         new Request("http://localhost/api/health?check=db&strict=1")
       );
       expect(strictRes.status).toBe(503);
+    });
+
+    it("throws DatabaseUnavailableSigninError from authorizeCredentials when Postgres is offline", async () => {
+      mockPrisma.user.findUnique.mockRejectedValueOnce(
+        Object.assign(new Error("Can't reach database server at `127.0.0.1:5432`"), {
+          name: "PrismaClientInitializationError",
+        })
+      );
+
+      await expect(
+        authorizeCredentials({
+          email: "founder@example.com",
+          password: "StrongPassword123!",
+        })
+      ).rejects.toMatchObject({
+        name: "DatabaseUnavailableSigninError",
+        code: "database_unavailable",
+      });
+
+      const errInstance = new DatabaseUnavailableSigninError();
+      expect(errInstance.code).toBe("database_unavailable");
+    });
+
+    it("returns 503 DATABASE_UNAVAILABLE from downstream workspace/BYOK queries if Postgres drops after auth check", async () => {
+      mockAuth.mockResolvedValue({ user: { id: "user-1", name: "Founder" } });
+      mockPrisma.workspaceMember.findUnique.mockResolvedValue({ role: "OWNER" });
+      mockPrisma.$transaction.mockRejectedValueOnce(
+        Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), {
+          name: "PrismaClientInitializationError",
+        })
+      );
+
+      const taskRes = await postTask(
+        new Request("http://localhost/api/workspaces/ws-1/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: "Ship offline guard",
+            status: "todo",
+            priority: "high",
+            category: "product",
+            dueDate: "This Week",
+          }),
+        }),
+        { params: Promise.resolve({ workspaceId: "ws-1" }) }
+      );
+      const taskBody = await taskRes.json();
+      expect(taskRes.status).toBe(503);
+      expect(taskBody.code).toBe(DATABASE_UNAVAILABLE_CODE);
+
+      mockPrisma.channelIntegration.findUnique.mockRejectedValueOnce({
+        code: "P1001",
+        message: "Can't reach database server",
+      });
+
+      const keysRes = await getAiKeys(
+        new Request("http://localhost/api/ai/keys?workspaceId=ws-1")
+      );
+      const keysBody = await keysRes.json();
+      expect(keysRes.status).toBe(503);
+      expect(keysBody.code).toBe(DATABASE_UNAVAILABLE_CODE);
     });
   });
 });

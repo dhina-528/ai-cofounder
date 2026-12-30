@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import { getProviderStatus } from "@/lib/ai/providers";
 import { executeAgentWorkOnServer } from "@/lib/ai/agent-executor";
@@ -96,114 +97,117 @@ async function handleCronExecution(request: Request) {
   const lockKey = `cron-lock:${parsedBody?.workspaceId ?? "all"}:${parsedBody?.windowKey ?? bucket}`;
 
   const lockExpiry = new Date(now.getTime() + 5 * 60_000);
-  let acquired = false;
 
-  if (
-    typeof prisma.rateLimitEntry.create === "function" &&
-    typeof prisma.rateLimitEntry.updateMany === "function"
-  ) {
-    try {
-      await prisma.rateLimitEntry.create({
-        data: { key: lockKey, count: 1, resetAt: lockExpiry },
-      });
-      acquired = true;
-    } catch (err) {
-      const code =
-        err && typeof err === "object" && "code" in err
-          ? String((err as { code?: unknown }).code)
-          : "";
-      if (code !== "P2002") {
-        throw err;
+  return withDatabaseGuard(async () => {
+    let acquired = false;
+
+    if (
+      typeof prisma.rateLimitEntry.create === "function" &&
+      typeof prisma.rateLimitEntry.updateMany === "function"
+    ) {
+      try {
+        await prisma.rateLimitEntry.create({
+          data: { key: lockKey, count: 1, resetAt: lockExpiry },
+        });
+        acquired = true;
+      } catch (err) {
+        const code =
+          err && typeof err === "object" && "code" in err
+            ? String((err as { code?: unknown }).code)
+            : "";
+        if (code !== "P2002") {
+          throw err;
+        }
+        const reclaimed = await prisma.rateLimitEntry.updateMany({
+          where: {
+            key: lockKey,
+            resetAt: { lte: now },
+          },
+          data: { count: 1, resetAt: lockExpiry },
+        });
+        acquired = reclaimed.count > 0;
       }
-      const reclaimed = await prisma.rateLimitEntry.updateMany({
-        where: {
-          key: lockKey,
-          resetAt: { lte: now },
-        },
-        data: { count: 1, resetAt: lockExpiry },
-      });
-      acquired = reclaimed.count > 0;
-    }
-  } else {
-    // Compatibility fallback for minimal unit-test Prisma mocks lacking create/updateMany
-    const existingLock = await prisma.rateLimitEntry.findUnique({
-      where: { key: lockKey },
-    });
-    if (!existingLock || existingLock.resetAt.getTime() <= now.getTime()) {
-      await prisma.rateLimitEntry.upsert({
+    } else {
+      // Compatibility fallback for minimal unit-test Prisma mocks lacking create/updateMany
+      const existingLock = await prisma.rateLimitEntry.findUnique({
         where: { key: lockKey },
-        create: { key: lockKey, count: 1, resetAt: lockExpiry },
-        update: { count: 1, resetAt: lockExpiry },
       });
-      acquired = true;
+      if (!existingLock || existingLock.resetAt.getTime() <= now.getTime()) {
+        await prisma.rateLimitEntry.upsert({
+          where: { key: lockKey },
+          create: { key: lockKey, count: 1, resetAt: lockExpiry },
+          update: { count: 1, resetAt: lockExpiry },
+        });
+        acquired = true;
+      }
     }
-  }
 
-  if (!acquired) {
-    return NextResponse.json(
-      {
-        error: "Duplicate cron execution blocked for this time window.",
-        skipped: true,
-        lockKey,
+    if (!acquired) {
+      return NextResponse.json(
+        {
+          error: "Duplicate cron execution blocked for this time window.",
+          skipped: true,
+          lockKey,
+        },
+        { status: 409 }
+      );
+    }
+
+    const agents = await prisma.agent.findMany({
+      where: {
+        enabled: true,
+        ...(parsedBody?.workspaceId ? { workspaceId: parsedBody.workspaceId } : {}),
       },
-      { status: 409 }
-    );
-  }
+      take: 10,
+    });
 
-  const agents = await prisma.agent.findMany({
-    where: {
-      enabled: true,
-      ...(parsedBody?.workspaceId ? { workspaceId: parsedBody.workspaceId } : {}),
-    },
-    take: 10,
-  });
+    const results: Array<{
+      workspaceId: string;
+      agentId: string;
+      routineId?: string;
+      status: "executed" | "failed";
+      executionLogId?: string;
+      error?: string;
+    }> = [];
 
-  const results: Array<{
-    workspaceId: string;
-    agentId: string;
-    routineId?: string;
-    status: "executed" | "failed";
-    executionLogId?: string;
-    error?: string;
-  }> = [];
+    for (const agent of agents) {
+      const routines = Array.isArray(agent.routines)
+        ? (agent.routines as Array<Record<string, unknown>>)
+        : [];
+      const firstRoutineId =
+        typeof routines[0]?.id === "string" ? routines[0].id : undefined;
 
-  for (const agent of agents) {
-    const routines = Array.isArray(agent.routines)
-      ? (agent.routines as Array<Record<string, unknown>>)
-      : [];
-    const firstRoutineId =
-      typeof routines[0]?.id === "string" ? routines[0].id : undefined;
-
-    try {
-      const exec = await executeAgentWorkOnServer({
-        workspaceId: agent.workspaceId,
-        agentId: agent.slug,
-        routineId: firstRoutineId,
-      });
-      results.push({
-        workspaceId: agent.workspaceId,
-        agentId: agent.slug,
-        routineId: firstRoutineId,
-        status: "executed",
-        executionLogId: exec.executionLog.id,
-      });
-    } catch (err) {
-      results.push({
-        workspaceId: agent.workspaceId,
-        agentId: agent.slug,
-        routineId: firstRoutineId,
-        status: "failed",
-        error: err instanceof Error ? err.message : "Execution failed",
-      });
+      try {
+        const exec = await executeAgentWorkOnServer({
+          workspaceId: agent.workspaceId,
+          agentId: agent.slug,
+          routineId: firstRoutineId,
+        });
+        results.push({
+          workspaceId: agent.workspaceId,
+          agentId: agent.slug,
+          routineId: firstRoutineId,
+          status: "executed",
+          executionLogId: exec.executionLog.id,
+        });
+      } catch (err) {
+        results.push({
+          workspaceId: agent.workspaceId,
+          agentId: agent.slug,
+          routineId: firstRoutineId,
+          status: "failed",
+          error: err instanceof Error ? err.message : "Execution failed",
+        });
+      }
     }
-  }
 
-  return NextResponse.json({
-    ok: true,
-    lockKey,
-    executedCount: results.filter((r) => r.status === "executed").length,
-    failedCount: results.filter((r) => r.status === "failed").length,
-    results,
+    return NextResponse.json({
+      ok: true,
+      lockKey,
+      executedCount: results.filter((r) => r.status === "executed").length,
+      failedCount: results.filter((r) => r.status === "failed").length,
+      results,
+    });
   });
 }
 

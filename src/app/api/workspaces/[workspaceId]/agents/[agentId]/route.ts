@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import { loadSerializedWorkspace } from "@/lib/workspace-serializer";
 
@@ -34,30 +35,32 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.agent.findFirst({
-    where: {
-      workspaceId,
-      OR: [{ id: agentId }, { slug: agentId }],
-    },
-    select: { id: true, slug: true },
-  });
-
-  if (!existing) {
-    return NextResponse.json({ error: "Agent not found." }, { status: 404 });
-  }
-
-  const result = await prisma.$transaction(async (tx) => {
-    await tx.agent.update({
-      where: { id: existing.id },
-      data: { enabled: parsed.data.enabled },
+  return withDatabaseGuard(async () => {
+    const existing = await prisma.agent.findFirst({
+      where: {
+        workspaceId,
+        OR: [{ id: agentId }, { slug: agentId }],
+      },
+      select: { id: true, slug: true },
     });
 
-    const state = await loadSerializedWorkspace(workspaceId, tx);
-    return {
-      agent: state?.agents.find((a) => a.id === existing.slug) ?? null,
-      state,
-    };
-  });
+    if (!existing) {
+      return NextResponse.json({ error: "Agent not found." }, { status: 404 });
+    }
 
-  return NextResponse.json(result, { status: 200 });
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.agent.update({
+        where: { id: existing.id },
+        data: { enabled: parsed.data.enabled },
+      });
+
+      const state = await loadSerializedWorkspace(workspaceId, tx);
+      return {
+        agent: state?.agents.find((a) => a.id === existing.slug) ?? null,
+        state,
+      };
+    });
+
+    return NextResponse.json(result, { status: 200 });
+  });
 }

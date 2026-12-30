@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import { deliverableSchema } from "@/lib/validation";
 import { loadSerializedWorkspace } from "@/lib/workspace-serializer";
@@ -32,33 +33,35 @@ export async function POST(
 
   const { milestoneId, deliverable } = parsed.data;
 
-  const milestone = milestoneId
-    ? await prisma.milestone.findFirst({
-        where: { id: milestoneId, workspaceId },
-      })
-    : await prisma.milestone.findFirst({
-        where: { workspaceId },
-        orderBy: [{ month: "asc" }],
+  return withDatabaseGuard(async () => {
+    const milestone = milestoneId
+      ? await prisma.milestone.findFirst({
+          where: { id: milestoneId, workspaceId },
+        })
+      : await prisma.milestone.findFirst({
+          where: { workspaceId },
+          orderBy: [{ month: "asc" }],
+        });
+
+    if (!milestone) {
+      return NextResponse.json({ error: "Milestone not found." }, { status: 404 });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const updated = await tx.milestone.update({
+        where: { id: milestone.id },
+        data: {
+          keyDeliverables: [...milestone.keyDeliverables, deliverable],
+        },
       });
 
-  if (!milestone) {
-    return NextResponse.json({ error: "Milestone not found." }, { status: 404 });
-  }
-
-  const result = await prisma.$transaction(async (tx) => {
-    const updated = await tx.milestone.update({
-      where: { id: milestone.id },
-      data: {
-        keyDeliverables: [...milestone.keyDeliverables, deliverable],
-      },
+      const state = await loadSerializedWorkspace(workspaceId, tx);
+      return {
+        milestone: state?.milestones.find((m) => m.id === updated.id) ?? null,
+        state,
+      };
     });
 
-    const state = await loadSerializedWorkspace(workspaceId, tx);
-    return {
-      milestone: state?.milestones.find((m) => m.id === updated.id) ?? null,
-      state,
-    };
+    return NextResponse.json(result, { status: 200 });
   });
-
-  return NextResponse.json(result, { status: 200 });
 }

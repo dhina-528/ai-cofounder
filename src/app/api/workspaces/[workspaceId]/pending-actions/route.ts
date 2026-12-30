@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import type { PendingActionItem } from "@/types/agent";
 
@@ -41,40 +42,42 @@ export async function GET(
 
   const where = validStatus ? { workspaceId, status: validStatus } : { workspaceId };
 
-  const rows = await prisma.pendingAction.findMany({
-    where,
-    orderBy: { requestedAt: "desc" },
-    take: 50,
+  return withDatabaseGuard(async () => {
+    const rows = await prisma.pendingAction.findMany({
+      where,
+      orderBy: { requestedAt: "desc" },
+      take: 50,
+    });
+
+    const pendingActions: PendingActionItem[] = rows.map((p) => ({
+      id: p.id,
+      workspaceId: p.workspaceId,
+      agentId: p.agentId,
+      actionType: p.actionType,
+      title: p.title,
+      description: p.description,
+      payload:
+        p.payload && typeof p.payload === "object" && !Array.isArray(p.payload)
+          ? (p.payload as Record<string, unknown>)
+          : {},
+      status:
+        p.status === "approved" || p.status === "rejected" ? p.status : "pending",
+      requestedAt:
+        p.requestedAt instanceof Date
+          ? p.requestedAt.toISOString()
+          : String(p.requestedAt),
+      ...(p.resolvedAt
+        ? {
+            resolvedAt:
+              p.resolvedAt instanceof Date
+                ? p.resolvedAt.toISOString()
+                : String(p.resolvedAt),
+          }
+        : {}),
+    }));
+
+    return NextResponse.json({ actions: rows, pendingActions });
   });
-
-  const pendingActions: PendingActionItem[] = rows.map((p) => ({
-    id: p.id,
-    workspaceId: p.workspaceId,
-    agentId: p.agentId,
-    actionType: p.actionType,
-    title: p.title,
-    description: p.description,
-    payload:
-      p.payload && typeof p.payload === "object" && !Array.isArray(p.payload)
-        ? (p.payload as Record<string, unknown>)
-        : {},
-    status:
-      p.status === "approved" || p.status === "rejected" ? p.status : "pending",
-    requestedAt:
-      p.requestedAt instanceof Date
-        ? p.requestedAt.toISOString()
-        : String(p.requestedAt),
-    ...(p.resolvedAt
-      ? {
-          resolvedAt:
-            p.resolvedAt instanceof Date
-              ? p.resolvedAt.toISOString()
-              : String(p.resolvedAt),
-        }
-      : {}),
-  }));
-
-  return NextResponse.json({ actions: rows, pendingActions });
 }
 
 export async function POST(
@@ -105,17 +108,19 @@ export async function POST(
     );
   }
 
-  const created = await prisma.pendingAction.create({
-    data: {
-      workspaceId,
-      agentId: parsed.data.agentId,
-      actionType: parsed.data.actionType,
-      title: parsed.data.title,
-      description: parsed.data.description,
-      payload: parsed.data.payload as object,
-      status: "pending",
-    },
-  });
+  return withDatabaseGuard(async () => {
+    const created = await prisma.pendingAction.create({
+      data: {
+        workspaceId,
+        agentId: parsed.data.agentId,
+        actionType: parsed.data.actionType,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        payload: parsed.data.payload as object,
+        status: "pending",
+      },
+    });
 
-  return NextResponse.json({ action: created }, { status: 201 });
+    return NextResponse.json({ action: created }, { status: 201 });
+  });
 }

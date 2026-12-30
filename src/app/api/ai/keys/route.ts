@@ -9,6 +9,7 @@ import {
 import { getProviderStatus } from "@/lib/ai/providers";
 import { getSessionUser, requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { encryptSecret } from "@/lib/crypto";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { maskChannelIntegration } from "@/lib/integrations/channels";
 import { prisma } from "@/lib/prisma";
 import { recordAuditEvent } from "@/lib/security/audit";
@@ -50,33 +51,35 @@ export async function GET(request: Request) {
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  const [integration, resolvedKeys] = await Promise.all([
-    prisma.channelIntegration.findUnique({
-      where: { workspaceId },
-    }),
-    resolveWorkspaceByokKeys(workspaceId, request),
-  ]);
+  return withDatabaseGuard(async () => {
+    const [integration, resolvedKeys] = await Promise.all([
+      prisma.channelIntegration.findUnique({
+        where: { workspaceId },
+      }),
+      resolveWorkspaceByokKeys(workspaceId, request),
+    ]);
 
-  const masked = maskChannelIntegration(integration);
+    const masked = maskChannelIntegration(integration);
 
-  return NextResponse.json({
-    authenticated: true,
-    preferredLlmProvider: masked.preferredLlmProvider,
-    providerStatus: getProviderStatus(resolvedKeys),
-    workspaceKeys: {
-      gemini: {
-        configured: masked.hasGeminiApiKey,
-        hint: masked.geminiKeyHint || "",
+    return NextResponse.json({
+      authenticated: true,
+      preferredLlmProvider: masked.preferredLlmProvider,
+      providerStatus: getProviderStatus(resolvedKeys),
+      workspaceKeys: {
+        gemini: {
+          configured: masked.hasGeminiApiKey,
+          hint: masked.geminiKeyHint || "",
+        },
+        openai: {
+          configured: masked.hasOpenaiApiKey,
+          hint: masked.openaiKeyHint || "",
+        },
+        anthropic: {
+          configured: masked.hasAnthropicApiKey,
+          hint: masked.anthropicKeyHint || "",
+        },
       },
-      openai: {
-        configured: masked.hasOpenaiApiKey,
-        hint: masked.openaiKeyHint || "",
-      },
-      anthropic: {
-        configured: masked.hasAnthropicApiKey,
-        hint: masked.anthropicKeyHint || "",
-      },
-    },
+    });
   });
 }
 
@@ -181,39 +184,41 @@ export async function PUT(request: Request) {
     providersUpdated.push("anthropic:saved");
   }
 
-  const saved = await prisma.channelIntegration.upsert({
-    where: { workspaceId },
-    update: updateData,
-    create: {
-      workspaceId,
-      preferredLlmProvider: preferredLlmProvider ?? "auto",
-      ...updateData,
-    },
-  });
-
-  await recordAuditEvent({
-    workspaceId,
-    userId: access.user.id,
-    action: "ai_keys.update",
-    entityType: "ChannelIntegration",
-    entityId: saved.id,
-    metadata: { providersUpdated, preferredLlmProvider: saved.preferredLlmProvider },
-  });
-
-  const masked = maskChannelIntegration(saved);
-  const resolvedKeys = await resolveWorkspaceByokKeys(workspaceId, request);
-
-  return NextResponse.json({
-    saved: true,
-    preferredLlmProvider: masked.preferredLlmProvider,
-    providerStatus: getProviderStatus(resolvedKeys),
-    workspaceKeys: {
-      gemini: { configured: masked.hasGeminiApiKey, hint: masked.geminiKeyHint || "" },
-      openai: { configured: masked.hasOpenaiApiKey, hint: masked.openaiKeyHint || "" },
-      anthropic: {
-        configured: masked.hasAnthropicApiKey,
-        hint: masked.anthropicKeyHint || "",
+  return withDatabaseGuard(async () => {
+    const saved = await prisma.channelIntegration.upsert({
+      where: { workspaceId },
+      update: updateData,
+      create: {
+        workspaceId,
+        preferredLlmProvider: preferredLlmProvider ?? "auto",
+        ...updateData,
       },
-    },
+    });
+
+    await recordAuditEvent({
+      workspaceId,
+      userId: access.user.id,
+      action: "ai_keys.update",
+      entityType: "ChannelIntegration",
+      entityId: saved.id,
+      metadata: { providersUpdated, preferredLlmProvider: saved.preferredLlmProvider },
+    });
+
+    const masked = maskChannelIntegration(saved);
+    const resolvedKeys = await resolveWorkspaceByokKeys(workspaceId, request);
+
+    return NextResponse.json({
+      saved: true,
+      preferredLlmProvider: masked.preferredLlmProvider,
+      providerStatus: getProviderStatus(resolvedKeys),
+      workspaceKeys: {
+        gemini: { configured: masked.hasGeminiApiKey, hint: masked.geminiKeyHint || "" },
+        openai: { configured: masked.hasOpenaiApiKey, hint: masked.openaiKeyHint || "" },
+        anthropic: {
+          configured: masked.hasAnthropicApiKey,
+          hint: masked.anthropicKeyHint || "",
+        },
+      },
+    });
   });
 }

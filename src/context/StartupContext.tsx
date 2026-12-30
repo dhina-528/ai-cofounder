@@ -750,6 +750,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     }
   }, []);
 
+  const enterOfflineFallbackMode = useCallback(() => {
+    dbOfflineFallbackRef.current = true;
+    activeWorkspaceIdRef.current = null;
+    setDbOfflineFallback(true);
+    setWorkspaces([]);
+    setActiveWorkspaceId(null);
+    setHasLegacyLocalData(false);
+  }, []);
+
   const hydrateAuthenticated = useCallback(
     async (isCancelled: () => boolean = () => false) => {
       try {
@@ -826,10 +835,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           console.warn(
             "PostgreSQL unavailable (503 DATABASE_UNAVAILABLE); switching cleanly to offline Demo fallback mode."
           );
-          setDbOfflineFallback(true);
-          setWorkspaces([]);
-          setActiveWorkspaceId(null);
-          setHasLegacyLocalData(false);
+          enterOfflineFallbackMode();
           hydrateFromLocalStorage();
           return;
         }
@@ -838,7 +844,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         if (!isCancelled()) setIsHydrated(true);
       }
     },
-    [applyWorkspaceState, hydrateFromLocalStorage, refreshWorkspaceList]
+    [applyWorkspaceState, enterOfflineFallbackMode, hydrateFromLocalStorage, refreshWorkspaceList]
   );
 
   const retryDatabaseConnection = useCallback(async () => {
@@ -938,31 +944,40 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   const switchWorkspace = useCallback(
     async (workspaceId: string) => {
       if (!isAuthenticatedRef.current || !workspaceId) return;
-      const detail = await apiRequest<{ state: SerializedWorkspaceState }>(
-        `/api/workspaces/${workspaceId}`
-      );
-      if (detail.state) {
-        localStorage.setItem(ACTIVE_WORKSPACE_KEY, workspaceId);
-        setActiveWorkspaceId(workspaceId);
-        const summary = workspacesRef.current.find((w) => w.id === workspaceId);
-        applyWorkspaceState({
-          ...detail.state,
-          onboardingCompleted:
-            detail.state.onboardingCompleted ?? summary?.onboardingCompleted ?? true,
-        });
-        try {
-          const paRes = await apiRequest<{ pendingActions?: PendingActionItem[] }>(
-            `/api/workspaces/${workspaceId}/pending-actions`
-          );
-          if (Array.isArray(paRes.pendingActions)) {
-            setPendingActions(paRes.pendingActions);
+      try {
+        const detail = await apiRequest<{ state: SerializedWorkspaceState }>(
+          `/api/workspaces/${workspaceId}`
+        );
+        if (detail.state) {
+          localStorage.setItem(ACTIVE_WORKSPACE_KEY, workspaceId);
+          setActiveWorkspaceId(workspaceId);
+          const summary = workspacesRef.current.find((w) => w.id === workspaceId);
+          applyWorkspaceState({
+            ...detail.state,
+            onboardingCompleted:
+              detail.state.onboardingCompleted ?? summary?.onboardingCompleted ?? true,
+          });
+          try {
+            const paRes = await apiRequest<{ pendingActions?: PendingActionItem[] }>(
+              `/api/workspaces/${workspaceId}/pending-actions`
+            );
+            if (Array.isArray(paRes.pendingActions)) {
+              setPendingActions(paRes.pendingActions);
+            }
+          } catch {
+            // rely on pendingActions included in workspace detail state
           }
-        } catch {
-          // rely on pendingActions included in workspace detail state
         }
+      } catch (err) {
+        if (isOfflineDbApiError(err)) {
+          enterOfflineFallbackMode();
+          hydrateFromLocalStorage();
+          return;
+        }
+        throw err;
       }
     },
-    [applyWorkspaceState]
+    [applyWorkspaceState, enterOfflineFallbackMode, hydrateFromLocalStorage]
   );
 
   const importLegacyLocalData = useCallback(async () => {
@@ -997,12 +1012,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       setHasLegacyLocalData(false);
       await refreshWorkspaceList();
     } catch (err) {
+      if (isOfflineDbApiError(err)) {
+        enterOfflineFallbackMode();
+      }
       console.error("Failed to import legacy local data:", err);
       throw err;
     } finally {
       setIsImportingLocalData(false);
     }
-  }, [applyWorkspaceState, refreshWorkspaceList]);
+  }, [applyWorkspaceState, enterOfflineFallbackMode, refreshWorkspaceList]);
 
   const dismissLegacyLocalData = useCallback(() => {
     setHasLegacyLocalData(false);
@@ -1060,6 +1078,10 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             );
           }
         } catch (err) {
+          if (isOfflineDbApiError(err)) {
+            enterOfflineFallbackMode();
+            return { ok: true };
+          }
           console.error("Failed to toggle task status on server:", err);
           setTasks(prevTasks);
           const errorMessage =
@@ -1074,7 +1096,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
       return { ok: true };
     },
-    [applyWorkspaceState]
+    [applyWorkspaceState, enterOfflineFallbackMode]
   );
 
   // Update task dependencies (enforcing cycle detection)
@@ -1124,6 +1146,10 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             );
           }
         } catch (err) {
+          if (isOfflineDbApiError(err)) {
+            enterOfflineFallbackMode();
+            return { ok: true };
+          }
           console.error("Failed to update task dependencies on server:", err);
           setTasks(prevTasks);
           return {
@@ -1138,7 +1164,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
       return { ok: true };
     },
-    [applyWorkspaceState]
+    [applyWorkspaceState, enterOfflineFallbackMode]
   );
 
   // Add task
@@ -1183,11 +1209,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           }
         })
         .catch((err) => {
+          if (isOfflineDbApiError(err)) {
+            enterOfflineFallbackMode();
+            return;
+          }
           console.error("Failed to persist new task:", err);
           setTasks(prevTasks);
         });
     }
-  }, []);
+  }, [enterOfflineFallbackMode]);
 
   // Delete task
   const deleteTask = useCallback((taskId: string) => {
@@ -1199,11 +1229,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       void apiRequest(`/api/workspaces/${workspaceId}/tasks/${taskId}`, {
         method: "DELETE",
       }).catch((err) => {
+        if (isOfflineDbApiError(err)) {
+          enterOfflineFallbackMode();
+          return;
+        }
         console.error("Failed to delete task on server:", err);
         setTasks(prevTasks);
       });
     }
-  }, []);
+  }, [enterOfflineFallbackMode]);
 
   // Add deliverable to milestone
   const addMilestoneDeliverable = useCallback(
@@ -1226,12 +1260,16 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           method: "POST",
           body: JSON.stringify({ milestoneId, deliverable: trimmed }),
         }).catch((err) => {
+          if (isOfflineDbApiError(err)) {
+            enterOfflineFallbackMode();
+            return;
+          }
           console.error("Failed to add milestone deliverable on server:", err);
           setMilestones(prevMilestones);
         });
       }
     },
-    []
+    [enterOfflineFallbackMode]
   );
 
   // Update project fields
@@ -1304,12 +1342,16 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             }
           })
           .catch((err) => {
+            if (isOfflineDbApiError(err)) {
+              enterOfflineFallbackMode();
+              return;
+            }
             console.error("Failed to update workspace project:", err);
             setProject(prevProject);
           });
       }
     }
-  }, []);
+  }, [enterOfflineFallbackMode]);
 
   const saveAndRunProjectMonitor = useCallback(
     async (payload: {
@@ -1324,27 +1366,34 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       monitoringSnapshot: ProjectMonitoringSnapshot | null;
     }> => {
       if (isAuthenticatedRef.current && activeWorkspaceIdRef.current) {
-        const res = await apiRequest<{
-          projectLinks: ProjectLinks;
-          monitoringSnapshot: ProjectMonitoringSnapshot | null;
-          state?: SerializedWorkspaceState | null;
-        }>(`/api/workspaces/${activeWorkspaceIdRef.current}/monitor`, {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        if (res.state) {
-          applyWorkspaceState(res.state);
-        } else {
-          setProject((prev) => ({
-            ...prev,
+        try {
+          const res = await apiRequest<{
+            projectLinks: ProjectLinks;
+            monitoringSnapshot: ProjectMonitoringSnapshot | null;
+            state?: SerializedWorkspaceState | null;
+          }>(`/api/workspaces/${activeWorkspaceIdRef.current}/monitor`, {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          if (res.state) {
+            applyWorkspaceState(res.state);
+          } else {
+            setProject((prev) => ({
+              ...prev,
+              projectLinks: res.projectLinks,
+              monitoringSnapshot: res.monitoringSnapshot,
+            }));
+          }
+          return {
             projectLinks: res.projectLinks,
             monitoringSnapshot: res.monitoringSnapshot,
-          }));
+          };
+        } catch (err) {
+          if (!isOfflineDbApiError(err)) {
+            throw err;
+          }
+          enterOfflineFallbackMode();
         }
-        return {
-          projectLinks: res.projectLinks,
-          monitoringSnapshot: res.monitoringSnapshot,
-        };
       }
 
       const mergedLinks: ProjectLinks = {
@@ -1371,7 +1420,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       }));
       return { projectLinks: mergedLinks, monitoringSnapshot: demoSnapshot };
     },
-    [applyWorkspaceState]
+    [applyWorkspaceState, enterOfflineFallbackMode]
   );
 
   // Blocker management
@@ -1425,12 +1474,16 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             }
           })
           .catch((err) => {
+            if (isOfflineDbApiError(err)) {
+              enterOfflineFallbackMode();
+              return;
+            }
             console.error("Failed to persist new blocker:", err);
             setProject(prevProject);
           });
       }
     },
-    []
+    [enterOfflineFallbackMode]
   );
 
   const toggleBlockerResolved = useCallback((blockerId: string) => {
@@ -1468,11 +1521,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           }
         })
         .catch((err) => {
+          if (isOfflineDbApiError(err)) {
+            enterOfflineFallbackMode();
+            return;
+          }
           console.error("Failed to toggle blocker status on server:", err);
           setProject(prevProject);
         });
     }
-  }, []);
+  }, [enterOfflineFallbackMode]);
 
   const deleteBlocker = useCallback((blockerId: string) => {
     const prevProject = projectRef.current;
@@ -1488,11 +1545,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       void apiRequest(`/api/workspaces/${workspaceId}/blockers/${blockerId}`, {
         method: "DELETE",
       }).catch((err) => {
+        if (isOfflineDbApiError(err)) {
+          enterOfflineFallbackMode();
+          return;
+        }
         console.error("Failed to delete blocker on server:", err);
         setProject(prevProject);
       });
     }
-  }, []);
+  }, [enterOfflineFallbackMode]);
 
   // Artifact management
   const addArtifact = useCallback(
@@ -1536,6 +1597,10 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             }
           })
           .catch((err) => {
+            if (isOfflineDbApiError(err)) {
+              enterOfflineFallbackMode();
+              return;
+            }
             console.error("Failed to persist artifact:", err);
             setArtifacts(prevArtifacts);
           });
@@ -1543,7 +1608,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
       return created;
     },
-    []
+    [enterOfflineFallbackMode]
   );
 
   const deleteArtifact = useCallback((artifactId: string) => {
@@ -1555,11 +1620,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       void apiRequest(`/api/workspaces/${workspaceId}/artifacts/${artifactId}`, {
         method: "DELETE",
       }).catch((err) => {
+        if (isOfflineDbApiError(err)) {
+          enterOfflineFallbackMode();
+          return;
+        }
         console.error("Failed to delete artifact on server:", err);
         setArtifacts(prevArtifacts);
       });
     }
-  }, []);
+  }, [enterOfflineFallbackMode]);
 
   // AI-Clone & Org updates
   const updateAiClone = useCallback((updates: Partial<AICloneProfile>) => {
@@ -1573,11 +1642,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         method: "PATCH",
         body: JSON.stringify({ aiClone: merged }),
       }).catch((err) => {
+        if (isOfflineDbApiError(err)) {
+          enterOfflineFallbackMode();
+          return;
+        }
         console.error("Failed to update AI Clone on server:", err);
         setAiClone(prevClone);
       });
     }
-  }, []);
+  }, [enterOfflineFallbackMode]);
 
   const updateOrgKnowledge = useCallback((updates: Partial<OrgKnowledgeBase>) => {
     const prevOrg = orgKnowledgeRef.current;
@@ -1590,11 +1663,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         method: "PATCH",
         body: JSON.stringify({ orgKnowledge: merged }),
       }).catch((err) => {
+        if (isOfflineDbApiError(err)) {
+          enterOfflineFallbackMode();
+          return;
+        }
         console.error("Failed to update Org Knowledge on server:", err);
         setOrgKnowledge(prevOrg);
       });
     }
-  }, []);
+  }, [enterOfflineFallbackMode]);
 
   const updateIntegrations = useCallback(
     (updates: Partial<ChannelIntegrations>) => {
@@ -1617,12 +1694,16 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             }
           })
           .catch((err) => {
+            if (isOfflineDbApiError(err)) {
+              enterOfflineFallbackMode();
+              return;
+            }
             console.error("Failed to update channel integrations on server:", err);
             setIntegrations(prevIntegrations);
           });
       }
     },
-    []
+    [enterOfflineFallbackMode]
   );
 
   // Custom agent creator
@@ -1680,6 +1761,10 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             }
           })
           .catch((err) => {
+            if (isOfflineDbApiError(err)) {
+              enterOfflineFallbackMode();
+              return;
+            }
             console.error("Failed to persist custom agent:", err);
             setAgents(prevAgents);
           });
@@ -1687,7 +1772,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
       return fullAgent;
     },
-    []
+    [enterOfflineFallbackMode]
   );
 
   // Create project from Onboarding form
@@ -1886,8 +1971,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           })
           .catch((err) => {
             if (isOfflineDbApiError(err)) {
-              setDbOfflineFallback(true);
-              setActiveWorkspaceId(null);
+              enterOfflineFallbackMode();
               return;
             }
             console.error("Failed to create workspace on server:", err);
@@ -1904,7 +1988,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
       return syncedProject;
     },
-    [applyWorkspaceState, refreshWorkspaceList]
+    [applyWorkspaceState, enterOfflineFallbackMode, refreshWorkspaceList]
   );
 
   // Analyze startup intake with AI Co-Founder and apply/create tailored workspace
@@ -2010,8 +2094,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
           if (!isOfflineDbApiError(err)) {
             throw err;
           }
-          setDbOfflineFallback(true);
-          setActiveWorkspaceId(null);
+          enterOfflineFallbackMode();
         }
       }
 
@@ -2177,7 +2260,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
       return { project: tailoredProject, analysis };
     },
-    [applyWorkspaceState, refreshWorkspaceList]
+    [applyWorkspaceState, enterOfflineFallbackMode, refreshWorkspaceList]
   );
 
   // Toggle agent active status
@@ -2197,11 +2280,15 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         method: "PATCH",
         body: JSON.stringify({ enabled: nextEnabled }),
       }).catch((err) => {
+        if (isOfflineDbApiError(err)) {
+          enterOfflineFallbackMode();
+          return;
+        }
         console.error("Failed to toggle agent status on server:", err);
         setAgents(prevAgents);
       });
     }
-  }, []);
+  }, [enterOfflineFallbackMode]);
 
   // Run autonomous standing routine via backend API (authenticated) or agent-runner fallback (demo mode)
   const runStandingRoutine = useCallback(
@@ -2292,20 +2379,24 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
           return res.executionLog;
         } catch (err) {
-          setAgents((prev) =>
-            prev.map((a) =>
-              a.id === foundAgent!.id
-                ? {
-                    ...a,
-                    status: "idle",
-                    routines: a.routines.map((r) =>
-                      r.id === routineId ? { ...r, status: prevRoutineStatus } : r
-                    ),
-                  }
-                : a
-            )
-          );
-          throw err;
+          if (isOfflineDbApiError(err)) {
+            enterOfflineFallbackMode();
+          } else {
+            setAgents((prev) =>
+              prev.map((a) =>
+                a.id === foundAgent!.id
+                  ? {
+                      ...a,
+                      status: "idle",
+                      routines: a.routines.map((r) =>
+                        r.id === routineId ? { ...r, status: prevRoutineStatus } : r
+                      ),
+                    }
+                  : a
+              )
+            );
+            throw err;
+          }
         }
       }
 
@@ -2453,6 +2544,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
     },
     [
       applyWorkspaceState,
+      enterOfflineFallbackMode,
       addTask,
       addArtifact,
       addMilestoneDeliverable,
@@ -2477,33 +2569,40 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
 
       const workspaceId = activeWorkspaceIdRef.current;
       if (isAuthenticatedRef.current && workspaceId) {
-        const res = await apiRequest<{
-          mode: "live" | "fallback";
-          provider: string;
-          artifact: Artifact;
-          executionLog: RoutineExecutionResult;
-          state?: SerializedWorkspaceState;
-        }>(`/api/workspaces/${workspaceId}/skills/${skillId}/run`, {
-          method: "POST",
-          body: JSON.stringify({
-            skillId,
-            preferredProvider: integrationsRef.current.preferredLlmProvider,
-          }),
-        });
+        try {
+          const res = await apiRequest<{
+            mode: "live" | "fallback";
+            provider: string;
+            artifact: Artifact;
+            executionLog: RoutineExecutionResult;
+            state?: SerializedWorkspaceState;
+          }>(`/api/workspaces/${workspaceId}/skills/${skillId}/run`, {
+            method: "POST",
+            body: JSON.stringify({
+              skillId,
+              preferredProvider: integrationsRef.current.preferredLlmProvider,
+            }),
+          });
 
-        if (res.state) {
-          applyWorkspaceState(res.state);
-        } else {
-          setArtifacts((prev) => [res.artifact, ...prev]);
-          setExecutionLogs((prev) => [res.executionLog, ...prev]);
+          if (res.state) {
+            applyWorkspaceState(res.state);
+          } else {
+            setArtifacts((prev) => [res.artifact, ...prev]);
+            setExecutionLogs((prev) => [res.executionLog, ...prev]);
+          }
+
+          return {
+            mode: res.mode,
+            provider: res.provider,
+            artifact: res.artifact,
+            executionLog: res.executionLog,
+          };
+        } catch (err) {
+          if (!isOfflineDbApiError(err)) {
+            throw err;
+          }
+          enterOfflineFallbackMode();
         }
-
-        return {
-          mode: res.mode,
-          provider: res.provider,
-          artifact: res.artifact,
-          executionLog: res.executionLog,
-        };
       }
 
       const matchedAgent = agentsRef.current.find((a) =>
@@ -2568,7 +2667,13 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         executionLog: createdLog,
       };
     },
-    [applyWorkspaceState, addMilestoneDeliverable, addTask, addArtifact]
+    [
+      applyWorkspaceState,
+      enterOfflineFallbackMode,
+      addMilestoneDeliverable,
+      addTask,
+      addArtifact,
+    ]
   );
 
   // Generate Startup Intelligence Report (SWOT, positioning, pricing, risk matrix)
@@ -2578,18 +2683,25 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       try {
         const workspaceId = activeWorkspaceIdRef.current;
         if (isAuthenticatedRef.current && workspaceId) {
-          const res = await apiRequest<{ report: StartupIntelligenceReport }>(
-            `/api/workspaces/${workspaceId}/intelligence`,
-            {
-              method: "POST",
-              body: JSON.stringify({
-                ...(focusArea?.trim() ? { focusArea: focusArea.trim() } : {}),
-                preferredProvider: integrationsRef.current.preferredLlmProvider,
-              }),
+          try {
+            const res = await apiRequest<{ report: StartupIntelligenceReport }>(
+              `/api/workspaces/${workspaceId}/intelligence`,
+              {
+                method: "POST",
+                body: JSON.stringify({
+                  ...(focusArea?.trim() ? { focusArea: focusArea.trim() } : {}),
+                  preferredProvider: integrationsRef.current.preferredLlmProvider,
+                }),
+              }
+            );
+            setIntelligenceReport(res.report);
+            return res.report;
+          } catch (err) {
+            if (!isOfflineDbApiError(err)) {
+              throw err;
             }
-          );
-          setIntelligenceReport(res.report);
-          return res.report;
+            enterOfflineFallbackMode();
+          }
         }
 
         const report = await generateStartupIntelligence({
@@ -2608,7 +2720,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
         setIsGeneratingIntelligence(false);
       }
     },
-    []
+    [enterOfflineFallbackMode]
   );
 
   // Adaptive Roadmap Reschedule
@@ -2618,21 +2730,28 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
   }> => {
     const workspaceId = activeWorkspaceIdRef.current;
     if (isAuthenticatedRef.current && workspaceId) {
-      const res = await apiRequest<{
-        adjustmentsSummary: string[] | string;
-        delayedCount: number;
-        state?: SerializedWorkspaceState;
-      }>(`/api/workspaces/${workspaceId}/planner/reschedule`, {
-        method: "POST",
-        body: JSON.stringify({}),
-      });
-      if (res.state) {
-        applyWorkspaceState(res.state);
+      try {
+        const res = await apiRequest<{
+          adjustmentsSummary: string[] | string;
+          delayedCount: number;
+          state?: SerializedWorkspaceState;
+        }>(`/api/workspaces/${workspaceId}/planner/reschedule`, {
+          method: "POST",
+          body: JSON.stringify({}),
+        });
+        if (res.state) {
+          applyWorkspaceState(res.state);
+        }
+        return {
+          adjustmentsSummary: normalizeAdjustmentsSummary(res.adjustmentsSummary),
+          delayedCount: typeof res.delayedCount === "number" ? res.delayedCount : 0,
+        };
+      } catch (err) {
+        if (!isOfflineDbApiError(err)) {
+          throw err;
+        }
+        enterOfflineFallbackMode();
       }
-      return {
-        adjustmentsSummary: normalizeAdjustmentsSummary(res.adjustmentsSummary),
-        delayedCount: typeof res.delayedCount === "number" ? res.delayedCount : 0,
-      };
     }
 
     const result = computeAdaptiveReschedule(
@@ -2645,7 +2764,7 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
       adjustmentsSummary: normalizeAdjustmentsSummary(result.adjustmentsSummary),
       delayedCount: result.delayedCount,
     };
-  }, [applyWorkspaceState]);
+  }, [applyWorkspaceState, enterOfflineFallbackMode]);
 
   // Resolve HITL Pending Action (approve or reject)
   const resolvePendingAction = useCallback(
@@ -2676,12 +2795,16 @@ const StartupProviderInner: React.FC<{ children: ReactNode }> = ({ children }) =
             );
           }
         } catch (err) {
+          if (isOfflineDbApiError(err)) {
+            enterOfflineFallbackMode();
+            return;
+          }
           setPendingActions(prevActions);
           throw err;
         }
       }
     },
-    []
+    [enterOfflineFallbackMode]
   );
 
   const applyImportedAiProject = useCallback((imported: ImportedProjectData) => {
