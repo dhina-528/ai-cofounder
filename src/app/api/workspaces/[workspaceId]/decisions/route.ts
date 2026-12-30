@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DecisionStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { recordAuditEvent } from "@/lib/security/audit";
 
 const decisionSchema = z.object({
@@ -31,13 +32,15 @@ export async function GET(
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  const decisions = await prisma.decision.findMany({
-    where: { workspaceId },
-    include: { owner: { select: { id: true, name: true, email: true } } },
-    orderBy: { createdAt: "desc" },
-  });
+  return withDatabaseGuard(async () => {
+    const decisions = await prisma.decision.findMany({
+      where: { workspaceId },
+      include: { owner: { select: { id: true, name: true, email: true } } },
+      orderBy: { createdAt: "desc" },
+    });
 
-  return NextResponse.json({ decisions });
+    return NextResponse.json({ decisions });
+  });
 }
 
 export async function POST(
@@ -57,32 +60,34 @@ export async function POST(
     );
   }
 
-  const decision = await prisma.decision.create({
-    data: {
+  return withDatabaseGuard(async () => {
+    const decision = await prisma.decision.create({
+      data: {
+        workspaceId,
+        title: parsed.data.title.trim(),
+        description: parsed.data.description.trim(),
+        context: parsed.data.context ?? null,
+        optionsJson: parsed.data.options as Prisma.InputJsonValue,
+        evidenceJson: parsed.data.evidence as Prisma.InputJsonValue,
+        assumptionsJson: parsed.data.assumptions as Prisma.InputJsonValue,
+        risksJson: parsed.data.risks as Prisma.InputJsonValue,
+        recommendation: parsed.data.recommendation ?? null,
+        expectedOutcome: parsed.data.expectedOutcome ?? null,
+        ownerId: access.user.id,
+        status: DecisionStatus.PROPOSED,
+      },
+    });
+
+    await recordAuditEvent({
       workspaceId,
-      title: parsed.data.title.trim(),
-      description: parsed.data.description.trim(),
-      context: parsed.data.context ?? null,
-      optionsJson: parsed.data.options as Prisma.InputJsonValue,
-      evidenceJson: parsed.data.evidence as Prisma.InputJsonValue,
-      assumptionsJson: parsed.data.assumptions as Prisma.InputJsonValue,
-      risksJson: parsed.data.risks as Prisma.InputJsonValue,
-      recommendation: parsed.data.recommendation ?? null,
-      expectedOutcome: parsed.data.expectedOutcome ?? null,
-      ownerId: access.user.id,
-      status: DecisionStatus.PROPOSED,
-    },
-  });
+      userId: access.user.id,
+      action: "decision.create",
+      entityType: "Decision",
+      entityId: decision.id,
+    });
 
-  await recordAuditEvent({
-    workspaceId,
-    userId: access.user.id,
-    action: "decision.create",
-    entityType: "Decision",
-    entityId: decision.id,
+    return NextResponse.json({ decision }, { status: 201 });
   });
-
-  return NextResponse.json({ decision }, { status: 201 });
 }
 
 export async function PATCH(
@@ -99,40 +104,42 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const existing = await prisma.decision.findFirst({
-    where: { id: parsed.data.id, workspaceId },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: "Decision not found." }, { status: 404 });
-  }
+  return withDatabaseGuard(async () => {
+    const existing = await prisma.decision.findFirst({
+      where: { id: parsed.data.id, workspaceId },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Decision not found." }, { status: 404 });
+    }
 
-  const decision = await prisma.decision.update({
-    where: { id: existing.id },
-    data: {
-      ...(parsed.data.status !== undefined
-        ? {
-            status: parsed.data.status,
-            decidedAt:
-              parsed.data.status === DecisionStatus.APPROVED ||
-              parsed.data.status === DecisionStatus.REJECTED
-                ? new Date()
-                : existing.decidedAt,
-          }
-        : {}),
-      ...(parsed.data.actualOutcome !== undefined
-        ? { actualOutcome: parsed.data.actualOutcome }
-        : {}),
-    },
-  });
+    const decision = await prisma.decision.update({
+      where: { id: existing.id },
+      data: {
+        ...(parsed.data.status !== undefined
+          ? {
+              status: parsed.data.status,
+              decidedAt:
+                parsed.data.status === DecisionStatus.APPROVED ||
+                parsed.data.status === DecisionStatus.REJECTED
+                  ? new Date()
+                  : existing.decidedAt,
+            }
+          : {}),
+        ...(parsed.data.actualOutcome !== undefined
+          ? { actualOutcome: parsed.data.actualOutcome }
+          : {}),
+      },
+    });
 
-  await recordAuditEvent({
-    workspaceId,
-    userId: access.user.id,
-    action: "decision.update",
-    entityType: "Decision",
-    entityId: decision.id,
-    metadata: { status: decision.status },
-  });
+    await recordAuditEvent({
+      workspaceId,
+      userId: access.user.id,
+      action: "decision.update",
+      entityType: "Decision",
+      entityId: decision.id,
+      metadata: { status: decision.status },
+    });
 
-  return NextResponse.json({ decision });
+    return NextResponse.json({ decision });
+  });
 }

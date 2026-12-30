@@ -3,6 +3,7 @@ import { z } from "zod";
 import { IntegrationProvider, IntegrationStatus, Prisma } from "@prisma/client";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { encryptSecret } from "@/lib/crypto";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 import {
   channelIntegrationsUpdateSchema,
@@ -29,30 +30,32 @@ export async function GET(
     return access.response;
   }
 
-  const [record, externalIntegrations] = await Promise.all([
-    prisma.channelIntegration.findUnique({
-      where: { workspaceId },
-    }),
-    prisma.integration?.findMany
-      ? prisma.integration.findMany({
-          where: { workspaceId },
-          select: {
-            id: true,
-            provider: true,
-            status: true,
-            configJson: true,
-            scopesJson: true,
-            lastVerifiedAt: true,
-            lastError: true,
-            updatedAt: true,
-          },
-        })
-      : Promise.resolve([]),
-  ]);
+  return withDatabaseGuard(async () => {
+    const [record, externalIntegrations] = await Promise.all([
+      prisma.channelIntegration.findUnique({
+        where: { workspaceId },
+      }),
+      prisma.integration?.findMany
+        ? prisma.integration.findMany({
+            where: { workspaceId },
+            select: {
+              id: true,
+              provider: true,
+              status: true,
+              configJson: true,
+              scopesJson: true,
+              lastVerifiedAt: true,
+              lastError: true,
+              updatedAt: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
-  return NextResponse.json({
-    ...maskChannelIntegration(record),
-    integrations: externalIntegrations,
+    return NextResponse.json({
+      ...maskChannelIntegration(record),
+      integrations: externalIntegrations,
+    });
   });
 }
 
@@ -85,87 +88,89 @@ export async function PUT(
   }
 
   const input = parsed.data;
-  const existing = await prisma.channelIntegration.findUnique({
-    where: { workspaceId },
-  });
+  return withDatabaseGuard(async () => {
+    const existing = await prisma.channelIntegration.findUnique({
+      where: { workspaceId },
+    });
 
-  let telegramBotTokenEncrypted = existing?.telegramBotTokenEncrypted ?? "";
-  let discordWebhookUrlEncrypted = existing?.discordWebhookUrlEncrypted ?? "";
+    let telegramBotTokenEncrypted = existing?.telegramBotTokenEncrypted ?? "";
+    let discordWebhookUrlEncrypted = existing?.discordWebhookUrlEncrypted ?? "";
 
-  try {
-    if (input.telegramBotToken !== undefined) {
-      telegramBotTokenEncrypted =
-        input.telegramBotToken === ""
-          ? ""
-          : encryptChannelSecret(input.telegramBotToken);
+    try {
+      if (input.telegramBotToken !== undefined) {
+        telegramBotTokenEncrypted =
+          input.telegramBotToken === ""
+            ? ""
+            : encryptChannelSecret(input.telegramBotToken);
+      }
+      if (input.discordWebhookUrl !== undefined) {
+        discordWebhookUrlEncrypted =
+          input.discordWebhookUrl === ""
+            ? ""
+            : encryptChannelSecret(input.discordWebhookUrl);
+      }
+    } catch (err) {
+      return NextResponse.json(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : "Failed to encrypt channel credentials.",
+        },
+        { status: 500 }
+      );
     }
-    if (input.discordWebhookUrl !== undefined) {
-      discordWebhookUrlEncrypted =
-        input.discordWebhookUrl === ""
-          ? ""
-          : encryptChannelSecret(input.discordWebhookUrl);
-    }
-  } catch (err) {
-    return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Failed to encrypt channel credentials.",
+
+    const updated = await prisma.channelIntegration.upsert({
+      where: { workspaceId },
+      create: {
+        workspaceId,
+        telegramEnabled: input.telegramEnabled ?? false,
+        telegramChatId: input.telegramChatId ?? "",
+        telegramBotTokenEncrypted,
+        discordEnabled: input.discordEnabled ?? false,
+        discordWebhookUrlEncrypted,
+        preferredLlmProvider: input.preferredLlmProvider ?? "gemini",
       },
-      { status: 500 }
-    );
-  }
+      update: {
+        ...(input.telegramEnabled !== undefined
+          ? { telegramEnabled: input.telegramEnabled }
+          : {}),
+        ...(input.telegramChatId !== undefined
+          ? { telegramChatId: input.telegramChatId }
+          : {}),
+        ...(input.telegramBotToken !== undefined
+          ? { telegramBotTokenEncrypted }
+          : {}),
+        ...(input.discordEnabled !== undefined
+          ? { discordEnabled: input.discordEnabled }
+          : {}),
+        ...(input.discordWebhookUrl !== undefined
+          ? { discordWebhookUrlEncrypted }
+          : {}),
+        ...(input.preferredLlmProvider !== undefined
+          ? { preferredLlmProvider: input.preferredLlmProvider }
+          : {}),
+      },
+    });
 
-  const updated = await prisma.channelIntegration.upsert({
-    where: { workspaceId },
-    create: {
+    await recordAuditEvent({
       workspaceId,
-      telegramEnabled: input.telegramEnabled ?? false,
-      telegramChatId: input.telegramChatId ?? "",
-      telegramBotTokenEncrypted,
-      discordEnabled: input.discordEnabled ?? false,
-      discordWebhookUrlEncrypted,
-      preferredLlmProvider: input.preferredLlmProvider ?? "gemini",
-    },
-    update: {
-      ...(input.telegramEnabled !== undefined
-        ? { telegramEnabled: input.telegramEnabled }
-        : {}),
-      ...(input.telegramChatId !== undefined
-        ? { telegramChatId: input.telegramChatId }
-        : {}),
-      ...(input.telegramBotToken !== undefined
-        ? { telegramBotTokenEncrypted }
-        : {}),
-      ...(input.discordEnabled !== undefined
-        ? { discordEnabled: input.discordEnabled }
-        : {}),
-      ...(input.discordWebhookUrl !== undefined
-        ? { discordWebhookUrlEncrypted }
-        : {}),
-      ...(input.preferredLlmProvider !== undefined
-        ? { preferredLlmProvider: input.preferredLlmProvider }
-        : {}),
-    },
-  });
+      userId: access.user.id,
+      action: "channel_integration.update",
+      entityType: "ChannelIntegration",
+      entityId: updated.id,
+      metadata: {
+        telegramEnabled: updated.telegramEnabled,
+        discordEnabled: updated.discordEnabled,
+        preferredLlmProvider: updated.preferredLlmProvider,
+        telegramTokenUpdated: input.telegramBotToken !== undefined,
+        discordWebhookUpdated: input.discordWebhookUrl !== undefined,
+      },
+    });
 
-  await recordAuditEvent({
-    workspaceId,
-    userId: access.user.id,
-    action: "channel_integration.update",
-    entityType: "ChannelIntegration",
-    entityId: updated.id,
-    metadata: {
-      telegramEnabled: updated.telegramEnabled,
-      discordEnabled: updated.discordEnabled,
-      preferredLlmProvider: updated.preferredLlmProvider,
-      telegramTokenUpdated: input.telegramBotToken !== undefined,
-      discordWebhookUpdated: input.discordWebhookUrl !== undefined,
-    },
+    return NextResponse.json(maskChannelIntegration(updated));
   });
-
-  return NextResponse.json(maskChannelIntegration(updated));
 }
 
 export async function POST(
@@ -209,50 +214,52 @@ export async function POST(
     );
   }
 
-  const integration = await prisma.integration.upsert({
-    where: {
-      workspaceId_provider: {
+  return withDatabaseGuard(async () => {
+    const integration = await prisma.integration.upsert({
+      where: {
+        workspaceId_provider: {
+          workspaceId,
+          provider: parsed.data.provider,
+        },
+      },
+      update: {
+        status: IntegrationStatus.CONNECTED,
+        encryptedSecret,
+        configJson: parsed.data.config as Prisma.InputJsonValue,
+        scopesJson: parsed.data.scopes as Prisma.InputJsonValue,
+        lastVerifiedAt: new Date(),
+        lastError: null,
+      },
+      create: {
         workspaceId,
         provider: parsed.data.provider,
+        status: IntegrationStatus.CONNECTED,
+        encryptedSecret,
+        configJson: parsed.data.config as Prisma.InputJsonValue,
+        scopesJson: parsed.data.scopes as Prisma.InputJsonValue,
+        lastVerifiedAt: new Date(),
       },
-    },
-    update: {
-      status: IntegrationStatus.CONNECTED,
-      encryptedSecret,
-      configJson: parsed.data.config as Prisma.InputJsonValue,
-      scopesJson: parsed.data.scopes as Prisma.InputJsonValue,
-      lastVerifiedAt: new Date(),
-      lastError: null,
-    },
-    create: {
+      select: {
+        id: true,
+        provider: true,
+        status: true,
+        configJson: true,
+        scopesJson: true,
+        lastVerifiedAt: true,
+      },
+    });
+
+    await recordAuditEvent({
       workspaceId,
-      provider: parsed.data.provider,
-      status: IntegrationStatus.CONNECTED,
-      encryptedSecret,
-      configJson: parsed.data.config as Prisma.InputJsonValue,
-      scopesJson: parsed.data.scopes as Prisma.InputJsonValue,
-      lastVerifiedAt: new Date(),
-    },
-    select: {
-      id: true,
-      provider: true,
-      status: true,
-      configJson: true,
-      scopesJson: true,
-      lastVerifiedAt: true,
-    },
-  });
+      userId: access.user.id,
+      action: "integration.connect",
+      entityType: "Integration",
+      entityId: integration.id,
+      metadata: { provider: parsed.data.provider },
+    });
 
-  await recordAuditEvent({
-    workspaceId,
-    userId: access.user.id,
-    action: "integration.connect",
-    entityType: "Integration",
-    entityId: integration.id,
-    metadata: { provider: parsed.data.provider },
+    return NextResponse.json({ integration }, { status: 201 });
   });
-
-  return NextResponse.json({ integration }, { status: 201 });
 }
 
 export async function DELETE(
@@ -269,21 +276,23 @@ export async function DELETE(
     return NextResponse.json({ error: "Valid provider is required." }, { status: 400 });
   }
 
-  await prisma.integration.updateMany({
-    where: { workspaceId, provider },
-    data: {
-      status: IntegrationStatus.DISCONNECTED,
-      encryptedSecret: null,
-    },
-  });
+  return withDatabaseGuard(async () => {
+    await prisma.integration.updateMany({
+      where: { workspaceId, provider },
+      data: {
+        status: IntegrationStatus.DISCONNECTED,
+        encryptedSecret: null,
+      },
+    });
 
-  await recordAuditEvent({
-    workspaceId,
-    userId: access.user.id,
-    action: "integration.disconnect",
-    entityType: "Integration",
-    metadata: { provider },
-  });
+    await recordAuditEvent({
+      workspaceId,
+      userId: access.user.id,
+      action: "integration.disconnect",
+      entityType: "Integration",
+      metadata: { provider },
+    });
 
-  return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true });
+  });
 }

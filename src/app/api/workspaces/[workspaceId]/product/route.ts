@@ -3,6 +3,7 @@ import { z } from "zod";
 import { FeatureStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 
 const featureSchema = z.object({
   title: z.string().min(1).max(200),
@@ -43,12 +44,14 @@ export async function GET(
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  const features = await prisma.productFeature.findMany({
-    where: { workspaceId },
-    orderBy: [{ score: "desc" }, { createdAt: "desc" }],
-  });
+  return withDatabaseGuard(async () => {
+    const features = await prisma.productFeature.findMany({
+      where: { workspaceId },
+      orderBy: [{ score: "desc" }, { createdAt: "desc" }],
+    });
 
-  return NextResponse.json({ features });
+    return NextResponse.json({ features });
+  });
 }
 
 export async function POST(
@@ -69,25 +72,27 @@ export async function POST(
   }
 
   const score = computeScore(parsed.data);
-  const feature = await prisma.productFeature.create({
-    data: {
-      workspaceId,
-      title: parsed.data.title.trim(),
-      description: parsed.data.description?.trim() ?? null,
-      status: parsed.data.status,
-      priorityFramework: parsed.data.priorityFramework,
-      reach: parsed.data.reach,
-      impact: parsed.data.impact,
-      confidence: parsed.data.confidence,
-      effort: parsed.data.effort,
-      score,
-      moscowTier: parsed.data.moscowTier ?? null,
-      userStoriesJson: (parsed.data.userStories ?? []) as Prisma.InputJsonValue,
-      acceptanceCriteriaJson: (parsed.data.acceptanceCriteria ?? []) as Prisma.InputJsonValue,
-    },
-  });
+  return withDatabaseGuard(async () => {
+    const feature = await prisma.productFeature.create({
+      data: {
+        workspaceId,
+        title: parsed.data.title.trim(),
+        description: parsed.data.description?.trim() ?? null,
+        status: parsed.data.status,
+        priorityFramework: parsed.data.priorityFramework,
+        reach: parsed.data.reach,
+        impact: parsed.data.impact,
+        confidence: parsed.data.confidence,
+        effort: parsed.data.effort,
+        score,
+        moscowTier: parsed.data.moscowTier ?? null,
+        userStoriesJson: (parsed.data.userStories ?? []) as Prisma.InputJsonValue,
+        acceptanceCriteriaJson: (parsed.data.acceptanceCriteria ?? []) as Prisma.InputJsonValue,
+      },
+    });
 
-  return NextResponse.json({ feature }, { status: 201 });
+    return NextResponse.json({ feature }, { status: 201 });
+  });
 }
 
 export async function PATCH(
@@ -107,22 +112,24 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.productFeature.findFirst({
-    where: { id: parsed.data.id, workspaceId },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: "Feature not found." }, { status: 404 });
-  }
+  return withDatabaseGuard(async () => {
+    const existing = await prisma.productFeature.findFirst({
+      where: { id: parsed.data.id, workspaceId },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Feature not found." }, { status: 404 });
+    }
 
-  const updated = await prisma.productFeature.update({
-    where: { id: existing.id },
-    data: {
-      ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
-      ...(parsed.data.moscowTier !== undefined ? { moscowTier: parsed.data.moscowTier } : {}),
-    },
-  });
+    const updated = await prisma.productFeature.update({
+      where: { id: existing.id },
+      data: {
+        ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+        ...(parsed.data.moscowTier !== undefined ? { moscowTier: parsed.data.moscowTier } : {}),
+      },
+    });
 
-  return NextResponse.json({ feature: updated });
+    return NextResponse.json({ feature: updated });
+  });
 }
 
 export async function DELETE(
@@ -139,9 +146,11 @@ export async function DELETE(
     return NextResponse.json({ error: "Feature id is required." }, { status: 400 });
   }
 
-  const deleted = await prisma.productFeature.deleteMany({ where: { id, workspaceId } });
-  if (deleted.count === 0) {
-    return NextResponse.json({ error: "Feature not found." }, { status: 404 });
-  }
-  return NextResponse.json({ ok: true });
+  return withDatabaseGuard(async () => {
+    const deleted = await prisma.productFeature.deleteMany({ where: { id, workspaceId } });
+    if (deleted.count === 0) {
+      return NextResponse.json({ error: "Feature not found." }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true });
+  });
 }

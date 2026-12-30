@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import {
+  databaseUnavailableResponse,
+  isDatabaseUnavailableError,
+  withDatabaseGuard,
+} from "@/lib/db-errors";
+import {
   AiProviderExecutionError,
   AiProviderNotConfiguredError,
 } from "@/lib/ai/providers";
@@ -47,39 +52,44 @@ export async function POST(
     );
   }
 
-  try {
-    const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
-    const result = await executeAgentWorkOnServer({
-      workspaceId,
-      agentId: parsed.data.agentId,
-      routineId: parsed.data.routineId,
-      skillId: parsed.data.skillId,
-      objective: parsed.data.objective,
-      byokKeys,
-    });
+  return withDatabaseGuard(async () => {
+    try {
+      const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
+      const result = await executeAgentWorkOnServer({
+        workspaceId,
+        agentId: parsed.data.agentId,
+        routineId: parsed.data.routineId,
+        skillId: parsed.data.skillId,
+        objective: parsed.data.objective,
+        byokKeys,
+      });
 
-    return NextResponse.json(result, { status: 201 });
-  } catch (err) {
-    if (err instanceof AiProviderNotConfiguredError) {
+      return NextResponse.json(result, { status: 201 });
+    } catch (err) {
+      if (err instanceof AiProviderNotConfiguredError) {
+        return NextResponse.json(
+          { error: err.message, code: err.code },
+          { status: 503 }
+        );
+      }
+      if (err instanceof AiProviderExecutionError) {
+        return NextResponse.json(
+          { error: err.message, code: err.code },
+          { status: 502 }
+        );
+      }
+      if (isDatabaseUnavailableError(err)) {
+        return databaseUnavailableResponse();
+      }
       return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: 503 }
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : "Failed to execute agent workflow.",
+        },
+        { status: 500 }
       );
     }
-    if (err instanceof AiProviderExecutionError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: 502 }
-      );
-    }
-    return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Failed to execute agent workflow.",
-      },
-      { status: 500 }
-    );
-  }
+  });
 }

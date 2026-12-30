@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
 
 function resolveAgentId(request: Request): string {
@@ -24,40 +25,42 @@ export async function GET(
 
   const agentId = resolveAgentId(request);
 
-  const thread = await prisma.chatThread.findFirst({
-    where: { workspaceId, agentId },
-    orderBy: { updatedAt: "desc" },
-    include: {
-      messages: {
-        orderBy: { createdAt: "asc" },
-        take: 100,
+  return withDatabaseGuard(async () => {
+    const thread = await prisma.chatThread.findFirst({
+      where: { workspaceId, agentId },
+      orderBy: { updatedAt: "desc" },
+      include: {
+        messages: {
+          orderBy: { createdAt: "asc" },
+          take: 100,
+        },
       },
-    },
+    });
+
+    const messages = (thread?.messages ?? []).map((m) => ({
+      id: m.id,
+      sender: m.sender === "user" ? ("user" as const) : ("ai" as const),
+      text: m.text,
+      timestamp: formatMessageTimestamp(m.createdAt),
+      ...(m.agentId ? { agentId: m.agentId } : {}),
+      ...(m.agentName ? { agentName: m.agentName } : {}),
+      ...(m.agentRole ? { agentRole: m.agentRole } : {}),
+      ...(m.agentAvatar ? { agentAvatar: m.agentAvatar } : {}),
+      ...(m.mode ? { mode: m.mode } : {}),
+      ...(m.provider ? { provider: m.provider } : {}),
+      ...(m.suggestedAction && typeof m.suggestedAction === "object"
+        ? { suggestedAction: m.suggestedAction }
+        : {}),
+    }));
+
+    return NextResponse.json(
+      {
+        threadId: thread?.id ?? null,
+        messages,
+      },
+      { status: 200 }
+    );
   });
-
-  const messages = (thread?.messages ?? []).map((m) => ({
-    id: m.id,
-    sender: m.sender === "user" ? ("user" as const) : ("ai" as const),
-    text: m.text,
-    timestamp: formatMessageTimestamp(m.createdAt),
-    ...(m.agentId ? { agentId: m.agentId } : {}),
-    ...(m.agentName ? { agentName: m.agentName } : {}),
-    ...(m.agentRole ? { agentRole: m.agentRole } : {}),
-    ...(m.agentAvatar ? { agentAvatar: m.agentAvatar } : {}),
-    ...(m.mode ? { mode: m.mode } : {}),
-    ...(m.provider ? { provider: m.provider } : {}),
-    ...(m.suggestedAction && typeof m.suggestedAction === "object"
-      ? { suggestedAction: m.suggestedAction }
-      : {}),
-  }));
-
-  return NextResponse.json(
-    {
-      threadId: thread?.id ?? null,
-      messages,
-    },
-    { status: 200 }
-  );
 }
 
 export async function DELETE(
@@ -70,9 +73,11 @@ export async function DELETE(
 
   const agentId = resolveAgentId(request);
 
-  await prisma.chatThread.deleteMany({
-    where: { workspaceId, agentId },
-  });
+  return withDatabaseGuard(async () => {
+    await prisma.chatThread.deleteMany({
+      where: { workspaceId, agentId },
+    });
 
-  return NextResponse.json({ cleared: true }, { status: 200 });
+    return NextResponse.json({ cleared: true }, { status: 200 });
+  });
 }

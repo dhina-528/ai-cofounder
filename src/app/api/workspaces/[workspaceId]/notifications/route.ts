@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 
 const markReadSchema = z.object({
   notificationId: z.string().optional(),
@@ -16,13 +17,15 @@ export async function GET(
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  const notifications = await prisma.notification.findMany({
-    where: { workspaceId },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
+  return withDatabaseGuard(async () => {
+    const notifications = await prisma.notification.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
 
-  return NextResponse.json({ notifications });
+    return NextResponse.json({ notifications });
+  });
 }
 
 export async function PATCH(
@@ -39,17 +42,19 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  if (parsed.data.markAllRead) {
-    await prisma.notification.updateMany({
-      where: { workspaceId, isRead: false },
-      data: { isRead: true },
-    });
-  } else if (parsed.data.notificationId) {
-    await prisma.notification.updateMany({
-      where: { id: parsed.data.notificationId, workspaceId },
-      data: { isRead: true },
-    });
-  }
+  return withDatabaseGuard(async () => {
+    if (parsed.data.markAllRead) {
+      await prisma.notification.updateMany({
+        where: { workspaceId, isRead: false },
+        data: { isRead: true },
+      });
+    } else if (parsed.data.notificationId) {
+      await prisma.notification.updateMany({
+        where: { id: parsed.data.notificationId, workspaceId },
+        data: { isRead: true },
+      });
+    }
 
-  return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true });
+  });
 }

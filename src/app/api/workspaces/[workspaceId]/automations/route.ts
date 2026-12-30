@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AgentKey, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 
 const routineSchema = z.object({
   name: z.string().min(1).max(160),
@@ -31,20 +32,22 @@ export async function GET(
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  const [routines, runs] = await Promise.all([
-    prisma.automationRoutine.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.automationRun.findMany({
-      where: { workspaceId },
-      orderBy: { startedAt: "desc" },
-      take: 30,
-      include: { routine: { select: { name: true, agentKey: true } } },
-    }),
-  ]);
+  return withDatabaseGuard(async () => {
+    const [routines, runs] = await Promise.all([
+      prisma.automationRoutine.findMany({
+        where: { workspaceId },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.automationRun.findMany({
+        where: { workspaceId },
+        orderBy: { startedAt: "desc" },
+        take: 30,
+        include: { routine: { select: { name: true, agentKey: true } } },
+      }),
+    ]);
 
-  return NextResponse.json({ routines, runs });
+    return NextResponse.json({ routines, runs });
+  });
 }
 
 export async function POST(
@@ -64,21 +67,23 @@ export async function POST(
     );
   }
 
-  const routine = await prisma.automationRoutine.create({
-    data: {
-      workspaceId,
-      name: parsed.data.name.trim(),
-      description: parsed.data.description?.trim() ?? null,
-      agentKey: parsed.data.agentKey,
-      scheduleCron: parsed.data.scheduleCron,
-      timezone: parsed.data.timezone,
-      frequency: parsed.data.frequency,
-      enabled: parsed.data.enabled,
-      inputJson: (parsed.data.input ?? {}) as Prisma.InputJsonValue,
-    },
-  });
+  return withDatabaseGuard(async () => {
+    const routine = await prisma.automationRoutine.create({
+      data: {
+        workspaceId,
+        name: parsed.data.name.trim(),
+        description: parsed.data.description?.trim() ?? null,
+        agentKey: parsed.data.agentKey,
+        scheduleCron: parsed.data.scheduleCron,
+        timezone: parsed.data.timezone,
+        frequency: parsed.data.frequency,
+        enabled: parsed.data.enabled,
+        inputJson: (parsed.data.input ?? {}) as Prisma.InputJsonValue,
+      },
+    });
 
-  return NextResponse.json({ routine }, { status: 201 });
+    return NextResponse.json({ routine }, { status: 201 });
+  });
 }
 
 export async function PATCH(
@@ -114,14 +119,16 @@ export async function PATCH(
     );
   }
 
-  const updated = await prisma.automationRoutine.updateMany({
-    where: { id: parsed.data.id, workspaceId },
-    data,
+  return withDatabaseGuard(async () => {
+    const updated = await prisma.automationRoutine.updateMany({
+      where: { id: parsed.data.id, workspaceId },
+      data,
+    });
+
+    if (updated.count === 0) {
+      return NextResponse.json({ error: "Routine not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({ updatedCount: updated.count });
   });
-
-  if (updated.count === 0) {
-    return NextResponse.json({ error: "Routine not found." }, { status: 404 });
-  }
-
-  return NextResponse.json({ updatedCount: updated.count });
 }

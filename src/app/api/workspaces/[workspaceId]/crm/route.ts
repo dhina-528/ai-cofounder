@@ -3,6 +3,7 @@ import { z } from "zod";
 import { LeadStage } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 
 const leadSchema = z.object({
   kind: z.literal("lead").default("lead"),
@@ -39,18 +40,20 @@ export async function GET(
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  const [leads, feedback] = await Promise.all([
-    prisma.leadContact.findMany({
-      where: { workspaceId },
-      orderBy: { updatedAt: "desc" },
-    }),
-    prisma.customerFeedback.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+  return withDatabaseGuard(async () => {
+    const [leads, feedback] = await Promise.all([
+      prisma.leadContact.findMany({
+        where: { workspaceId },
+        orderBy: { updatedAt: "desc" },
+      }),
+      prisma.customerFeedback.findMany({
+        where: { workspaceId },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
 
-  return NextResponse.json({ leads, feedback });
+    return NextResponse.json({ leads, feedback });
+  });
 }
 
 export async function POST(
@@ -71,31 +74,33 @@ export async function POST(
       );
     }
     const linkedFeatureId = parsed.data.linkedFeatureId?.trim() || null;
-    if (linkedFeatureId) {
-      const ownedFeature = await prisma.productFeature.findFirst({
-        where: { id: linkedFeatureId, workspaceId },
-        select: { id: true },
-      });
-      if (!ownedFeature) {
-        return NextResponse.json(
-          { error: "Linked product feature not found in this workspace." },
-          { status: 404 }
-        );
+    return withDatabaseGuard(async () => {
+      if (linkedFeatureId) {
+        const ownedFeature = await prisma.productFeature.findFirst({
+          where: { id: linkedFeatureId, workspaceId },
+          select: { id: true },
+        });
+        if (!ownedFeature) {
+          return NextResponse.json(
+            { error: "Linked product feature not found in this workspace." },
+            { status: 404 }
+          );
+        }
       }
-    }
 
-    const item = await prisma.customerFeedback.create({
-      data: {
-        workspaceId,
-        source: parsed.data.source,
-        title: parsed.data.title.trim(),
-        content: parsed.data.content.trim(),
-        sentiment: parsed.data.sentiment,
-        category: parsed.data.category,
-        linkedFeatureId,
-      },
+      const item = await prisma.customerFeedback.create({
+        data: {
+          workspaceId,
+          source: parsed.data.source,
+          title: parsed.data.title.trim(),
+          content: parsed.data.content.trim(),
+          sentiment: parsed.data.sentiment,
+          category: parsed.data.category,
+          linkedFeatureId,
+        },
+      });
+      return NextResponse.json({ feedback: item }, { status: 201 });
     });
-    return NextResponse.json({ feedback: item }, { status: 201 });
   }
 
   const parsed = leadSchema.safeParse(body);
@@ -106,21 +111,23 @@ export async function POST(
     );
   }
 
-  const lead = await prisma.leadContact.create({
-    data: {
-      workspaceId,
-      name: parsed.data.name.trim(),
-      email: parsed.data.email || null,
-      organization: parsed.data.organization ?? null,
-      segment: parsed.data.segment ?? null,
-      source: parsed.data.source ?? null,
-      stage: parsed.data.stage,
-      dealValue: parsed.data.dealValue ?? null,
-      notes: parsed.data.notes ?? null,
-    },
-  });
+  return withDatabaseGuard(async () => {
+    const lead = await prisma.leadContact.create({
+      data: {
+        workspaceId,
+        name: parsed.data.name.trim(),
+        email: parsed.data.email || null,
+        organization: parsed.data.organization ?? null,
+        segment: parsed.data.segment ?? null,
+        source: parsed.data.source ?? null,
+        stage: parsed.data.stage,
+        dealValue: parsed.data.dealValue ?? null,
+        notes: parsed.data.notes ?? null,
+      },
+    });
 
-  return NextResponse.json({ lead }, { status: 201 });
+    return NextResponse.json({ lead }, { status: 201 });
+  });
 }
 
 export async function PATCH(
@@ -140,14 +147,16 @@ export async function PATCH(
     );
   }
 
-  const updated = await prisma.leadContact.updateMany({
-    where: { id: parsed.data.id, workspaceId },
-    data: { stage: parsed.data.stage },
+  return withDatabaseGuard(async () => {
+    const updated = await prisma.leadContact.updateMany({
+      where: { id: parsed.data.id, workspaceId },
+      data: { stage: parsed.data.stage },
+    });
+
+    if (updated.count === 0) {
+      return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({ ok: true });
   });
-
-  if (updated.count === 0) {
-    return NextResponse.json({ error: "Lead not found." }, { status: 404 });
-  }
-
-  return NextResponse.json({ ok: true });
 }

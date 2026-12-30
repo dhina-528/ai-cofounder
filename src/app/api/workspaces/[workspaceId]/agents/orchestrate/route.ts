@@ -5,6 +5,11 @@ import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { runMultiAgentWorkflow } from "@/lib/agents/orchestrator";
 import { resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import { AIProviderNotConfiguredError } from "@/lib/ai/providers";
+import {
+  databaseUnavailableResponse,
+  isDatabaseUnavailableError,
+  withDatabaseGuard,
+} from "@/lib/db-errors";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 const orchestrateSchema = z.object({
@@ -37,24 +42,29 @@ export async function POST(
     );
   }
 
-  try {
-    const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
-    const result = await runMultiAgentWorkflow({
-      workspaceId,
-      userId: access.user.id,
-      objective: parsed.data.objective,
-      agents: parsed.data.agents,
-      byokKeys,
-    });
-    return NextResponse.json(result, { status: 201 });
-  } catch (err) {
-    if (err instanceof AIProviderNotConfiguredError) {
-      return NextResponse.json(
-        { error: err.message, providerConfigured: false },
-        { status: 503 }
-      );
+  return withDatabaseGuard(async () => {
+    try {
+      const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
+      const result = await runMultiAgentWorkflow({
+        workspaceId,
+        userId: access.user.id,
+        objective: parsed.data.objective,
+        agents: parsed.data.agents,
+        byokKeys,
+      });
+      return NextResponse.json(result, { status: 201 });
+    } catch (err) {
+      if (err instanceof AIProviderNotConfiguredError) {
+        return NextResponse.json(
+          { error: err.message, providerConfigured: false },
+          { status: 503 }
+        );
+      }
+      if (isDatabaseUnavailableError(err)) {
+        return databaseUnavailableResponse();
+      }
+      const msg = err instanceof Error ? err.message : "Orchestration failed.";
+      return NextResponse.json({ error: msg }, { status: 500 });
     }
-    const msg = err instanceof Error ? err.message : "Orchestration failed.";
-    return NextResponse.json({ error: msg }, { status: 500 });
-  }
+  });
 }

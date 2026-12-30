@@ -55,7 +55,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Demo mode stores workspace data in the browser and uses the built-in `local_heuristic` AI fallback when no provider key is configured. A database and OAuth credentials are not required for this mode.
 
-If PostgreSQL is unreachable while signed in, workspace APIs return HTTP `503` (`DATABASE_UNAVAILABLE`) and the app automatically switches to **Offline Demo Fallback** mode (persisting edits to `localStorage` with a **Retry DB Sync** control in the sidebar and platform modules). Database connectivity can also be probed via `GET /api/health?check=db` (add `&strict=1` to return `503` when PostgreSQL is offline).
+If PostgreSQL is unreachable during sign-in, registration, or an active workspace session, workspace and auth APIs return HTTP `503` (`DATABASE_UNAVAILABLE`) and `/login` offers **Live Demo Mode**, while signed-in workspaces automatically switch to **Offline Demo Fallback** mode (persisting edits to `localStorage` with a **Retry DB Sync** control in the sidebar and platform modules). Database connectivity can also be probed via `GET /api/health?check=db` (add `&strict=1` to return `503` when PostgreSQL is offline).
 
 Browser demo data can be imported into an account through `POST /api/workspaces/import`.
 

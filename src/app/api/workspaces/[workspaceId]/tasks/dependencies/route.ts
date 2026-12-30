@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AgentKey, DependencyType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 import {
   analyzeBlockerImpact,
   wouldCreateCycle,
@@ -31,33 +32,35 @@ export async function GET(
   const url = new URL(request.url);
   const taskId = url.searchParams.get("analyzeTaskId");
 
-  const [tasks, dependencies, milestones] = await Promise.all([
-    prisma.task.findMany({ where: { workspaceId } }),
-    prisma.taskDependency.findMany({ where: { workspaceId } }),
-    prisma.milestone.findMany({ where: { workspaceId } }),
-  ]);
+  return withDatabaseGuard(async () => {
+    const [tasks, dependencies, milestones] = await Promise.all([
+      prisma.task.findMany({ where: { workspaceId } }),
+      prisma.taskDependency.findMany({ where: { workspaceId } }),
+      prisma.milestone.findMany({ where: { workspaceId } }),
+    ]);
 
-  if (taskId) {
-    const impact = analyzeBlockerImpact(tasks, dependencies, milestones, taskId);
-    if (!impact) {
-      return NextResponse.json({ error: "Task not found." }, { status: 404 });
+    if (taskId) {
+      const impact = analyzeBlockerImpact(tasks, dependencies, milestones, taskId);
+      if (!impact) {
+        return NextResponse.json({ error: "Task not found." }, { status: 404 });
+      }
+      return NextResponse.json({ impact, dependencies });
     }
-    return NextResponse.json({ impact, dependencies });
-  }
 
-  const now = new Date();
-  const blockedOrOverdue = tasks.filter((t) => {
-    const lower = t.status.toLowerCase();
-    return (
-      lower === "blocked" ||
-      (isDueDateOverdue(t.dueDate, now) && lower !== "completed" && lower !== "cancelled")
-    );
+    const now = new Date();
+    const blockedOrOverdue = tasks.filter((t) => {
+      const lower = t.status.toLowerCase();
+      return (
+        lower === "blocked" ||
+        (isDueDateOverdue(t.dueDate, now) && lower !== "completed" && lower !== "cancelled")
+      );
+    });
+    const impactReports = blockedOrOverdue
+      .map((t) => analyzeBlockerImpact(tasks, dependencies, milestones, t.id))
+      .filter(Boolean);
+
+    return NextResponse.json({ dependencies, impactReports });
   });
-  const impactReports = blockedOrOverdue
-    .map((t) => analyzeBlockerImpact(tasks, dependencies, milestones, t.id))
-    .filter(Boolean);
-
-  return NextResponse.json({ dependencies, impactReports });
 }
 
 export async function POST(
@@ -78,50 +81,52 @@ export async function POST(
   }
 
   const { predecessorId, successorId, type } = parsed.data;
-  const [pred, succ, existingDeps] = await Promise.all([
-    prisma.task.findFirst({ where: { id: predecessorId, workspaceId } }),
-    prisma.task.findFirst({ where: { id: successorId, workspaceId } }),
-    prisma.taskDependency.findMany({ where: { workspaceId } }),
-  ]);
+  return withDatabaseGuard(async () => {
+    const [pred, succ, existingDeps] = await Promise.all([
+      prisma.task.findFirst({ where: { id: predecessorId, workspaceId } }),
+      prisma.task.findFirst({ where: { id: successorId, workspaceId } }),
+      prisma.taskDependency.findMany({ where: { workspaceId } }),
+    ]);
 
-  if (!pred || !succ) {
-    return NextResponse.json(
-      { error: "Both tasks must belong to this workspace." },
-      { status: 404 }
-    );
-  }
+    if (!pred || !succ) {
+      return NextResponse.json(
+        { error: "Both tasks must belong to this workspace." },
+        { status: 404 }
+      );
+    }
 
-  if (wouldCreateCycle(existingDeps, predecessorId, successorId)) {
-    return NextResponse.json(
-      { error: "Circular dependency detected: this link would create a cycle." },
-      { status: 409 }
-    );
-  }
+    if (wouldCreateCycle(existingDeps, predecessorId, successorId)) {
+      return NextResponse.json(
+        { error: "Circular dependency detected: this link would create a cycle." },
+        { status: 409 }
+      );
+    }
 
-  const dependency = await prisma.taskDependency.create({
-    data: { workspaceId, predecessorId, successorId, type },
-  });
-
-  if (pred.status.toLowerCase() === "blocked") {
-    await prisma.approvalRequest.create({
-      data: {
-        workspaceId,
-        requestedByAgent: AgentKey.ALEX,
-        actionType: "adaptive_reschedule",
-        target: succ.title,
-        reason: `Task "${succ.title}" depends on blocked task "${pred.title}".`,
-        expectedImpact: "Downstream sprint schedule adjustment",
-        payloadJson: {
-          predecessorId,
-          successorId,
-          recommendation: "Review milestone timeline or parallelize successor work.",
-        } as Prisma.InputJsonValue,
-        permissionRequired: "founder_approval",
-      },
+    const dependency = await prisma.taskDependency.create({
+      data: { workspaceId, predecessorId, successorId, type },
     });
-  }
 
-  return NextResponse.json({ dependency }, { status: 201 });
+    if (pred.status.toLowerCase() === "blocked") {
+      await prisma.approvalRequest.create({
+        data: {
+          workspaceId,
+          requestedByAgent: AgentKey.ALEX,
+          actionType: "adaptive_reschedule",
+          target: succ.title,
+          reason: `Task "${succ.title}" depends on blocked task "${pred.title}".`,
+          expectedImpact: "Downstream sprint schedule adjustment",
+          payloadJson: {
+            predecessorId,
+            successorId,
+            recommendation: "Review milestone timeline or parallelize successor work.",
+          } as Prisma.InputJsonValue,
+          permissionRequired: "founder_approval",
+        },
+      });
+    }
+
+    return NextResponse.json({ dependency }, { status: 201 });
+  });
 }
 
 export async function DELETE(
@@ -138,6 +143,8 @@ export async function DELETE(
     return NextResponse.json({ error: "Dependency id is required." }, { status: 400 });
   }
 
-  await prisma.taskDependency.deleteMany({ where: { id, workspaceId } });
-  return NextResponse.json({ ok: true });
+  return withDatabaseGuard(async () => {
+    await prisma.taskDependency.deleteMany({ where: { id, workspaceId } });
+    return NextResponse.json({ ok: true });
+  });
 }

@@ -5,6 +5,11 @@ import {
   AiProviderNotConfiguredError,
 } from "@/lib/ai/providers";
 import {
+  databaseUnavailableResponse,
+  isDatabaseUnavailableError,
+  withDatabaseGuard,
+} from "@/lib/db-errors";
+import {
   intelligencePlanRequestSchema,
   runStartupIntelligenceAndPlan,
 } from "@/lib/ai/intelligence-planner";
@@ -49,34 +54,39 @@ export async function POST(
     );
   }
 
-  try {
-    const result = await runStartupIntelligenceAndPlan({
-      workspaceId,
-      focusArea: parsed.data.focusArea,
-      persistChanges: parsed.data.persistChanges,
-    });
-    return NextResponse.json(result, { status: 201 });
-  } catch (err) {
-    if (err instanceof AiProviderNotConfiguredError) {
+  return withDatabaseGuard(async () => {
+    try {
+      const result = await runStartupIntelligenceAndPlan({
+        workspaceId,
+        focusArea: parsed.data.focusArea,
+        persistChanges: parsed.data.persistChanges,
+      });
+      return NextResponse.json(result, { status: 201 });
+    } catch (err) {
+      if (err instanceof AiProviderNotConfiguredError) {
+        return NextResponse.json(
+          { error: err.message, code: err.code },
+          { status: 503 }
+        );
+      }
+      if (err instanceof AiProviderExecutionError) {
+        return NextResponse.json(
+          { error: err.message, code: err.code },
+          { status: 502 }
+        );
+      }
+      if (isDatabaseUnavailableError(err)) {
+        return databaseUnavailableResponse();
+      }
       return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: 503 }
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : "Failed to run Startup Intelligence.",
+        },
+        { status: 500 }
       );
     }
-    if (err instanceof AiProviderExecutionError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: 502 }
-      );
-    }
-    return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Failed to run Startup Intelligence.",
-      },
-      { status: 500 }
-    );
-  }
+  });
 }

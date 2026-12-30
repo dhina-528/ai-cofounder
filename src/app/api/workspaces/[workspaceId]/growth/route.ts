@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AgentKey } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
+import { withDatabaseGuard } from "@/lib/db-errors";
 
 const campaignSchema = z.object({
   entity: z.literal("campaign"),
@@ -43,22 +44,24 @@ export async function GET(
   const access = await requireWorkspaceAccess(workspaceId, "VIEWER");
   if (!access.ok) return access.response;
 
-  const [campaigns, launchItems, investors] = await Promise.all([
-    prisma.marketingCampaign.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.launchItem.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.investorRecord.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+  return withDatabaseGuard(async () => {
+    const [campaigns, launchItems, investors] = await Promise.all([
+      prisma.marketingCampaign.findMany({
+        where: { workspaceId },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.launchItem.findMany({
+        where: { workspaceId },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.investorRecord.findMany({
+        where: { workspaceId },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
 
-  return NextResponse.json({ campaigns, launchItems, investors });
+    return NextResponse.json({ campaigns, launchItems, investors });
+  });
 }
 
 export async function POST(
@@ -77,16 +80,18 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid campaign." }, { status: 400 });
     }
-    const campaign = await prisma.marketingCampaign.create({
-      data: {
-        workspaceId,
-        name: parsed.data.name.trim(),
-        channel: parsed.data.channel.trim(),
-        objective: parsed.data.objective ?? null,
-        budget: parsed.data.budget ?? null,
-      },
+    return withDatabaseGuard(async () => {
+      const campaign = await prisma.marketingCampaign.create({
+        data: {
+          workspaceId,
+          name: parsed.data.name.trim(),
+          channel: parsed.data.channel.trim(),
+          objective: parsed.data.objective ?? null,
+          budget: parsed.data.budget ?? null,
+        },
+      });
+      return NextResponse.json({ campaign }, { status: 201 });
     });
-    return NextResponse.json({ campaign }, { status: 201 });
   }
 
   if (entity === "launch") {
@@ -94,16 +99,18 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid launch item." }, { status: 400 });
     }
-    const item = await prisma.launchItem.create({
-      data: {
-        workspaceId,
-        phase: parsed.data.phase,
-        title: parsed.data.title.trim(),
-        description: parsed.data.description ?? null,
-        ownerAgent: parsed.data.ownerAgent,
-      },
+    return withDatabaseGuard(async () => {
+      const item = await prisma.launchItem.create({
+        data: {
+          workspaceId,
+          phase: parsed.data.phase,
+          title: parsed.data.title.trim(),
+          description: parsed.data.description ?? null,
+          ownerAgent: parsed.data.ownerAgent,
+        },
+      });
+      return NextResponse.json({ launchItem: item }, { status: 201 });
     });
-    return NextResponse.json({ launchItem: item }, { status: 201 });
   }
 
   if (entity === "investor") {
@@ -111,17 +118,19 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid investor record." }, { status: 400 });
     }
-    const investor = await prisma.investorRecord.create({
-      data: {
-        workspaceId,
-        name: parsed.data.name.trim(),
-        firm: parsed.data.firm ?? null,
-        stageFocus: parsed.data.stageFocus ?? null,
-        checkSize: parsed.data.checkSize ?? null,
-        notes: parsed.data.notes ?? null,
-      },
+    return withDatabaseGuard(async () => {
+      const investor = await prisma.investorRecord.create({
+        data: {
+          workspaceId,
+          name: parsed.data.name.trim(),
+          firm: parsed.data.firm ?? null,
+          stageFocus: parsed.data.stageFocus ?? null,
+          checkSize: parsed.data.checkSize ?? null,
+          notes: parsed.data.notes ?? null,
+        },
+      });
+      return NextResponse.json({ investor }, { status: 201 });
     });
-    return NextResponse.json({ investor }, { status: 201 });
   }
 
   return NextResponse.json({ error: "Unknown growth entity." }, { status: 400 });
@@ -144,12 +153,14 @@ export async function PATCH(
     );
   }
 
-  const updated = await prisma.launchItem.updateMany({
-    where: { id: parsed.data.id, workspaceId },
-    data: { status: parsed.data.status },
+  return withDatabaseGuard(async () => {
+    const updated = await prisma.launchItem.updateMany({
+      where: { id: parsed.data.id, workspaceId },
+      data: { status: parsed.data.status },
+    });
+    if (updated.count === 0) {
+      return NextResponse.json({ error: "Launch item not found." }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true });
   });
-  if (updated.count === 0) {
-    return NextResponse.json({ error: "Launch item not found." }, { status: 404 });
-  }
-  return NextResponse.json({ ok: true });
 }
