@@ -205,19 +205,24 @@ export const Reveal3D: React.FC<Reveal3DProps> = ({
   ...props
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState<boolean>(() => {
-    if (typeof window === "undefined") return true;
-    if (typeof IntersectionObserver === "undefined") return true;
-    return prefersReducedMotion();
-  });
+  const [visible, setVisible] = useState<boolean>(true);
 
   useEffect(() => {
-    if (visible) return;
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setVisible(true);
+    if (
+      !el ||
+      typeof IntersectionObserver === "undefined" ||
+      prefersReducedMotion()
+    ) {
       return;
     }
+
+    const rect = el.getBoundingClientRect();
+    if (rect.top <= window.innerHeight * 0.98) {
+      return;
+    }
+
+    setVisible(false);
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -234,7 +239,7 @@ export const Reveal3D: React.FC<Reveal3DProps> = ({
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [visible]);
+  }, []);
 
   return (
     <div

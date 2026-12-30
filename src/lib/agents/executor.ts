@@ -14,6 +14,7 @@ import {
   generateStructuredAI,
 } from "@/lib/ai/providers";
 import { AGENT_UI_META, ensureAgentConfigs } from "@/lib/agents/defaults";
+import { isDatabaseUnavailableError } from "@/lib/db-errors";
 import { recordAuditEvent } from "@/lib/security/audit";
 
 const agentOutputSchema = z.object({
@@ -243,6 +244,10 @@ Produce a structured, actionable deliverable tailored to ${ctx.startupName} (${c
 
     return { execution: completed, artifact, output: out };
   } catch (err) {
+    if (isDatabaseUnavailableError(err)) {
+      throw err;
+    }
+
     const message =
       err instanceof AIProviderNotConfiguredError
         ? err.message

@@ -48,15 +48,22 @@ export async function dispatchIntegrationAction(params: {
           "Invalid Discord webhook URL. Must be an HTTPS discord.com or discordapp.com /api/webhooks/... URL.",
       };
     }
-    const res = await fetch(trimmedWebhook, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: text.slice(0, 1900) }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    return res.ok
-      ? { ok: true, detail: "Dispatched to Discord webhook." }
-      : { ok: false, detail: `Discord returned HTTP ${res.status}.` };
+    try {
+      const res = await fetch(trimmedWebhook, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: text.slice(0, 1900) }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      return res.ok
+        ? { ok: true, detail: "Dispatched to Discord webhook." }
+        : { ok: false, detail: `Discord returned HTTP ${res.status}.` };
+    } catch (err) {
+      return {
+        ok: false,
+        detail: `Discord dispatch failed: ${err instanceof Error ? err.message : "Network error"}.`,
+      };
+    }
   }
 
   if (params.provider === IntegrationProvider.TELEGRAM) {
@@ -68,18 +75,25 @@ export async function dispatchIntegrationAction(params: {
     if (!chatId || !validateTelegramChatId(chatId)) {
       return { ok: false, detail: "Telegram chatId is missing or invalid." };
     }
-    const res = await fetch(
-      `https://api.telegram.org/bot${encodeURIComponent(trimmedToken)}/sendMessage`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4000) }),
-        signal: AbortSignal.timeout(10_000),
-      }
-    );
-    return res.ok
-      ? { ok: true, detail: "Dispatched to Telegram chat." }
-      : { ok: false, detail: `Telegram returned HTTP ${res.status}.` };
+    try {
+      const res = await fetch(
+        `https://api.telegram.org/bot${encodeURIComponent(trimmedToken)}/sendMessage`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4000) }),
+          signal: AbortSignal.timeout(10_000),
+        }
+      );
+      return res.ok
+        ? { ok: true, detail: "Dispatched to Telegram chat." }
+        : { ok: false, detail: `Telegram returned HTTP ${res.status}.` };
+    } catch (err) {
+      return {
+        ok: false,
+        detail: `Telegram dispatch failed: ${err instanceof Error ? err.message : "Network error"}.`,
+      };
+    }
   }
 
   if (params.provider === IntegrationProvider.EMAIL) {
@@ -95,23 +109,30 @@ export async function dispatchIntegrationAction(params: {
     if (!z.string().email().safeParse(from).success) {
       return { ok: false, detail: "Valid sender email address is required." };
     }
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${trimmedKey}`,
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        subject: params.payload.subject || "Update from AI Co-Founder",
-        text,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    return res.ok
-      ? { ok: true, detail: `Email dispatched to ${to}.` }
-      : { ok: false, detail: `Email provider returned HTTP ${res.status}.` };
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${trimmedKey}`,
+        },
+        body: JSON.stringify({
+          from,
+          to: [to],
+          subject: params.payload.subject || "Update from AI Co-Founder",
+          text,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      return res.ok
+        ? { ok: true, detail: `Email dispatched to ${to}.` }
+        : { ok: false, detail: `Email provider returned HTTP ${res.status}.` };
+    } catch (err) {
+      return {
+        ok: false,
+        detail: `Email dispatch failed: ${err instanceof Error ? err.message : "Network error"}.`,
+      };
+    }
   }
 
   return {
