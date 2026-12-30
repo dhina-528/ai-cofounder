@@ -14,6 +14,7 @@ const PUBLIC_EXACT_ROUTES = new Set([
   "/integrations",
   "/chat",
   "/onboarding",
+  "/launch",
 ]);
 
 const PUBLIC_PREFIX_ROUTES = [
@@ -27,6 +28,7 @@ const PUBLIC_PREFIX_ROUTES = [
   "/integrations/",
   "/chat/",
   "/onboarding/",
+  "/launch/",
 ];
 
 function isPublicOrDemoRoute(pathname: string): boolean {

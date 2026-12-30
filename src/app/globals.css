@@ -140,6 +140,7 @@ body {
   .animate-aura-drift,
   .animate-card-enter,
   .animate-gold-border-pulse,
+  .animate-depth-float,
   .animate-drawer-in,
   .animate-modal-pop,
   .sheen-sweep-3d {
@@ -156,8 +157,20 @@ body {
   perspective: 1600px;
 }
 
+.perspective-stage {
+  perspective: 1400px;
+  perspective-origin: 50% 45%;
+  transform-style: preserve-3d;
+}
+
 .preserve-3d {
   transform-style: preserve-3d;
+}
+
+.preserve-3d-layer {
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .backface-hidden {
@@ -238,6 +251,20 @@ body {
 
 .animate-gold-border-pulse {
   animation: goldBorderPulse 3.6s ease-in-out infinite;
+}
+
+@keyframes depthFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 12px);
+  }
+}
+
+.animate-depth-float {
+  animation: depthFloat 7.2s ease-in-out infinite;
 }
 
 @keyframes drawerIn {

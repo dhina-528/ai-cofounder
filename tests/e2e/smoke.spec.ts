@@ -261,6 +261,59 @@ test.describe("AI Co-Founder full-stack & 3D smoke suite", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("standalone /launch?act=3 cinema page loads 5-minute video, seeks into Act III, and renders Story & World tabs", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/launch?act=3");
+
+    await expect(
+      page.getByRole("heading", { name: /built for momentum/i })
+    ).toBeVisible();
+
+    const video = page.getByLabel("CoFounder.AI 5-minute launch film");
+    await expect(video).toHaveAttribute("src", "/videos/launch-film.mp4");
+    await expect(video).toHaveAttribute("poster", "/videos/launch-film-poster.png");
+    await expect(video.locator("track")).toHaveAttribute("src", "/videos/launch-film.vtt");
+
+    // Verify full 5-minute duration metadata loads cleanly
+    await expect
+      .poll(
+        async () =>
+          video.evaluate((el: HTMLVideoElement) =>
+            Number.isFinite(el.duration) ? el.duration : 0
+          ),
+        { timeout: 15000 }
+      )
+      .toBeGreaterThan(280);
+
+    // Verify ?act=3 deep-link sought video into Act III (manifest startSec: 101.06s)
+    await expect
+      .poll(
+        async () => video.evaluate((el: HTMLVideoElement) => el.currentTime),
+        { timeout: 10000 }
+      )
+      .toBeGreaterThan(95);
+
+    await expect(page.getByTestId("active-chapter-narration")).toContainText(/Act III/i);
+
+    // Switch to Launch Story tab and verify manifesto pillars
+    await page.getByRole("tab", { name: /launch story/i }).click();
+    await expect(page.locator("#launch-page-panel-story")).toBeVisible();
+    await expect(page.getByText("Zero Equity").first()).toBeVisible();
+    await expect(page.getByText("Zero Drama").first()).toBeVisible();
+    await expect(page.getByText("All Execution").first()).toBeVisible();
+
+    // Switch to Interactive Live World (Genie 4) tab
+    await page.getByRole("tab", { name: /interactive live world/i }).click();
+    await expect(page.locator("#launch-page-panel-world")).toBeVisible();
+    await expect(page.getByTestId("genie-world-preview")).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
+
   test("mobile viewport (Pixel 5) toggles workspace sidebar drawer", async ({
     page,
     isMobile,

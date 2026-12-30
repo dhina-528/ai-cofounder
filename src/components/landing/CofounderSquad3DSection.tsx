@@ -4,9 +4,16 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Layers } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Reveal3D } from "@/components/ui/Spatial3D";
+import {
+  ParallaxDepthStack,
+  Reveal3D,
+  SpatialPerspectiveFrame,
+} from "@/components/ui/Spatial3D";
 import { SquadAssignmentStage } from "@/components/agents/SquadAssignmentStage";
-import type { AssistantAgentKey } from "@/lib/cofounder-personas";
+import {
+  ASSISTANT_COFOUNDERS,
+  type AssistantAgentKey,
+} from "@/lib/cofounder-personas";
 
 export const CofounderSquad3DSection: React.FC = () => {
   const [selectedCofounderId, setSelectedCofounderId] = useState("jordan");
@@ -69,18 +76,75 @@ export const CofounderSquad3DSection: React.FC = () => {
         </Reveal3D>
 
         <Reveal3D delayMs={80} className="motion-reduce:transition-none">
-          <div
-            className="animate-card-enter motion-reduce:animate-none rounded-[2px] border border-transparent hover:border-[rgba(201,168,76,0.28)] transition-colors duration-300 smooth-spring motion-reduce:transition-none"
+          <SpatialPerspectiveFrame
+            perspective={1500}
+            maxTilt={1.8}
+            maxShift={10}
+            className="animate-card-enter motion-reduce:animate-none"
             style={{ animationDelay: "90ms" }}
           >
-            <SquadAssignmentStage
-              projectName="Your New Venture"
-              selectedCofounderId={selectedCofounderId}
-              onSelectCofounder={setSelectedCofounderId}
-              assignedAgentKeys={assignedAgentKeys}
-              onChangeAssignedAgents={setAssignedAgentKeys}
+            {/* Recessed architectural back plane */}
+            <ParallaxDepthStack
+              aria-hidden="true"
+              depth={-28}
+              parallaxStrength={-0.7}
+              className="pointer-events-none hidden sm:block absolute -inset-2.5 rounded-[2px] border border-[rgba(201,168,76,0.14)] bg-gradient-to-br from-[#c9a84c]/[0.05] via-transparent to-[#e8c97a]/[0.03]"
             />
-          </div>
+
+            {/* Elevated 6-specialist spatial depth telemetry rail (non-interactive mirror to preserve unique button selectors) */}
+            <ParallaxDepthStack
+              aria-hidden="true"
+              depth={10}
+              parallaxStrength={0.45}
+              float
+              className="pointer-events-none mb-3"
+            >
+              <div className="preserve-3d-layer grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                {ASSISTANT_COFOUNDERS.map((spec, idx) => {
+                  const isAssigned = assignedAgentKeys.includes(spec.key);
+                  const zTier = 12 + (idx % 3) * 6;
+                  return (
+                    <div
+                      key={spec.key}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] border border-[rgba(201,168,76,0.16)] bg-[#141410]/85 transition-opacity duration-300 smooth-spring motion-reduce:transition-none"
+                      style={{
+                        opacity: isAssigned ? 0.96 : 0.42,
+                        transform: `translate3d(0, 0, ${zTier}px)`,
+                      }}
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: spec.color }}
+                        />
+                        <span className="text-[10px] font-mono text-[#fbf7ef] truncate">
+                          {spec.displayName}
+                        </span>
+                      </div>
+                      <span className="text-[9px] font-mono text-[#928a79] shrink-0">
+                        Z+{zTier}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </ParallaxDepthStack>
+
+            {/* Primary interactive foreground plane */}
+            <ParallaxDepthStack
+              depth={0}
+              parallaxStrength={0.18}
+              className="rounded-[2px] border border-transparent hover:border-[rgba(201,168,76,0.28)] transition-colors duration-300 smooth-spring motion-reduce:transition-none"
+            >
+              <SquadAssignmentStage
+                projectName="Your New Venture"
+                selectedCofounderId={selectedCofounderId}
+                onSelectCofounder={setSelectedCofounderId}
+                assignedAgentKeys={assignedAgentKeys}
+                onChangeAssignedAgents={setAssignedAgentKeys}
+              />
+            </ParallaxDepthStack>
+          </SpatialPerspectiveFrame>
         </Reveal3D>
       </div>
     </section>

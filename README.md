@@ -19,8 +19,8 @@ The application supports two modes:
 
 Core capabilities include:
 
-- Startup onboarding, tailored 90-day plans, and an Obsidian-Gold 3D spatial workspace
-- **5-Minute Launch Film & Interactive World (`#launch-film`)**: Streamed 1080p launch film (`/videos/launch-film.mp4`) with 5-act chapter markers, English WebVTT subtitles (`/videos/launch-film.vtt`), **Launch Story** manifesto (*Zero Equity · Zero Drama · All Execution*), and an optional **Genie 4 Interactive Live World** preview (`POST`/`DELETE /api/ai/genie-session`, `models/genie-4`)
+- Startup onboarding, tailored 90-day plans, and an Obsidian-Gold 3D spatial workspace powered by GPU-composited depth primitives (`SpatialPerspectiveFrame` and `ParallaxDepthStack`)
+- **5-Minute Launch Film & Interactive World (`#launch-film` & `/launch`)**: Streamed 1080p launch film (`/videos/launch-film.mp4`) with 5-act chapter markers, English WebVTT subtitles (`/videos/launch-film.vtt`), **Launch Story** manifesto (*Zero Equity · Zero Drama · All Execution*), and an optional **Genie 4 Interactive Live World** preview (`POST`/`DELETE /api/ai/genie-session`, `models/genie-4`). Use the shareable `/launch` cinema route with `?act=1..5` deep-links and `?tab=story|world` switching
 - **Bring-Your-Own-Key (BYOK) AI**: Connect **Google Gemini**, **OpenAI**, or **Anthropic Claude** API keys (`/onboarding`, `/integrations`, `/knowledge`) stored strictly in browser `sessionStorage` in Demo Mode or encrypted with AES-256-GCM in PostgreSQL per workspace when signed in
 - **Existing AI Project Importer** (`POST /api/ai/import-project`): Parse ChatGPT `conversations.json` exports, Markdown/notes, public websites/GitHub repos, and discovered OpenAI Assistants/Vector Stores/Files to auto-prefill onboarding or sync workspace knowledge & memory
 - Milestones, task dependencies, blockers, and readiness tracking
@@ -132,7 +132,7 @@ AI provider keys and Redis are optional. Without an AI key, supported flows use 
 
 | Area | Routes | Purpose |
 | --- | --- | --- |
-| Entry and onboarding | `/`, `/login`, `/register`, `/onboarding` | Landing page, authentication, and startup intake |
+| Entry and onboarding | `/`, `/launch`, `/login`, `/register`, `/onboarding` | Landing page, shareable launch cinema (`?act=1..5`, `?tab=story|world`), authentication, and startup intake |
 | Planning and collaboration | `/dashboard`, `/planner`, `/agents`, `/chat`, `/knowledge`, `/artifacts` | Workspace overview, plans, agents, conversations, knowledge, and deliverables |
 | Business operations | `/intelligence`, `/product`, `/finance`, `/crm`, `/growth`, `/decisions`, `/approvals`, `/automations`, `/integrations`, `/reports` | Research, operations, governance, and reporting |
 

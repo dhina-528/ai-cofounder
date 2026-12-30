@@ -30,6 +30,7 @@ function prefersReducedMotion(): boolean {
 export interface Tilt3DCardProps extends React.HTMLAttributes<HTMLDivElement> {
   intensity?: number;
   glareColor?: string;
+  borderSheenColor?: string;
   perspective?: number;
   lift?: number;
   disabled?: boolean;
@@ -43,6 +44,7 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
   className,
   intensity = 8,
   glareColor = "rgba(232, 201, 122, 0.16)",
+  borderSheenColor = "rgba(232, 201, 122, 0.52)",
   perspective = 1100,
   lift = 4,
   disabled = false,
@@ -53,8 +55,8 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<number | null>(null);
-  const targetRef = useRef({ rx: 0, ry: 0, gx: 50, gy: 50, hovered: 0 });
-  const currentRef = useRef({ rx: 0, ry: 0, gx: 50, gy: 50, hovered: 0 });
+  const targetRef = useRef({ rx: 0, ry: 0, gx: 50, gy: 50, px: 0, py: 0, hovered: 0 });
+  const currentRef = useRef({ rx: 0, ry: 0, gx: 50, gy: 50, px: 0, py: 0, hovered: 0 });
 
   useEffect(() => {
     return () => {
@@ -79,6 +81,8 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
     cur.ry += (tgt.ry - cur.ry) * ease;
     cur.gx += (tgt.gx - cur.gx) * ease;
     cur.gy += (tgt.gy - cur.gy) * ease;
+    cur.px += (tgt.px - cur.px) * ease;
+    cur.py += (tgt.py - cur.py) * ease;
     cur.hovered += (tgt.hovered - cur.hovered) * ease;
 
     const tz = cur.hovered * lift;
@@ -87,6 +91,8 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
     )}deg) rotateY(${cur.ry.toFixed(2)}deg) translate3d(0, 0, ${tz.toFixed(2)}px)`;
     el.style.setProperty("--gx", `${cur.gx.toFixed(2)}%`);
     el.style.setProperty("--gy", `${cur.gy.toFixed(2)}%`);
+    el.style.setProperty("--px", cur.px.toFixed(3));
+    el.style.setProperty("--py", cur.py.toFixed(3));
     el.style.setProperty("--glare-opacity", disabled ? "0" : cur.hovered.toFixed(3));
 
     const settled =
@@ -94,6 +100,8 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
       Math.abs(tgt.ry - cur.ry) < 0.04 &&
       Math.abs(tgt.gx - cur.gx) < 0.1 &&
       Math.abs(tgt.gy - cur.gy) < 0.1 &&
+      Math.abs(tgt.px - cur.px) < 0.005 &&
+      Math.abs(tgt.py - cur.py) < 0.005 &&
       Math.abs(tgt.hovered - cur.hovered) < 0.01;
 
     if (!settled) {
@@ -103,14 +111,18 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
       cur.ry = tgt.ry;
       cur.gx = tgt.gx;
       cur.gy = tgt.gy;
+      cur.px = tgt.px;
+      cur.py = tgt.py;
       cur.hovered = tgt.hovered;
       el.style.setProperty("--gx", `${tgt.gx.toFixed(2)}%`);
       el.style.setProperty("--gy", `${tgt.gy.toFixed(2)}%`);
+      el.style.setProperty("--px", tgt.px.toFixed(3));
+      el.style.setProperty("--py", tgt.py.toFixed(3));
       el.style.setProperty("--glare-opacity", disabled ? "0" : tgt.hovered.toFixed(3));
       if (tgt.hovered === 0) {
         el.style.transform = `perspective(${perspective}px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0px)`;
       }
-      el.style.willChange = "";
+      el.style.willChange = "auto";
       frameRef.current = null;
     }
   };
@@ -139,6 +151,8 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
       ry: nx * intensity,
       gx: px * 100,
       gy: py * 100,
+      px: nx,
+      py: ny,
       hovered: 1,
     };
     el.style.willChange = "transform";
@@ -148,7 +162,7 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
   const handleMouseLeave = (e: React.MouseEvent<HTMLDivElement>) => {
     onMouseLeave?.(e);
     if (disabled || prefersReducedMotion()) return;
-    targetRef.current = { rx: 0, ry: 0, gx: 50, gy: 50, hovered: 0 };
+    targetRef.current = { rx: 0, ry: 0, gx: 50, gy: 50, px: 0, py: 0, hovered: 0 };
     if (cardRef.current) {
       cardRef.current.style.willChange = "transform";
     }
@@ -165,6 +179,8 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
           transformStyle: "preserve-3d",
           "--gx": "50%",
           "--gy": "50%",
+          "--px": "0",
+          "--py": "0",
           "--glare-opacity": "0",
           ...style,
         } as React.CSSProperties
@@ -181,7 +197,239 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
           background: `radial-gradient(420px circle at var(--gx, 50%) var(--gy, 50%), ${glareColor}, transparent 62%)`,
         }}
       />
+      {/* Dynamic cursor-tracked 1px hairline border sheen via CSS vars */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] z-10 p-[1px]"
+        style={{
+          opacity: disabled ? 0 : "var(--glare-opacity, 0)",
+          background: `radial-gradient(280px circle at var(--gx, 50%) var(--gy, 50%), ${borderSheenColor}, transparent 68%)`,
+          WebkitMask:
+            "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)",
+          WebkitMaskComposite: "xor",
+          maskComposite: "exclude",
+        }}
+      />
       {children}
+    </div>
+  );
+};
+
+export interface SpatialPerspectiveFrameProps
+  extends React.HTMLAttributes<HTMLDivElement> {
+  perspective?: number;
+  maxTilt?: number;
+  maxShift?: number;
+  depthZ?: number;
+  disabled?: boolean;
+  stageClassName?: string;
+}
+
+/**
+ * Multi-plane 3D perspective stage that drives spring-lerped pointer parallax
+ * via CSS custom properties (`--px`, `--py`, `--parallax-x`, `--parallax-y`)
+ * with zero React state churn and scoped `will-change`.
+ */
+export const SpatialPerspectiveFrame: React.FC<SpatialPerspectiveFrameProps> = ({
+  children,
+  className,
+  stageClassName,
+  perspective = 1400,
+  maxTilt = 2.4,
+  maxShift = 10,
+  depthZ = 0,
+  disabled = false,
+  onMouseMove,
+  onMouseLeave,
+  style,
+  ...props
+}) => {
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const targetRef = useRef({ px: 0, py: 0, active: 0 });
+  const currentRef = useRef({ px: 0, py: 0, active: 0 });
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  const stepParallax = () => {
+    const frameEl = frameRef.current;
+    const stageEl = stageRef.current;
+    if (!frameEl || !stageEl) {
+      rafRef.current = null;
+      return;
+    }
+
+    const cur = currentRef.current;
+    const tgt = targetRef.current;
+    const ease = 0.12;
+
+    cur.px += (tgt.px - cur.px) * ease;
+    cur.py += (tgt.py - cur.py) * ease;
+    cur.active += (tgt.active - cur.active) * ease;
+
+    const shiftX = cur.px * maxShift;
+    const shiftY = cur.py * maxShift;
+    const rx = -cur.py * maxTilt;
+    const ry = cur.px * maxTilt;
+
+    frameEl.style.setProperty("--px", cur.px.toFixed(3));
+    frameEl.style.setProperty("--py", cur.py.toFixed(3));
+    frameEl.style.setProperty("--parallax-x", `${shiftX.toFixed(2)}px`);
+    frameEl.style.setProperty("--parallax-y", `${shiftY.toFixed(2)}px`);
+    frameEl.style.setProperty("--frame-active", cur.active.toFixed(3));
+
+    stageEl.style.transform = `perspective(${perspective}px) rotateX(${rx.toFixed(
+      2
+    )}deg) rotateY(${ry.toFixed(2)}deg) translate3d(${(shiftX * 0.2).toFixed(
+      2
+    )}px, ${(shiftY * 0.2).toFixed(2)}px, ${depthZ}px)`;
+
+    const settled =
+      Math.abs(tgt.px - cur.px) < 0.004 &&
+      Math.abs(tgt.py - cur.py) < 0.004 &&
+      Math.abs(tgt.active - cur.active) < 0.01;
+
+    if (!settled) {
+      rafRef.current = requestAnimationFrame(stepParallax);
+    } else {
+      cur.px = tgt.px;
+      cur.py = tgt.py;
+      cur.active = tgt.active;
+      frameEl.style.setProperty("--px", tgt.px.toFixed(3));
+      frameEl.style.setProperty("--py", tgt.py.toFixed(3));
+      frameEl.style.setProperty("--parallax-x", `${(tgt.px * maxShift).toFixed(2)}px`);
+      frameEl.style.setProperty("--parallax-y", `${(tgt.py * maxShift).toFixed(2)}px`);
+      frameEl.style.setProperty("--frame-active", tgt.active.toFixed(3));
+      if (tgt.active === 0) {
+        stageEl.style.transform = `perspective(${perspective}px) rotateX(0deg) rotateY(0deg) translate3d(0px, 0px, ${depthZ}px)`;
+      }
+      stageEl.style.willChange = "auto";
+      rafRef.current = null;
+    }
+  };
+
+  const ensureLoop = () => {
+    if (rafRef.current === null && typeof requestAnimationFrame !== "undefined") {
+      rafRef.current = requestAnimationFrame(stepParallax);
+    }
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    onMouseMove?.(e);
+    if (disabled || prefersReducedMotion()) return;
+    const frameEl = frameRef.current;
+    const stageEl = stageRef.current;
+    if (!frameEl || !stageEl) return;
+    const rect = frameEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width - 0.5) * 2));
+    const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.5) * 2));
+
+    targetRef.current = { px: nx, py: ny, active: 1 };
+    stageEl.style.willChange = "transform";
+    ensureLoop();
+  };
+
+  const handleMouseLeave = (e: React.MouseEvent<HTMLDivElement>) => {
+    onMouseLeave?.(e);
+    if (disabled || prefersReducedMotion()) return;
+    targetRef.current = { px: 0, py: 0, active: 0 };
+    if (stageRef.current) {
+      stageRef.current.style.willChange = "transform";
+    }
+    ensureLoop();
+  };
+
+  return (
+    <div
+      ref={frameRef}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      style={
+        {
+          "--px": "0",
+          "--py": "0",
+          "--parallax-x": "0px",
+          "--parallax-y": "0px",
+          "--frame-active": "0",
+          ...style,
+        } as React.CSSProperties
+      }
+      className={cn("relative perspective-stage", className)}
+      {...props}
+    >
+      <div
+        ref={stageRef}
+        className={cn("relative preserve-3d-layer", stageClassName)}
+        style={{
+          transform: `perspective(${perspective}px) rotateX(0deg) rotateY(0deg) translate3d(0px, 0px, ${depthZ}px)`,
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+};
+
+export interface ParallaxDepthStackProps
+  extends React.HTMLAttributes<HTMLDivElement> {
+  /** Z-plane offset in pixels along the viewer axis (negative recedes, positive lifts). */
+  depth?: number;
+  /** Multiplier applied to inherited `--parallax-x` / `--parallax-y` offsets. */
+  parallaxStrength?: number;
+  /** Optional subtle ambient GPU-composited float (disabled under reduced-motion). */
+  float?: boolean;
+  /** Optional CSS animation-delay for staggered multi-plane float rhythm. */
+  floatDelayMs?: number;
+}
+
+/**
+ * Pure CSS-variable depth plane meant to sit inside `SpatialPerspectiveFrame`.
+ * Animates via GPU-composited `translate3d` with zero JS listeners or React state.
+ */
+export const ParallaxDepthStack: React.FC<ParallaxDepthStackProps> = ({
+  children,
+  className,
+  depth = 16,
+  parallaxStrength = 1,
+  float = false,
+  floatDelayMs = 0,
+  style,
+  ...props
+}) => {
+  const depthStyle: React.CSSProperties = {
+    transform: `translate3d(calc(var(--parallax-x, 0px) * ${parallaxStrength.toFixed(
+      2
+    )}), calc(var(--parallax-y, 0px) * ${parallaxStrength.toFixed(
+      2
+    )}), ${depth}px)`,
+    ...style,
+  };
+
+  return (
+    <div
+      className={cn("preserve-3d-layer", className)}
+      style={depthStyle}
+      {...props}
+    >
+      {float ? (
+        <div
+          className="preserve-3d-layer animate-depth-float motion-reduce:animate-none"
+          style={floatDelayMs ? { animationDelay: `${floatDelayMs}ms` } : undefined}
+        >
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 };

@@ -239,6 +239,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   </Button>
                 </a>
               )}
+              <Link
+                href="/launch"
+                className="inline-flex items-center gap-1.5 px-2 py-2 text-xs font-mono uppercase tracking-[0.14em] text-[#e8c97a] hover:text-[#fbf7ef] transition-colors"
+              >
+                <span>Open /launch cinema</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
 
             {/* Social Proof */}

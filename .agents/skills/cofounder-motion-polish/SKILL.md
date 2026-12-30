@@ -17,6 +17,7 @@ Keep motion restrained, architectural, and GPU-composited to match the Obsidian-
   - `.animate-gold-border-pulse` — subtle hairline glow opacity pulse (`goldBorderPulse`)
   - `.sheen-sweep-3d` — diagonal specular shimmer (`shimmerSweep3d`)
 - **Surface tokens:** Use `--line` (`rgba(201, 168, 76, 0.16)`) and `--line-strong` (`rgba(201, 168, 76, 0.32)`) for hairline gold borders and crisp hover transitions.
+- **Modal portals:** Fixed overlays inside `<main className="relative z-10">` must use `createPortal(..., document.body)` with `z-[70]` to sit cleanly above `Navbar` (`z-40`).
 
 ## 2. Avoid React State in `mousemove` / `requestAnimationFrame` Loops
 
@@ -65,6 +66,7 @@ Only use Kling AI for ambient background loops (e.g., subtle obsidian-gold hero 
    - Store the approved asset and matching static poster frame under `public/` (keep file sizes lean for web delivery).
    - Render with `autoPlay`, `muted`, `loop`, `playsInline`, and `poster="/path/to/poster.jpg"`.
    - Disable/pause video playback and show the static poster fallback when `prefers-reduced-motion: reduce` matches or if video playback fails.
+   - **Fast-start MP4:** Remux web videos with `-movflags +faststart` and exclude their `public/` folder in `src/middleware.ts`.
 
 ## 5. Verification Checklist
 
