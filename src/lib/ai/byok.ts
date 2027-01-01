@@ -280,7 +280,7 @@ export async function verifyProviderApiKey(params: {
       };
     }
 
-    const modelId = "claude-3-5-haiku-latest";
+    const modelId = process.env.AI_ANTHROPIC_MODEL?.trim() || "claude-haiku-4-5";
     const anthropic = createAnthropic({ apiKey: cleanKey });
     await generateText({
       model: anthropic(modelId),

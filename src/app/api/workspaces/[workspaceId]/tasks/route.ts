@@ -46,6 +46,22 @@ export async function POST(
       }
     }
 
+    const normalizedDeps = Array.from(
+      new Set((data.dependsOnTaskIds ?? []).map((id) => id.trim()).filter(Boolean))
+    );
+    if (normalizedDeps.length > 0) {
+      const existingDeps = await prisma.task.findMany({
+        where: { workspaceId, id: { in: normalizedDeps } },
+        select: { id: true },
+      });
+      if (existingDeps.length !== normalizedDeps.length) {
+        return NextResponse.json(
+          { error: "One or more dependency tasks were not found in this workspace." },
+          { status: 400 }
+        );
+      }
+    }
+
     const result = await prisma.$transaction(async (tx) => {
       const createdTask = await tx.task.create({
         data: {
@@ -60,8 +76,30 @@ export async function POST(
           estimatedHours: data.estimatedHours ?? null,
           aiCoFounderTip: data.aiCoFounderTip ?? null,
           assignedTo: data.assignedTo ?? null,
+          dependsOnTaskIds: normalizedDeps,
+          completedAt: data.status === "completed" ? new Date() : null,
         },
       });
+
+      if (normalizedDeps.length > 0 && tx.taskDependency?.upsert) {
+        for (const predecessorId of normalizedDeps) {
+          await tx.taskDependency.upsert({
+            where: {
+              predecessorId_successorId: {
+                predecessorId,
+                successorId: createdTask.id,
+              },
+            },
+            create: {
+              workspaceId,
+              predecessorId,
+              successorId: createdTask.id,
+              type: "FINISH_TO_START",
+            },
+            update: {},
+          });
+        }
+      }
 
       const synced = await syncWorkspaceProgress(tx, workspaceId);
       const state = serializeWorkspaceState(synced);

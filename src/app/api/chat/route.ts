@@ -13,9 +13,12 @@ import { chatRequestSchema } from "@/lib/validation";
 import {
   generateTextWithRouting,
   hasAnyLlmKey,
+  normalizeProviderName,
+  recordUsage,
   streamTextWithFailover,
   type RequestedAiProvider,
 } from "@/lib/ai/providers";
+import { retrieveWorkspaceContext } from "@/lib/ai/context";
 import { resolveAssistantSpec } from "@/lib/cofounder-personas";
 
 const streamOptionSchema = z.object({
@@ -251,7 +254,7 @@ function buildHeuristicReply(
     return `[${agentName} • Customer Discovery Analysis]\n\nRegarding "${userQuery}" for ${projectName}:\n\n1. **The Mom Test Filter**: Do not ask ${targetMarket} if they want this feature. Ask: *"When was the last time this exact bottleneck cost you money or engineering hours?"*\n2. **Willingness-to-Pay Benchmark**: If they haven't tried to patch this with an ugly workaround (spreadsheets, Zapier, manual agency) in the last 60 days, they will not pay for software.\n3. **Immediate Action**: Book 3 discovery calls this week. Offer zero slides; spend 80% of the call asking about their existing workflow.`;
   }
   if (spec.key === "PULSE" || agentName === "Pulse" || agentName === "Yazhini") {
-    return `[${agentName} • Outbound & Growth Hook]\n\nFor ${projectName} targeting ${targetMarket}:\n\nHere is the highest-converting angle for "${userQuery}":\n\n• **Subject**: Quick question on how your team manages ${targetMarket.split(" ")[0] || "workflows"}\n• **Copy**: "Hey {Name} — saw you lead operations at {Company}. We're assembling a benchmark on how teams handle this pain point. Not pitching anything—just doing 15-minute perspective calls with 5 leaders this week. Open to a brief chat?"\n\nThis simple zero-pitch angle converts cold leads at 28–34% without triggering sales resistance.`;
+    return `[${agentName} • Outbound & Growth Hook]\n\nFor ${projectName} targeting ${targetMarket}:\n\nHere is the highest-converting angle for "${userQuery}":\n\n• **Subject**: Quick question on how your team manages ${targetMarket.split(" ")[0] || "workflows"}\n• **Copy**: "Hey {Name} — saw you lead operations at {Company}. We're assembling a benchmark on how teams handle this pain point. Not pitching anything—just doing 15-minute perspective calls with 5 leaders this week. Open to a brief chat?"\n\nTrack reply and booked-call rates directly from your first batch so you optimize based on real customer data rather than generic benchmarks.`;
   }
   if (spec.key === "NEXUS" || agentName === "Nexus" || agentName === "Arjun") {
     return `[${agentName} • Technical Architecture & Scope Cut]\n\nAnalyzing technical execution for "${userQuery}":\n\n1. **The MVP Scope Cut**: Remove any team permission logic, custom notification toggles, or secondary dashboards. You only need the single atomic input-to-output loop.\n2. **Time-to-Value Target**: A new user from ${targetMarket} must experience the core 'aha' moment within 60 seconds of signing up.\n3. **Rule**: Every line of code written before customer payment is liability. Build strictly what validates willingness-to-pay.`;
@@ -517,6 +520,18 @@ export async function POST(request: Request) {
     const orgKnowledgeText = formatOrgKnowledge(workspace.orgKnowledge);
     const aiCloneRulesText = formatAiCloneRules(workspace.aiClone);
 
+    let ragContext = "";
+    try {
+      const snapshot = await retrieveWorkspaceContext(
+        workspace.id,
+        access.user.id,
+        userQuery
+      );
+      ragContext = snapshot.contextMarkdown;
+    } catch {
+      ragContext = "";
+    }
+
     const workspaceContextBlock = escapeContextDelimiters(
       [
         `Startup Name: ${workspace.name}`,
@@ -527,6 +542,7 @@ export async function POST(request: Request) {
           : "",
         orgKnowledgeText ? `Organization Context:\n${orgKnowledgeText}` : "",
         aiCloneRulesText ? `Founder Decision & Veto Rules:\n${aiCloneRulesText}` : "",
+        ragContext ? `Retrieved Workspace Memory & Knowledge:\n${ragContext}` : "",
       ]
         .filter(Boolean)
         .join("\n\n")
@@ -579,6 +595,18 @@ export async function POST(request: Request) {
           });
 
           if (streamed.ok) {
+            // Ensure thread exists before streaming headers so new threads immediately return X-Chat-Thread-Id.
+            const threadRecord = existingThread
+              ? existingThread
+              : await prisma.chatThread.create({
+                  data: {
+                    workspaceId: workspace.id,
+                    agentId: resolvedAgentId,
+                    title: `${agentName} Strategy Session`,
+                  },
+                  select: { id: true },
+                });
+
             const textStream = streamed.result.textStream;
             const encoder = new TextEncoder();
             let fullText = "";
@@ -592,41 +620,53 @@ export async function POST(request: Request) {
                       controller.enqueue(encoder.encode(chunk));
                     }
                   }
-                  controller.close();
 
+                  // Persist turn + usage BEFORE closing stream so serverless runtimes don't abort DB writes.
                   if (fullText.trim()) {
-                    await prisma.$transaction(async (tx) => {
-                      const thread = existingThread
-                        ? await tx.chatThread.update({
-                            where: { id: existingThread.id },
-                            data: { updatedAt: new Date() },
-                          })
-                        : await tx.chatThread.create({
-                            data: {
-                              workspaceId: workspace.id,
+                    try {
+                      await prisma.$transaction(async (tx) => {
+                        await tx.chatThread.update({
+                          where: { id: threadRecord.id },
+                          data: { updatedAt: new Date() },
+                        });
+                        await tx.chatMessageRecord.createMany({
+                          data: [
+                            { threadId: threadRecord.id, sender: "user", text: userQuery },
+                            {
+                              threadId: threadRecord.id,
+                              sender: "ai",
                               agentId: resolvedAgentId,
-                              title: `${agentName} Strategy Session`,
+                              agentName,
+                              agentRole,
+                              agentAvatar: matchedAgent?.avatar ?? null,
+                              text: fullText.trim(),
+                              mode: "live_llm",
+                              provider: streamed.provider,
                             },
-                          });
-
-                      await tx.chatMessageRecord.createMany({
-                        data: [
-                          { threadId: thread.id, sender: "user", text: userQuery },
-                          {
-                            threadId: thread.id,
-                            sender: "ai",
-                            agentId: resolvedAgentId,
-                            agentName,
-                            agentRole,
-                            agentAvatar: matchedAgent?.avatar ?? null,
-                            text: fullText.trim(),
-                            mode: "live_llm",
-                            provider: streamed.provider,
-                          },
-                        ],
+                          ],
+                        });
                       });
-                    });
+
+                      const usage = await Promise.resolve(streamed.result.usage).catch(
+                        () => undefined
+                      );
+                      const canonicalProvider = normalizeProviderName(streamed.provider);
+                      if (canonicalProvider) {
+                        await recordUsage({
+                          workspaceId: workspace.id,
+                          userId: access.user.id,
+                          provider: canonicalProvider,
+                          model: streamed.modelId,
+                          operation: "chat.stream",
+                          promptTokens: usage?.inputTokens ?? 0,
+                          completionTokens: usage?.outputTokens ?? 0,
+                        });
+                      }
+                    } catch (persistErr) {
+                      console.error("Streaming chat persistence failed:", persistErr);
+                    }
                   }
+                  controller.close();
                 } catch (err) {
                   controller.error(err);
                 }
@@ -642,7 +682,7 @@ export async function POST(request: Request) {
                 "X-Chat-Provider": streamed.provider,
                 "X-AI-Provider": streamed.provider,
                 "X-AI-Model": streamed.modelId,
-                ...(existingThread?.id ? { "X-Chat-Thread-Id": existingThread.id } : {}),
+                "X-Chat-Thread-Id": threadRecord.id,
               },
             });
           }

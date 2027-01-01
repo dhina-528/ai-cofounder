@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -22,6 +23,7 @@ import {
   Plug,
   SlidersHorizontal,
   X,
+  Settings,
 } from "lucide-react";
 
 const COMMAND_ITEMS = [
@@ -42,6 +44,7 @@ const COMMAND_ITEMS = [
   { label: "Proactive Automations & Cron", href: "/automations", group: "System", icon: Clock },
   { label: "Reports & AI Cost Usage", href: "/reports", group: "System", icon: BarChart3 },
   { label: "External Integrations", href: "/integrations", group: "System", icon: Plug },
+  { label: "Profile, Team & Workspace Settings", href: "/settings", group: "System", icon: Settings },
 ];
 
 export const CommandPalette: React.FC<{
@@ -93,14 +96,14 @@ export const CommandPalette: React.FC<{
     return () => window.removeEventListener("keydown", handleKey);
   }, [open, onClose, filtered, activeIndex, router]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
-      className="fixed inset-0 z-[100] bg-[#090907]/80 backdrop-blur-sm flex items-start justify-center pt-20 p-4 animate-fade-in motion-reduce:animate-none"
+      className="fixed inset-0 z-[70] bg-[#090907]/80 backdrop-blur-sm flex items-start justify-center pt-20 p-4 animate-fade-in motion-reduce:animate-none"
       onClick={onClose}
     >
       <div
@@ -169,6 +172,7 @@ export const CommandPalette: React.FC<{
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -116,45 +116,59 @@ async function checkPostgresRateLimit(
   const now = new Date();
   const nextResetAt = new Date(now.getTime() + windowMs);
 
-  return prisma.$transaction(async (tx) => {
-    const existing = await tx.rateLimitEntry.findUnique({
-      where: { key },
-    });
-
-    if (!existing || existing.resetAt <= now) {
-      const entry = await tx.rateLimitEntry.upsert({
+  const attempt = () =>
+    prisma.$transaction(async (tx) => {
+      const existing = await tx.rateLimitEntry.findUnique({
         where: { key },
-        create: {
-          key,
-          count: 1,
-          resetAt: nextResetAt,
-        },
-        update: {
-          count: 1,
-          resetAt: nextResetAt,
+      });
+
+      if (!existing || existing.resetAt <= now) {
+        const entry = await tx.rateLimitEntry.upsert({
+          where: { key },
+          create: {
+            key,
+            count: 1,
+            resetAt: nextResetAt,
+          },
+          update: {
+            count: 1,
+            resetAt: nextResetAt,
+          },
+        });
+
+        return {
+          allowed: 1 <= limit,
+          remaining: Math.max(0, limit - 1),
+          resetAt: entry.resetAt,
+        };
+      }
+
+      const updated = await tx.rateLimitEntry.update({
+        where: { key },
+        data: {
+          count: { increment: 1 },
         },
       });
 
       return {
-        allowed: 1 <= limit,
-        remaining: Math.max(0, limit - 1),
-        resetAt: entry.resetAt,
+        allowed: updated.count <= limit,
+        remaining: Math.max(0, limit - updated.count),
+        resetAt: updated.resetAt,
       };
-    }
-
-    const updated = await tx.rateLimitEntry.update({
-      where: { key },
-      data: {
-        count: { increment: 1 },
-      },
     });
 
-    return {
-      allowed: updated.count <= limit,
-      remaining: Math.max(0, limit - updated.count),
-      resetAt: updated.resetAt,
-    };
-  });
+  try {
+    return await attempt();
+  } catch (err) {
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code?: unknown }).code)
+        : "";
+    if (code === "P2002" || code === "P2034") {
+      return attempt();
+    }
+    throw err;
+  }
 }
 
 /**
@@ -192,12 +206,20 @@ export async function checkRateLimit(
 }
 
 export function getClientIp(request: Request): string {
+  const realIp =
+    request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("cf-connecting-ip")?.trim() ||
+    request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const parts = forwarded
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    // Prefer the rightmost proxy-appended hop over a caller-controlled prefix.
+    const hop = parts[parts.length - 1];
+    if (hop) return hop;
   }
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
   return "anonymous";
 }

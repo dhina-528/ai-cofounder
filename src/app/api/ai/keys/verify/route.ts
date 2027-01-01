@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   let candidateKey = sanitizeApiKey(parsed.data.apiKey);
 
   if (!candidateKey && parsed.data.workspaceId && sessionUser) {
-    const access = await requireWorkspaceAccess(parsed.data.workspaceId, "VIEWER");
+    const access = await requireWorkspaceAccess(parsed.data.workspaceId, "EDITOR");
     if (!access.ok) return access.response;
     const stored = await resolveWorkspaceByokKeys(parsed.data.workspaceId, request);
     candidateKey = sanitizeApiKey(stored[provider]);

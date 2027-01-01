@@ -117,6 +117,14 @@ vi.mock("@/lib/ai/providers", () => ({
   hasAnyLlmKey: (...args: unknown[]) => mockHasAnyLlmKey(...args),
   streamTextWithFailover: (...args: unknown[]) =>
     mockStreamTextWithFailover(...args),
+  normalizeProviderName: (p?: string | null) => {
+    if (!p) return null;
+    const lower = p.toLowerCase();
+    if (lower === "gemini" || lower === "google") return "google";
+    if (lower === "openai" || lower === "anthropic") return lower;
+    return null;
+  },
+  recordUsage: async () => undefined,
 }));
 
 vi.mock("@/lib/channels/dispatcher", async () => {

@@ -81,13 +81,9 @@ export async function POST(
       if (isDatabaseUnavailableError(err)) {
         return databaseUnavailableResponse();
       }
+      console.error("Agent execution failed:", err);
       return NextResponse.json(
-        {
-          error:
-            err instanceof Error
-              ? err.message
-              : "Failed to execute agent workflow.",
-        },
+        { error: "Failed to execute agent workflow." },
         { status: 500 }
       );
     }

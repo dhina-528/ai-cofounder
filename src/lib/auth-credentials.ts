@@ -2,10 +2,15 @@ import { CredentialsSignin } from "@auth/core/errors";
 import bcrypt from "bcryptjs";
 import { isDatabaseUnavailableError } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/validation";
 
 export class DatabaseUnavailableSigninError extends CredentialsSignin {
   code = "database_unavailable";
+}
+
+export class TooManyAttemptsSigninError extends CredentialsSignin {
+  code = "too_many_attempts";
 }
 
 export async function authorizeCredentials(credentials: unknown) {
@@ -14,10 +19,16 @@ export async function authorizeCredentials(credentials: unknown) {
     return null;
   }
 
+  const normalizedEmail = parsed.data.email.trim().toLowerCase();
+  const limit = await checkRateLimit(`auth:login:${normalizedEmail}`, 10, 60_000);
+  if (!limit.allowed) {
+    throw new TooManyAttemptsSigninError();
+  }
+
   let user;
   try {
     user = await prisma.user.findUnique({
-      where: { email: parsed.data.email },
+      where: { email: normalizedEmail },
     });
   } catch (err) {
     if (isDatabaseUnavailableError(err)) {

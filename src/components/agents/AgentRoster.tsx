@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
@@ -375,7 +376,7 @@ export const AgentRoster: React.FC = () => {
       )}
 
       {/* Routine Execution Results Modal */}
-      {activeModalLog && (
+      {activeModalLog && typeof document !== "undefined" && createPortal(
         <div
           ref={modalRef}
           tabIndex={-1}
@@ -385,7 +386,7 @@ export const AgentRoster: React.FC = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) setActiveModalLog(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
         >
           <GlassCard
             variant="elevated"
@@ -523,7 +524,8 @@ export const AgentRoster: React.FC = () => {
               </Button>
             </div>
           </GlassCard>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Recent Autonomous Execution History Stream */}

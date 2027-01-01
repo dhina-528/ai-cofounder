@@ -187,7 +187,7 @@ export default function FinancePage() {
                   Recorded MRR
                 </div>
                 <div className="text-2xl font-bold text-emerald-400 mt-1 font-mono">
-                  {metrics.mrr !== null ? `$${metrics.mrr.toLocaleString()}` : "$0"}
+                  {metrics.mrr !== null ? `$${metrics.mrr.toLocaleString()}` : "—"}
                 </div>
               </GlassCard>
             </div>

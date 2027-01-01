@@ -11,6 +11,7 @@ import {
 } from "@/lib/ai/providers";
 import {
   parseGithubRepoSlug,
+  requestPublicUrl,
   sanitizeExternalUrl,
 } from "@/lib/monitoring/project-monitor";
 
@@ -337,22 +338,22 @@ export async function fetchPublicUrlSnapshot(
   }
 
   try {
-    const res = await fetch(safeUrl, {
-      redirect: "manual",
-      headers: {
+    const res = await requestPublicUrl(
+      safeUrl,
+      {
         "User-Agent": "AI-CoFounder-Workspace-Importer/1.0",
         Accept: "text/html,application/xhtml+xml,text/plain",
       },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
+      60_000
+    );
 
-    if (res.status >= 300 && res.status < 400) {
+    if (res.statusCode >= 300 && res.statusCode < 400) {
       return null;
     }
-    if (!res.ok) return null;
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
 
-    const ctype = (res.headers.get("content-type") || "").toLowerCase();
-    const raw = (await res.text()).slice(0, 60_000);
+    const ctype = (res.contentType || "").toLowerCase();
+    const raw = (res.body || "").slice(0, 60_000);
     if (ctype.includes("html")) {
       const stripped = stripHtmlTags(raw);
       return {

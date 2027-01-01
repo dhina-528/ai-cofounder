@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
@@ -167,7 +168,9 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
     );
   };
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       ref={dialogRef}
       tabIndex={-1}
@@ -177,7 +180,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
     >
       <GlassCard
         variant="elevated"
@@ -449,6 +452,7 @@ export const ScaffoldAgentModal: React.FC<ScaffoldAgentModalProps> = ({ isOpen, 
           </div>
         </form>
       </GlassCard>
-    </div>
+    </div>,
+    document.body
   );
 };

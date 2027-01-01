@@ -20,18 +20,29 @@ export async function GET(
   if (!access.ok) return access.response;
 
   return withDatabaseGuard(async () => {
-    const [tasks, milestones, executions, usage, artifacts, leads] = await Promise.all([
-      prisma.task.findMany({ where: { workspaceId } }),
-      prisma.milestone.findMany({ where: { workspaceId } }),
-      prisma.agentExecution.findMany({ where: { workspaceId } }),
-      prisma.usageRecord.findMany({
-        where: { workspaceId },
-        orderBy: { createdAt: "desc" },
-        take: 100,
-      }),
-      prisma.artifact.count({ where: { workspaceId } }),
-      prisma.leadContact.findMany({ where: { workspaceId } }),
-    ]);
+    const [tasks, milestones, executions, usage, usageAgg, artifacts, leads] =
+      await Promise.all([
+        prisma.task.findMany({ where: { workspaceId } }),
+        prisma.milestone.findMany({ where: { workspaceId } }),
+        prisma.agentExecution.findMany({ where: { workspaceId } }),
+        prisma.usageRecord.findMany({
+          where: { workspaceId },
+          orderBy: { createdAt: "desc" },
+          take: 100,
+        }),
+        typeof prisma.usageRecord.aggregate === "function"
+          ? prisma.usageRecord.aggregate({
+              where: { workspaceId },
+              _sum: {
+                promptTokens: true,
+                completionTokens: true,
+                estimatedCostUsd: true,
+              },
+            })
+          : Promise.resolve(null),
+        prisma.artifact.count({ where: { workspaceId } }),
+        prisma.leadContact.findMany({ where: { workspaceId } }),
+      ]);
 
     const now = new Date();
     const completedTasks = tasks.filter(
@@ -53,10 +64,17 @@ export async function GET(
       (e) => e.status === ExecutionStatus.FAILED
     ).length;
 
-    const totalPromptTokens = usage.reduce((s, u) => s + u.promptTokens, 0);
-    const totalCompletionTokens = usage.reduce((s, u) => s + u.completionTokens, 0);
+    const totalPromptTokens =
+      usageAgg?._sum?.promptTokens ??
+      usage.reduce((s, u) => s + u.promptTokens, 0);
+    const totalCompletionTokens =
+      usageAgg?._sum?.completionTokens ??
+      usage.reduce((s, u) => s + u.completionTokens, 0);
     const totalEstimatedCostUsd = Number(
-      usage.reduce((s, u) => s + u.estimatedCostUsd, 0).toFixed(4)
+      (
+        usageAgg?._sum?.estimatedCostUsd ??
+        usage.reduce((s, u) => s + u.estimatedCostUsd, 0)
+      ).toFixed(4)
     );
 
     const wonLeads = leads.filter((l) => l.stage === "WON").length;

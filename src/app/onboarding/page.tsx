@@ -446,7 +446,7 @@ function OnboardingWizardContent() {
               href="/dashboard"
               className="text-xs font-medium text-[#928a79] hover:text-[#e8c97a] underline-offset-4 hover:underline whitespace-nowrap self-end sm:self-center"
             >
-              Skip for now -&gt; Dashboard
+              Skip for now → Dashboard
             </Link>
           </div>
         )}
@@ -529,6 +529,7 @@ function OnboardingWizardContent() {
               defaultOpen={false}
               defaultTab="keys"
               compactHeader
+              persistImportedToWorkspace={false}
               title="Have your own AI API key or an existing AI project?"
               subtitle="Optional: Connect Gemini, OpenAI, or Claude to run live AI analysis — or import an existing ChatGPT/AI project to prefill Steps 1–3 automatically."
               onProjectImported={handleImportedAiProject}
@@ -668,7 +669,7 @@ function OnboardingWizardContent() {
                     href="/dashboard"
                     className="text-xs text-[#928a79] hover:text-[#e8c97a] transition-colors"
                   >
-                    Skip for now -&gt; Dashboard
+                    Skip for now → Dashboard
                   </Link>
                 ) : (
                   <span />

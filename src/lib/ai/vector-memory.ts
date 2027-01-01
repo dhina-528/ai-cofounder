@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export type VectorStoreBackend = "qdrant" | "pinecone" | "local";
 
 export type EmbeddingProvider = "gemini" | "openai" | "local_fallback";
@@ -173,34 +175,53 @@ export interface CreateEmbeddingOptions {
   dimensions?: number;
 }
 
+export function toDeterministicUuid(input: string): string {
+  if (
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      input
+    )
+  ) {
+    return input.toLowerCase();
+  }
+  const hex = createHash("sha256").update(input, "utf8").digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 export function createEmbeddingAdapter(
   options: CreateEmbeddingOptions = {}
 ): EmbeddingAdapter {
   const preferred = options.provider ?? "auto";
   const dimensions = options.dimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
+  const explicitKey = options.apiKey?.trim() || "";
+  const looksLikeOpenAiKey = explicitKey.startsWith("sk-");
 
   const geminiKey =
-    options.apiKey && (preferred === "gemini" || preferred === "auto")
-      ? options.apiKey
+    explicitKey &&
+    (preferred === "gemini" || (preferred === "auto" && !looksLikeOpenAiKey))
+      ? explicitKey
       : process.env.GEMINI_API_KEY?.trim() ||
         process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
   const openaiKey =
-    options.apiKey && (preferred === "openai" || preferred === "auto")
-      ? options.apiKey
+    explicitKey &&
+    (preferred === "openai" || (preferred === "auto" && looksLikeOpenAiKey))
+      ? explicitKey
       : process.env.OPENAI_API_KEY?.trim();
 
   if (preferred === "gemini" || (preferred === "auto" && geminiKey)) {
     if (geminiKey) {
-      const model = options.model ?? "text-embedding-004";
+      const model = options.model ?? "gemini-embedding-001";
       return {
         provider: "gemini",
         async embed(text: string): Promise<number[]> {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
             model
-          )}:embedContent?key=${encodeURIComponent(geminiKey)}`;
+          )}:embedContent`;
           const res = await fetch(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": geminiKey,
+            },
             body: JSON.stringify({
               content: { parts: [{ text }] },
             }),
@@ -643,14 +664,17 @@ export async function indexMemoryVector(params: {
     params.text,
     params.embeddingOptions
   );
+  const storeId =
+    store.backend === "qdrant" ? toDeterministicUuid(params.id) : params.id;
   await store.upsert([
     {
-      id: params.id,
+      id: storeId,
       workspaceId: params.workspaceId,
       text: params.text,
       vector,
       metadata: {
         ...(params.metadata ?? {}),
+        sourceId: params.id,
         ...(params.category ? { category: params.category } : {}),
       },
     },

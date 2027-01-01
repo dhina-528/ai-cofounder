@@ -153,25 +153,58 @@ export async function PATCH(
     let dispatchResult: { ok: boolean; detail: string } | null = null;
 
     if (parsed.data.decision === "APPROVED") {
-      const providerMap: Record<string, IntegrationProvider> = {
-        discord_message: IntegrationProvider.DISCORD,
-        discord_webhook: IntegrationProvider.DISCORD,
-        telegram_message: IntegrationProvider.TELEGRAM,
-        telegram_broadcast: IntegrationProvider.TELEGRAM,
-        send_email: IntegrationProvider.EMAIL,
-      };
-      const provider = providerMap[existing.actionType];
-      if (provider) {
-        dispatchResult = await dispatchIntegrationAction({
-          workspaceId,
-          provider,
-          payload: {
-            message: String(payload.message ?? payload.summary ?? existing.reason),
-            subject: payload.subject ? String(payload.subject) : undefined,
-            target: existing.target,
-          },
-        });
-        finalStatus = dispatchResult.ok ? ApprovalStatus.EXECUTED : ApprovalStatus.FAILED;
+      if (existing.actionType === "adaptive_reschedule") {
+        const proposed = Array.isArray(payload.milestones)
+          ? (payload.milestones as Array<{
+              id?: unknown;
+              targetDate?: unknown;
+              status?: unknown;
+            }>)
+          : [];
+        let appliedCount = 0;
+        for (const item of proposed) {
+          if (typeof item.id !== "string" || !item.id) continue;
+          const updateData: { targetDate?: string; status?: string } = {};
+          if (typeof item.targetDate === "string" && item.targetDate.trim()) {
+            updateData.targetDate = item.targetDate.trim();
+          }
+          if (typeof item.status === "string" && item.status.trim()) {
+            updateData.status = item.status.trim();
+          }
+          if (Object.keys(updateData).length > 0) {
+            const res = await prisma.milestone.updateMany({
+              where: { id: item.id, workspaceId },
+              data: updateData,
+            });
+            appliedCount += res.count;
+          }
+        }
+        finalStatus = ApprovalStatus.EXECUTED;
+        dispatchResult = {
+          ok: true,
+          detail: `Applied approved schedule updates to ${appliedCount} milestone(s).`,
+        };
+      } else {
+        const providerMap: Record<string, IntegrationProvider> = {
+          discord_message: IntegrationProvider.DISCORD,
+          discord_webhook: IntegrationProvider.DISCORD,
+          telegram_message: IntegrationProvider.TELEGRAM,
+          telegram_broadcast: IntegrationProvider.TELEGRAM,
+          send_email: IntegrationProvider.EMAIL,
+        };
+        const provider = providerMap[existing.actionType];
+        if (provider) {
+          dispatchResult = await dispatchIntegrationAction({
+            workspaceId,
+            provider,
+            payload: {
+              message: String(payload.message ?? payload.summary ?? existing.reason),
+              subject: payload.subject ? String(payload.subject) : undefined,
+              target: existing.target,
+            },
+          });
+          finalStatus = dispatchResult.ok ? ApprovalStatus.EXECUTED : ApprovalStatus.FAILED;
+        }
       }
     }
 

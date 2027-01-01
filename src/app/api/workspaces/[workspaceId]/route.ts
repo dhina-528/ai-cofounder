@@ -5,6 +5,7 @@ import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { encryptSecret } from "@/lib/crypto";
 import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
+import { recordAuditEvent } from "@/lib/security/audit";
 import {
   validateDiscordWebhookUrl,
   validateTelegramBotToken,
@@ -150,6 +151,14 @@ export async function PATCH(
   }
 
   const { aiClone, orgKnowledge, integrations, ...workspaceFields } = parsed.data;
+
+  // Channel credentials and LLM provider settings are OWNER-only (matching PUT /integrations & PUT /ai/keys).
+  if (integrations !== undefined && access.role !== "OWNER") {
+    return NextResponse.json(
+      { error: "Only workspace owners can modify integration settings or credentials." },
+      { status: 403 }
+    );
+  }
 
   let encryptedTelegramToken: string | undefined;
   let encryptedDiscordWebhook: string | undefined;
@@ -304,6 +313,20 @@ export async function PATCH(
       return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
     }
 
+    await recordAuditEvent({
+      workspaceId,
+      userId: access.user.id,
+      action: "workspace.update",
+      entityType: "Workspace",
+      entityId: workspaceId,
+      metadata: {
+        updatedWorkspaceFields: Object.keys(workspaceFields),
+        updatedAiClone: Boolean(aiClone),
+        updatedOrgKnowledge: Boolean(orgKnowledge),
+        updatedIntegrations: Boolean(integrations),
+      },
+    });
+
     return NextResponse.json({ state }, { status: 200 });
   });
 }
@@ -327,6 +350,14 @@ export async function DELETE(
 
     await prisma.workspace.delete({
       where: { id: workspaceId },
+    });
+
+    await recordAuditEvent({
+      workspaceId: null,
+      userId: access.user.id,
+      action: "workspace.delete",
+      entityType: "Workspace",
+      entityId: workspaceId,
     });
 
     return NextResponse.json({ deleted: true }, { status: 200 });

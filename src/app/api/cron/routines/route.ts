@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { ExecutionStatus, Prisma } from "@prisma/client";
+import { resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import { executeAgentRoutine } from "@/lib/ai/agent-runner";
 import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
@@ -48,6 +49,10 @@ function isRoutineDue(routine: StandingRoutine, nowMs: number): boolean {
   }
   const nextRunMs = Date.parse(routine.nextRun);
   return Number.isNaN(nextRunMs) || nextRunMs <= nowMs;
+}
+
+export async function GET(request: Request) {
+  return POST(request);
 }
 
 export async function POST(request: Request) {
@@ -119,6 +124,7 @@ export async function POST(request: Request) {
 
         for (const routine of dueRoutines) {
           try {
+            const byokKeys = await resolveWorkspaceByokKeys(dbAgent.workspaceId);
             const runOutput = await executeAgentRoutine({
               project: state.project,
               milestones: state.milestones,
@@ -127,6 +133,7 @@ export async function POST(request: Request) {
               aiClone: state.aiClone,
               orgKnowledge: state.orgKnowledge,
               preferredProvider: state.integrations.preferredLlmProvider,
+              byokKeys,
               agent,
               routine,
             });
@@ -358,14 +365,27 @@ export async function POST(request: Request) {
           continue;
         }
 
-        const run = await prisma.automationRun.create({
-          data: {
-            workspaceId: routine.workspaceId,
-            routineId: routine.id,
-            idempotencyKey,
-            status: ExecutionStatus.RUNNING,
-          },
-        });
+        let run;
+        try {
+          run = await prisma.automationRun.create({
+            data: {
+              workspaceId: routine.workspaceId,
+              routineId: routine.id,
+              idempotencyKey,
+              status: ExecutionStatus.RUNNING,
+            },
+          });
+        } catch (createErr) {
+          const code =
+            typeof createErr === "object" && createErr !== null && "code" in createErr
+              ? String((createErr as { code?: unknown }).code)
+              : "";
+          if (code === "P2002") {
+            automationResults.push({ routineId: routine.id, status: "skipped_duplicate" });
+            continue;
+          }
+          throw createErr;
+        }
 
         try {
           const [tasks, milestones] = await Promise.all([

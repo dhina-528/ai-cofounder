@@ -32,7 +32,7 @@ export const AssistantTakeoverStage: React.FC<AssistantTakeoverStageProps> = ({
   const [typedCount, setTypedCount] = useState(0);
   const [syncedModules, setSyncedModules] = useState(0);
   const [voiceActive, setVoiceActive] = useState(false);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
 
   const directiveText = `${spec.takeoverDirective} Target workspace: ${projectName}.`;
 

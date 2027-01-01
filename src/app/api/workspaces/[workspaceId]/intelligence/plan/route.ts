@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import {
   AiProviderExecutionError,
@@ -56,10 +57,12 @@ export async function POST(
 
   return withDatabaseGuard(async () => {
     try {
+      const byokKeys = await resolveWorkspaceByokKeys(workspaceId, request);
       const result = await runStartupIntelligenceAndPlan({
         workspaceId,
         focusArea: parsed.data.focusArea,
         persistChanges: parsed.data.persistChanges,
+        byokKeys,
       });
       return NextResponse.json(result, { status: 201 });
     } catch (err) {
@@ -78,13 +81,9 @@ export async function POST(
       if (isDatabaseUnavailableError(err)) {
         return databaseUnavailableResponse();
       }
+      console.error("Startup Intelligence execution failed:", err);
       return NextResponse.json(
-        {
-          error:
-            err instanceof Error
-              ? err.message
-              : "Failed to run Startup Intelligence.",
-        },
+        { error: "Failed to run Startup Intelligence." },
         { status: 500 }
       );
     }

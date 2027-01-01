@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withDatabaseGuard } from "@/lib/db-errors";
@@ -39,9 +39,9 @@ function verifyCronSecret(request: Request):
     };
   }
 
-  const a = Buffer.from(token, "utf8");
-  const b = Buffer.from(secret, "utf8");
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+  const a = createHash("sha256").update(token, "utf8").digest();
+  const b = createHash("sha256").update(secret, "utf8").digest();
+  if (!timingSafeEqual(a, b)) {
     return {
       ok: false,
       response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
@@ -158,7 +158,8 @@ async function handleCronExecution(request: Request) {
         enabled: true,
         ...(parsedBody?.workspaceId ? { workspaceId: parsedBody.workspaceId } : {}),
       },
-      take: 10,
+      orderBy: { updatedAt: "asc" },
+      take: 50,
     });
 
     const results: Array<{

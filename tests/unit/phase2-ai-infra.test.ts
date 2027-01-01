@@ -168,13 +168,13 @@ describe("AI provider router", () => {
   it("maps agent model hints safely per provider with defaults", () => {
     expect(
       resolveModelIdForProvider("anthropic", "Claude 3.7 Sonnet (Thinking)")
-    ).toBe("claude-3-7-sonnet-20250219");
+    ).toBe("claude-sonnet-4-5");
     expect(resolveModelIdForProvider("gemini", "Claude 3.7 Sonnet (Thinking)")).toBe(
       "gemini-2.5-flash"
     );
     expect(resolveModelIdForProvider("openai", "GPT-4o")).toBe("gpt-4o");
     expect(resolveModelIdForProvider("openai")).toBe("gpt-4o-mini");
-    expect(resolveModelIdForProvider("anthropic")).toBe("claude-3-5-haiku-latest");
+    expect(resolveModelIdForProvider("anthropic")).toBe("claude-haiku-4-5");
   });
 
   it("returns structured failure reason when no API keys exist", async () => {

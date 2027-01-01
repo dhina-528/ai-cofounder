@@ -63,8 +63,11 @@ export async function POST(
       if (isDatabaseUnavailableError(err)) {
         return databaseUnavailableResponse();
       }
-      const msg = err instanceof Error ? err.message : "Orchestration failed.";
-      return NextResponse.json({ error: msg }, { status: 500 });
+      console.error("Agent orchestration failed:", err);
+      return NextResponse.json(
+        { error: "Orchestration failed. Please verify your provider configuration and try again." },
+        { status: 500 }
+      );
     }
   });
 }

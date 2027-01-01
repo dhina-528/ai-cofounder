@@ -8,6 +8,7 @@ import {
 import { safeDecryptSecret } from "@/lib/crypto";
 import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { channelTestSchema, validateTelegramBotToken } from "@/lib/validation";
 
 export async function POST(
@@ -17,6 +18,14 @@ export async function POST(
   const { workspaceId } = await params;
   const access = await requireWorkspaceAccess(workspaceId, "EDITOR");
   if (!access.ok) return access.response;
+
+  const rate = await checkRateLimit(`integration-test:${access.user.id}`, 10, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many test alerts sent. Please wait a minute." },
+      { status: 429 }
+    );
+  }
 
   let body: unknown;
   try {

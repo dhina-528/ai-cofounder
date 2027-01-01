@@ -91,6 +91,19 @@ export async function POST(
     );
   }
 
+  const modifiesSecrets = Boolean(
+    parsed.data.githubAccessToken?.trim() ||
+      parsed.data.clearGithubAccessToken ||
+      parsed.data.monitoringApiKey?.trim() ||
+      parsed.data.clearMonitoringApiKey
+  );
+  if (modifiesSecrets && access.role !== "OWNER") {
+    return NextResponse.json(
+      { error: "Only workspace owners can modify monitoring tokens or API keys." },
+      { status: 403 }
+    );
+  }
+
   return withDatabaseGuard(async () => {
     const [workspace, startupProfile, existingIntegration] = await Promise.all([
       prisma.workspace.findUnique({
@@ -154,6 +167,17 @@ export async function POST(
 
     const plainGithubToken = tryDecryptSecret(nextEncryptedGithub);
     const plainMonitoringKey = tryDecryptSecret(nextEncryptedMonitoringKey);
+    const decryptWarnings: string[] = [];
+    if (nextEncryptedGithub && !plainGithubToken) {
+      decryptWarnings.push(
+        "Stored GitHub token could not be decrypted with the current ENCRYPTION_KEY."
+      );
+    }
+    if (nextEncryptedMonitoringKey && !plainMonitoringKey) {
+      decryptWarnings.push(
+        "Stored monitoring API key could not be decrypted with the current ENCRYPTION_KEY."
+      );
+    }
 
     let monitoringSnapshot: ProjectMonitoringSnapshot | null = isRecord(
       breakdown.monitoringSnapshot
@@ -305,6 +329,7 @@ export async function POST(
         hasMonitoringApiKey: Boolean(nextEncryptedMonitoringKey),
       },
       monitoringSnapshot,
+      ...(decryptWarnings.length > 0 ? { warnings: decryptWarnings } : {}),
       state,
     });
   });

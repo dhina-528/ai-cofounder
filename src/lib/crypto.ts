@@ -19,7 +19,12 @@ function resolveKey(rawKey?: string): Buffer | null {
     return base64Buf;
   }
 
-  // Derive a deterministic 32-byte key if a non-hex/non-32-byte-base64 secret string was provided
+  // Enforce strong key format in production; allow SHA-256 derivation only in dev/test.
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Invalid ENCRYPTION_KEY format in production. Provide a 64-character hex string or a 32-byte base64 key."
+    );
+  }
   return createHash("sha256").update(candidate, "utf8").digest();
 }
 

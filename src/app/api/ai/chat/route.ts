@@ -17,10 +17,10 @@ import {
   withDatabaseGuard,
 } from "@/lib/db-errors";
 import { retrieveWorkspaceContext, sanitizeUntrustedText } from "@/lib/ai/context";
+import { indexMemoryVector } from "@/lib/ai/vector-memory";
 import {
   AIProviderNotConfiguredError,
   AIProviderName,
-  estimateTokenCostUsd,
   getProviderStatus,
   recordUsage,
   resolveLanguageModel,
@@ -205,6 +205,17 @@ ${ctx.contextMarkdown}`;
                   sourceType: "ai_chat",
                 },
               });
+              try {
+                await indexMemoryVector({
+                  id: `memory:${mem.id}`,
+                  workspaceId,
+                  text: mem.content,
+                  category: mem.category,
+                  metadata: { kind: "memory", confidence: mem.confidence },
+                });
+              } catch {
+                // Best-effort vector indexing.
+              }
               return { memoryId: mem.id, category: mem.category };
             },
           }),
@@ -240,30 +251,38 @@ ${ctx.contextMarkdown}`;
         onFinish: async (event) => {
           const promptTokens = event.usage?.inputTokens ?? 0;
           const completionTokens = event.usage?.outputTokens ?? 0;
-          await prisma.message.create({
-            data: {
-              conversationId,
-              role: MessageRole.ASSISTANT,
-              content: event.text,
-              agentKey,
+          try {
+            await prisma.message.create({
+              data: {
+                conversationId,
+                role: MessageRole.ASSISTANT,
+                content: event.text,
+                agentKey,
+                provider,
+                model: modelId,
+                tokenCount: promptTokens + completionTokens,
+              },
+            });
+            await prisma.conversation.update({
+              where: { id: conversationId },
+              data: { updatedAt: new Date() },
+            });
+            await recordUsage({
+              workspaceId,
+              userId: access.user.id,
               provider,
               model: modelId,
-              tokenCount: promptTokens + completionTokens,
-            },
-          });
-          await prisma.conversation.update({
-            where: { id: conversationId },
-            data: { updatedAt: new Date() },
-          });
-          await recordUsage({
-            workspaceId,
-            userId: access.user.id,
-            provider,
-            model: modelId,
-            operation: "chat.stream",
-            promptTokens,
-            completionTokens,
-          });
+              operation: "chat.stream",
+              promptTokens,
+              completionTokens,
+            });
+          } catch (finishErr) {
+            if (isDatabaseUnavailableError(finishErr)) {
+              console.warn("AI chat onFinish skipped: database unavailable.");
+            } else {
+              console.error("AI chat onFinish persistence failed:", finishErr);
+            }
+          }
         },
       });
 
@@ -272,7 +291,6 @@ ${ctx.contextMarkdown}`;
           "X-Conversation-Id": conversationId,
           "X-AI-Provider": provider,
           "X-AI-Model": modelId,
-          "X-Cost-Estimate": String(estimateTokenCostUsd(provider, 0, 0)),
         },
       });
     } catch (err) {
@@ -285,8 +303,11 @@ ${ctx.contextMarkdown}`;
       if (isDatabaseUnavailableError(err)) {
         return databaseUnavailableResponse();
       }
-      const msg = err instanceof Error ? err.message : "AI chat execution failed.";
-      return NextResponse.json({ error: msg }, { status: 500 });
+      console.error("AI chat execution error:", err);
+      return NextResponse.json(
+        { error: "AI chat execution failed. Please verify your provider configuration and try again." },
+        { status: 500 }
+      );
     }
   });
 }

@@ -20,6 +20,21 @@ const connectExternalSchema = z.object({
   scopes: z.array(z.string()).default(["send_message"]),
 });
 
+function stripEncryptedConfigKeys(configJson: unknown): unknown {
+  if (!configJson || typeof configJson !== "object" || Array.isArray(configJson)) {
+    return configJson;
+  }
+  const clean: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(configJson as Record<string, unknown>)) {
+    if (key.endsWith("Encrypted")) {
+      clean[`has${key.charAt(0).toUpperCase()}${key.slice(1, -9)}`] = Boolean(value);
+      continue;
+    }
+    clean[key] = value;
+  }
+  return clean;
+}
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ workspaceId: string }> }
@@ -54,7 +69,10 @@ export async function GET(
 
     return NextResponse.json({
       ...maskChannelIntegration(record),
-      integrations: externalIntegrations,
+      integrations: externalIntegrations.map((row) => ({
+        ...row,
+        configJson: stripEncryptedConfigKeys(row.configJson),
+      })),
     });
   });
 }
@@ -227,7 +245,7 @@ export async function POST(
         encryptedSecret,
         configJson: parsed.data.config as Prisma.InputJsonValue,
         scopesJson: parsed.data.scopes as Prisma.InputJsonValue,
-        lastVerifiedAt: new Date(),
+        lastVerifiedAt: null,
         lastError: null,
       },
       create: {
@@ -237,7 +255,7 @@ export async function POST(
         encryptedSecret,
         configJson: parsed.data.config as Prisma.InputJsonValue,
         scopesJson: parsed.data.scopes as Prisma.InputJsonValue,
-        lastVerifiedAt: new Date(),
+        lastVerifiedAt: null,
       },
       select: {
         id: true,
@@ -258,7 +276,17 @@ export async function POST(
       metadata: { provider: parsed.data.provider },
     });
 
-    return NextResponse.json({ integration }, { status: 201 });
+    return NextResponse.json(
+      {
+        integration: {
+          ...integration,
+          configJson: stripEncryptedConfigKeys(integration.configJson),
+        },
+        verificationStatus: "saved_unverified",
+        note: "Credentials saved and encrypted. Run a test check to verify live provider connectivity.",
+      },
+      { status: 201 }
+    );
   });
 }
 

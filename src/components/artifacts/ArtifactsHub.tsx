@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { useStartup } from "@/context/StartupContext";
@@ -499,7 +500,7 @@ export const ArtifactsHub: React.FC = () => {
       )}
 
       {/* Reader Modal */}
-      {activeArtifact && (
+      {activeArtifact && typeof document !== "undefined" && createPortal(
         <div
           ref={dialogRef}
           tabIndex={-1}
@@ -509,7 +510,7 @@ export const ArtifactsHub: React.FC = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) setActiveArtifact(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
         >
           <GlassCard
             variant="elevated"
@@ -599,7 +600,8 @@ export const ArtifactsHub: React.FC = () => {
               </div>
             </div>
           </GlassCard>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

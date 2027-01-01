@@ -10,6 +10,8 @@ export interface OrchestrationStepResult {
   artifactId: string;
   headline: string;
   summary: string;
+  status: "completed" | "failed";
+  error?: string;
 }
 
 const MAX_ORCHESTRATION_STEPS = 6;
@@ -19,6 +21,7 @@ export async function runMultiAgentWorkflow(params: {
   userId: string;
   objective: string;
   agents?: AgentKey[];
+  preferredProvider?: "google" | "openai" | "anthropic";
   byokKeys?: ByokKeyOverrides | null;
 }) {
   const sequence: AgentKey[] = (
@@ -35,36 +38,102 @@ export async function runMultiAgentWorkflow(params: {
 
 Your role in this multi-agent collaboration is ${agentKey}. Build directly on prior team findings without duplicating work.`;
 
-    const res = await executeAgent({
-      workspaceId: params.workspaceId,
-      userId: params.userId,
-      agentKey,
-      prompt,
-      triggerType: "orchestration",
-      byokKeys: params.byokKeys,
-    });
+    let lastErr: unknown;
+    let stepSucceeded = false;
 
-    results.push({
-      agentKey,
-      executionId: res.execution.id,
-      artifactId: res.artifact.id,
-      headline: res.output.headline,
-      summary: res.output.executiveSummary,
-    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await executeAgent({
+          workspaceId: params.workspaceId,
+          userId: params.userId,
+          agentKey,
+          prompt,
+          triggerType: "orchestration",
+          preferredProvider: params.preferredProvider,
+          byokKeys: params.byokKeys,
+        });
 
-    accumulatedContext += `\n[${agentKey} Finding]: ${res.output.headline} — ${res.output.executiveSummary}\n`;
+        results.push({
+          agentKey,
+          executionId: res.execution.id,
+          artifactId: res.artifact.id,
+          headline: res.output.headline,
+          summary: res.output.executiveSummary,
+          status: "completed",
+        });
+
+        const deliverablePreview = res.output.deliverableMarkdown
+          ? res.output.deliverableMarkdown.slice(0, 600)
+          : "";
+        accumulatedContext += `\n[${agentKey} Finding]: ${res.output.headline} — ${res.output.executiveSummary}${
+          deliverablePreview ? `\n${deliverablePreview}` : ""
+        }\n`;
+        stepSucceeded = true;
+        break;
+      } catch (err) {
+        lastErr = err;
+        // Retry once only on likely transient errors
+        const msg = err instanceof Error ? err.message.toLowerCase() : "";
+        const transient =
+          attempt === 0 &&
+          (msg.includes("timeout") ||
+            msg.includes("429") ||
+            msg.includes("502") ||
+            msg.includes("503") ||
+            msg.includes("504"));
+        if (!transient) break;
+      }
+    }
+
+    if (!stepSucceeded) {
+      const errorMsg =
+        lastErr instanceof Error ? lastErr.message : "Agent execution failed.";
+      results.push({
+        agentKey,
+        executionId: "",
+        artifactId: "",
+        headline: `${agentKey} step failed`,
+        summary: errorMsg,
+        status: "failed",
+        error: errorMsg,
+      });
+      accumulatedContext += `\n[${agentKey} Failed]: ${errorMsg}\n`;
+    }
   }
 
+  const completedSteps = results.filter((r) => r.status === "completed");
+  if (completedSteps.length === 0) {
+    throw new Error(
+      `All agents in the orchestration failed (${results
+        .map((r) => `${r.agentKey}: ${r.error ?? "failed"}`)
+        .join("; ")}).`
+    );
+  }
+
+  const failedSteps = results.filter((r) => r.status === "failed");
   const decision = await prisma.decision.create({
     data: {
       workspaceId: params.workspaceId,
       title: `Multi-Agent Plan: ${params.objective.slice(0, 100)}`,
-      description: `Collaborative plan synthesized by ${sequence.join(", ")}.`,
+      description: `Collaborative plan synthesized by ${completedSteps
+        .map((r) => r.agentKey)
+        .join(", ")}${
+        failedSteps.length > 0
+          ? ` (${failedSteps.length} step(s) failed: ${failedSteps
+              .map((r) => r.agentKey)
+              .join(", ")})`
+          : ""
+      }.`,
       context: accumulatedContext,
-      optionsJson: results.map((r) => `${r.agentKey}: ${r.headline}`) as Prisma.InputJsonValue,
-      evidenceJson: results.map((r) => r.artifactId) as Prisma.InputJsonValue,
+      optionsJson: completedSteps.map(
+        (r) => `${r.agentKey}: ${r.headline}`
+      ) as Prisma.InputJsonValue,
+      evidenceJson: completedSteps
+        .map((r) => r.artifactId)
+        .filter(Boolean) as Prisma.InputJsonValue,
       recommendation:
-        results[results.length - 1]?.summary || "Review generated artifacts and approve next steps.",
+        completedSteps[completedSteps.length - 1]?.summary ||
+        "Review generated artifacts and approve next steps.",
       ownerId: params.userId,
       status: DecisionStatus.PROPOSED,
     },
@@ -76,7 +145,11 @@ Your role in this multi-agent collaboration is ${agentKey}. Build directly on pr
     action: "agent.orchestrate",
     entityType: "Decision",
     entityId: decision.id,
-    metadata: { agents: sequence, stepsCompleted: results.length },
+    metadata: {
+      agents: sequence,
+      stepsCompleted: completedSteps.length,
+      stepsFailed: failedSteps.length,
+    },
   });
 
   return { steps: results, decision };

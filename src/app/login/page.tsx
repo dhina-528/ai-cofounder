@@ -22,10 +22,21 @@ import {
 } from "lucide-react";
 
 function getSafeCallbackUrl(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) {
     return "/dashboard";
   }
-  return raw;
+  if (/[\u0000-\u001f\u007f]/.test(raw)) {
+    return "/dashboard";
+  }
+  try {
+    const parsed = new URL(raw, "https://local.invalid");
+    if (parsed.origin !== "https://local.invalid") {
+      return "/dashboard";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/dashboard";
+  }
 }
 
 function LoginForm() {
@@ -43,6 +54,9 @@ function LoginForm() {
     const authCode = searchParams.get("code");
     if (authCode === "database_unavailable") {
       return "PostgreSQL database is currently offline, so account sign-in is unavailable. You can continue in Live Demo Mode below.";
+    }
+    if (authCode === "too_many_attempts") {
+      return "Too many sign-in attempts. Please wait a minute and try again.";
     }
     if (authError === "CredentialsSignin") {
       return "Invalid email or password. Please try again.";
@@ -78,6 +92,10 @@ function LoginForm() {
         if (result?.code === "database_unavailable") {
           setError(
             "PostgreSQL database is currently offline, so account sign-in is unavailable. You can continue in Live Demo Mode below."
+          );
+        } else if (result?.code === "too_many_attempts") {
+          setError(
+            "Too many sign-in attempts. Please wait a minute and try again."
           );
         } else if (result?.error === "Configuration") {
           setError(

@@ -307,7 +307,10 @@ export const localImportSchema = z.object({
     )
     .max(24)
     .optional(),
-  tasks: z.array(taskCreateSchema).max(500).optional(),
+  tasks: z
+    .array(taskCreateSchema.extend({ id: z.string().trim().max(100).optional() }))
+    .max(500)
+    .optional(),
   artifacts: z.array(artifactCreateSchema).max(200).optional(),
   onboardingData: onboardingSchema.optional().nullable(),
 });

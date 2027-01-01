@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { AgentKey, ApprovalStatus, Prisma } from "@prisma/client";
 import { computeAdaptiveReschedule } from "@/lib/ai/adaptive-planner";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { withDatabaseGuard } from "@/lib/db-errors";
@@ -31,8 +32,25 @@ export async function POST(
       return prev && (prev.status !== m.status || prev.targetDate !== m.targetDate);
     });
 
+    const dbMilestones =
+      changedMilestones.length && typeof prisma.milestone.findMany === "function"
+        ? await prisma.milestone.findMany({
+            where: {
+              workspaceId,
+              id: { in: changedMilestones.map((m) => m.id) },
+            },
+            select: { id: true, title: true, isFounderApproved: true },
+          })
+        : [];
+    const approvedIds = new Set(
+      dbMilestones.filter((m) => m.isFounderApproved).map((m) => m.id)
+    );
+
+    const directUpdates = changedMilestones.filter((m) => !approvedIds.has(m.id));
+    const approvalNeeded = changedMilestones.filter((m) => approvedIds.has(m.id));
+
     const nextState = await prisma.$transaction(async (tx) => {
-      for (const milestone of changedMilestones) {
+      for (const milestone of directUpdates) {
         await tx.milestone.update({
           where: { id: milestone.id },
           data: {
@@ -42,13 +60,47 @@ export async function POST(
         });
       }
 
+      if (approvalNeeded.length > 0 && tx.approvalRequest?.create) {
+        await tx.approvalRequest.create({
+          data: {
+            workspaceId,
+            requestedByAgent: AgentKey.ALEX,
+            actionType: "adaptive_reschedule",
+            target: `${approvalNeeded.length} founder-approved milestone(s)`,
+            reason:
+              "Adaptive reschedule detected dependency delays affecting founder-approved milestones. Founder approval is required before shifting these dates.",
+            expectedImpact:
+              rescheduled.adjustmentsSummary ||
+              "Updates milestone target dates/statuses to match current task dependencies.",
+            payloadJson: {
+              milestones: approvalNeeded.map((m) => ({
+                id: m.id,
+                title: m.title,
+                previousTargetDate: originalById.get(m.id)?.targetDate ?? null,
+                previousStatus: originalById.get(m.id)?.status ?? null,
+                targetDate: m.targetDate,
+                status: m.status,
+              })),
+            } as unknown as Prisma.InputJsonValue,
+            permissionRequired: "OWNER",
+            status: ApprovalStatus.PENDING,
+          },
+        });
+      }
+
       return loadSerializedWorkspace(workspaceId, tx);
     });
 
+    const pendingApprovalNote =
+      approvalNeeded.length > 0
+        ? ` ${approvalNeeded.length} founder-approved milestone(s) were queued for approval in /approvals instead of being modified directly.`
+        : "";
+
     return NextResponse.json(
       {
-        adjustmentsSummary: rescheduled.adjustmentsSummary,
+        adjustmentsSummary: `${rescheduled.adjustmentsSummary}${pendingApprovalNote}`.trim(),
         delayedCount: rescheduled.delayedCount,
+        queuedApprovalCount: approvalNeeded.length,
         state: nextState,
       },
       { status: 200 }

@@ -225,23 +225,61 @@ export async function PATCH(
           where: { workspaceId },
         });
 
-        if (
+        const enabledTelegram = Boolean(
           integration?.telegramEnabled &&
-          integration.telegramBotTokenEncrypted &&
-          integration.telegramChatId
-        ) {
+            integration.telegramBotTokenEncrypted &&
+            integration.telegramChatId
+        );
+        const enabledDiscord = Boolean(
+          integration?.discordEnabled && integration.discordWebhookUrlEncrypted
+        );
+
+        if (!enabledTelegram && !enabledDiscord) {
+          await revertClaimToPending();
+          return NextResponse.json(
+            {
+              error:
+                "Neither Telegram nor Discord is enabled and configured for this workspace.",
+            },
+            { status: 400 }
+          );
+        }
+
+        if (enabledTelegram && integration) {
           const botToken = safeDecryptSecret(integration.telegramBotTokenEncrypted);
           dispatchResults.telegram = botToken
             ? await dispatchTelegramMessage(botToken, integration.telegramChatId, messageText)
             : { ok: false, error: "Telegram bot token could not be decrypted." };
         }
 
-        if (integration?.discordEnabled && integration.discordWebhookUrlEncrypted) {
+        if (enabledDiscord && integration) {
           const webhookUrl = safeDecryptSecret(integration.discordWebhookUrlEncrypted);
           dispatchResults.discord = webhookUrl
             ? await dispatchDiscordMessage(webhookUrl, messageText)
             : { ok: false, error: "Discord webhook URL could not be decrypted." };
         }
+
+        if (!dispatchResults.telegram?.ok && !dispatchResults.discord?.ok) {
+          await revertClaimToPending();
+          return NextResponse.json(
+            {
+              error: "Channel dispatch failed for all enabled providers.",
+              dispatchResults,
+            },
+            { status: 502 }
+          );
+        }
+      } else if (
+        existing.actionType === "outbound_email" ||
+        existing.actionType === "external_publish"
+      ) {
+        await revertClaimToPending();
+        return NextResponse.json(
+          {
+            error: `Automated execution for "${existing.actionType}" is not yet configured. Connect the corresponding provider in /integrations or execute manually and reject this queue item.`,
+          },
+          { status: 400 }
+        );
       }
     }
 

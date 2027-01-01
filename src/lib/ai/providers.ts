@@ -227,7 +227,7 @@ export function getDefaultModelId(provider: CanonicalAiProvider): string {
   if (provider === "openai") {
     return process.env.AI_OPENAI_MODEL?.trim() || "gpt-4o-mini";
   }
-  return process.env.AI_ANTHROPIC_MODEL?.trim() || "claude-3-5-haiku-latest";
+  return process.env.AI_ANTHROPIC_MODEL?.trim() || "claude-haiku-4-5";
 }
 
 export function getProviderStatus(
@@ -415,12 +415,16 @@ export function streamTextWithRouting(params: TextRoutingParams) {
 
   const provider = order[0];
   const resolved = buildLanguageModel(provider, undefined, params.byokKeys);
+  const abortSignal = params.timeoutMs
+    ? AbortSignal.timeout(params.timeoutMs)
+    : undefined;
 
   const baseCall = {
     model: resolved.model,
     system: params.system,
     maxOutputTokens: params.maxOutputTokens ?? 1000,
     temperature: params.temperature ?? 0.6,
+    ...(abortSignal ? { abortSignal } : {}),
   };
 
   const result = params.messages
@@ -538,7 +542,7 @@ export const DEFAULT_PROVIDER_ORDER: readonly LlmProvider[] = [
 export const DEFAULT_MODEL_BY_PROVIDER: Record<LlmProvider, string> = {
   gemini: "gemini-2.5-flash",
   openai: "gpt-4o-mini",
-  anthropic: "claude-3-5-haiku-latest",
+  anthropic: "claude-haiku-4-5",
 };
 
 const PROVIDER_TIMEOUT_MS = 15000;
@@ -582,9 +586,10 @@ export function getOrderedProviders(
 }
 
 const ANTHROPIC_HINTS: Array<[RegExp, string]> = [
-  [/claude[\s-]*3\.7/i, "claude-3-7-sonnet-20250219"],
-  [/claude[\s-]*3\.5[\s-]*sonnet/i, "claude-3-5-sonnet-20241022"],
-  [/claude[\s-]*3\.5[\s-]*haiku/i, "claude-3-5-haiku-latest"],
+  [/claude[\s-]*sonnet[\s-]*4[\s.-]*6/i, "claude-sonnet-4-6"],
+  [/claude[\s-]*sonnet[\s-]*4[\s.-]*5|claude[\s-]*3\.7/i, "claude-sonnet-4-5"],
+  [/claude[\s-]*3\.5[\s-]*sonnet/i, "claude-sonnet-4-5"],
+  [/claude[\s-]*haiku[\s-]*4[\s.-]*5|claude[\s-]*3\.5[\s-]*haiku/i, "claude-haiku-4-5"],
 ];
 
 const OPENAI_HINTS: Array<[RegExp, string]> = [
@@ -815,12 +820,12 @@ const TASK_MODEL_ROUTING: Record<AIProviderName, Record<AITaskKind, string>> = {
     summarization: "gpt-4o-mini",
   },
   anthropic: {
-    chat: "claude-3-5-haiku-latest",
-    strategic: "claude-3-7-sonnet-latest",
-    research: "claude-3-5-sonnet-latest",
-    analytical: "claude-3-7-sonnet-latest",
-    creative: "claude-3-5-sonnet-latest",
-    summarization: "claude-3-5-haiku-latest",
+    chat: "claude-haiku-4-5",
+    strategic: "claude-sonnet-4-6",
+    research: "claude-sonnet-4-5",
+    analytical: "claude-sonnet-4-6",
+    creative: "claude-sonnet-4-5",
+    summarization: "claude-haiku-4-5",
   },
 };
 

@@ -29,7 +29,7 @@ export default function ProductStudioPage() {
   const [framework, setFramework] = useState("RICE");
   const [reach, setReach] = useState("100");
   const [impact, setImpact] = useState("3");
-  const [confidence] = useState("0.8");
+  const [confidence, setConfidence] = useState("0.8");
   const [effort, setEffort] = useState("2");
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -160,7 +160,7 @@ export default function ProductStudioPage() {
         </div>
       )}
       <GlassCard className="p-5">
-        <form onSubmit={handleAdd} className="grid grid-cols-2 md:grid-cols-7 gap-3 items-end">
+        <form onSubmit={handleAdd} className="grid grid-cols-2 md:grid-cols-8 gap-3 items-end">
           <div className="col-span-2">
             <label className="block text-[11px] font-mono text-[#928a79] mb-1">
               Feature Title
@@ -209,8 +209,24 @@ export default function ProductStudioPage() {
             />
           </div>
           <div>
-            <label className="block text-[11px] font-mono text-[#928a79] mb-1">Effort (wks)</label>
+            <label htmlFor="prod-confidence" className="block text-[11px] font-mono text-[#928a79] mb-1">
+              Conf (0.1-1)
+            </label>
             <input
+              id="prod-confidence"
+              type="number"
+              min="0.1"
+              max="1"
+              step="0.1"
+              value={confidence}
+              onChange={(e) => setConfidence(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
+            />
+          </div>
+          <div>
+            <label htmlFor="prod-effort" className="block text-[11px] font-mono text-[#928a79] mb-1">Effort (wks)</label>
+            <input
+              id="prod-effort"
               type="number"
               min="0.5"
               step="0.5"

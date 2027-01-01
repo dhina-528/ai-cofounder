@@ -60,6 +60,7 @@ interface AiKeyAndImportPanelProps {
   defaultOpen?: boolean;
   defaultTab?: "keys" | "import";
   compactHeader?: boolean;
+  persistImportedToWorkspace?: boolean;
   title?: string;
   subtitle?: string;
   onKeysChanged?: () => void;
@@ -137,6 +138,7 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
   defaultOpen = true,
   defaultTab = "keys",
   compactHeader = false,
+  persistImportedToWorkspace,
   title = "Bring Your AI Key & Import Existing AI Project",
   subtitle = "Connect your Gemini, OpenAI, or Claude API key and import work you already created with AI — Anu, Kavin & Arjun will pick up right where you left off.",
   onKeysChanged,
@@ -829,9 +831,19 @@ export const AiKeyAndImportPanel: React.FC<AiKeyAndImportPanelProps> = ({
                       size="sm"
                       isLoading={importing}
                       leftIcon={<Sparkles className="w-3.5 h-3.5" />}
-                      onClick={() => handleImportProject(Boolean(isAuthenticated && workspaceId))}
+                      onClick={() =>
+                        handleImportProject(
+                          persistImportedToWorkspace !== undefined
+                            ? persistImportedToWorkspace
+                            : Boolean(isAuthenticated && workspaceId)
+                        )
+                      }
                     >
-                      {isAuthenticated && workspaceId
+                      {(
+                        persistImportedToWorkspace !== undefined
+                          ? persistImportedToWorkspace
+                          : Boolean(isAuthenticated && workspaceId)
+                      )
                         ? "Extract & Apply to Workspace"
                         : "Extract & Prefill Project"}
                     </Button>

@@ -6,6 +6,7 @@ import { hasAnyByokKey, resolveWorkspaceByokKeys } from "@/lib/ai/byok";
 import { requireWorkspaceAccess } from "@/lib/auth-helpers";
 import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { recordAuditEvent } from "@/lib/security/audit";
 import { onboardingSchema as sharedOnboardingSchema } from "@/lib/validation";
 import {
@@ -224,6 +225,14 @@ export async function POST(
   const access = await requireWorkspaceAccess(workspaceId, "EDITOR");
   if (!access.ok) return access.response;
 
+  const rate = await checkRateLimit(`onboarding:${access.user.id}`, 10, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many onboarding requests. Please wait a minute." },
+      { status: 429 }
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -234,6 +243,13 @@ export async function POST(
   const normalized = normalizeOnboardingPayload(body);
   if (!normalized.ok) {
     return NextResponse.json({ error: normalized.error }, { status: 400 });
+  }
+
+  if (normalized.replaceStarterPlan && access.role !== "OWNER") {
+    return NextResponse.json(
+      { error: "Only workspace owners can replace the starter plan and reset tasks." },
+      { status: 403 }
+    );
   }
 
   const {

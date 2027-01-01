@@ -8,6 +8,7 @@ import { localImportSchema } from "@/lib/validation";
 import {
   seedDefaultWorkspaceRelations,
   serializeWorkspaceState,
+  stripSecretsFromOnboardingData,
   syncWorkspaceProgress,
 } from "@/lib/workspace-serializer";
 
@@ -54,7 +55,9 @@ export async function POST(request: Request) {
           waitlistCount: project.metrics?.waitlistCount ?? 0,
           mvpProgress: project.metrics?.mvpProgress ?? 0,
           onboardingData: onboardingData
-            ? (onboardingData as unknown as Prisma.InputJsonValue)
+            ? (stripSecretsFromOnboardingData(
+                onboardingData
+              ) as unknown as Prisma.InputJsonValue)
             : Prisma.JsonNull,
         },
       });
@@ -96,11 +99,12 @@ export async function POST(request: Request) {
       }
 
       if (tasks && tasks.length > 0) {
+        const taskIdMap = new Map<string, string>();
         for (const t of tasks) {
           const mappedMilestoneId = t.milestoneId
             ? milestoneIdMap.get(t.milestoneId) ?? null
             : null;
-          await tx.task.create({
+          const created = await tx.task.create({
             data: {
               workspaceId: workspace.id,
               milestoneId: mappedMilestoneId,
@@ -113,8 +117,46 @@ export async function POST(request: Request) {
               estimatedHours: t.estimatedHours ?? null,
               aiCoFounderTip: t.aiCoFounderTip ?? null,
               assignedTo: t.assignedTo ?? null,
+              completedAt: t.status === "completed" ? new Date() : null,
             },
           });
+          if (t.id) {
+            taskIdMap.set(t.id, created.id);
+          }
+        }
+        // Remap and persist task dependencies onto both Task.dependsOnTaskIds and TaskDependency.
+        for (const t of tasks) {
+          if (!t.id || !t.dependsOnTaskIds || t.dependsOnTaskIds.length === 0) {
+            continue;
+          }
+          const successorId = taskIdMap.get(t.id);
+          if (!successorId) continue;
+          const mappedDeps = Array.from(
+            new Set(
+              t.dependsOnTaskIds
+                .map((depId) => taskIdMap.get(depId))
+                .filter((id): id is string => Boolean(id && id !== successorId))
+            )
+          );
+          if (mappedDeps.length === 0) continue;
+          await tx.task.update({
+            where: { id: successorId },
+            data: { dependsOnTaskIds: mappedDeps },
+          });
+          for (const predecessorId of mappedDeps) {
+            await tx.taskDependency.upsert({
+              where: {
+                predecessorId_successorId: { predecessorId, successorId },
+              },
+              create: {
+                workspaceId: workspace.id,
+                predecessorId,
+                successorId,
+                type: "FINISH_TO_START",
+              },
+              update: {},
+            });
+          }
         }
       }
 

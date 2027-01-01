@@ -123,7 +123,10 @@ export async function PATCH(
           ...(data.milestoneId !== undefined && { milestoneId: data.milestoneId }),
           ...(data.title !== undefined && { title: data.title }),
           ...(data.description !== undefined && { description: data.description }),
-          ...(data.status !== undefined && { status: data.status }),
+          ...(data.status !== undefined && {
+            status: data.status,
+            completedAt: data.status === "completed" ? new Date() : null,
+          }),
           ...(data.priority !== undefined && { priority: data.priority }),
           ...(data.category !== undefined && { category: data.category }),
           ...(data.dueDate !== undefined && { dueDate: data.dueDate }),
@@ -133,6 +136,35 @@ export async function PATCH(
           ...(normalizedDeps !== undefined && { dependsOnTaskIds: normalizedDeps }),
         },
       });
+
+      // Keep TaskDependency join table synchronized with Task.dependsOnTaskIds.
+      if (normalizedDeps !== undefined && tx.taskDependency?.deleteMany) {
+        await tx.taskDependency.deleteMany({
+          where: {
+            workspaceId,
+            successorId: taskId,
+            ...(normalizedDeps.length > 0
+              ? { predecessorId: { notIn: normalizedDeps } }
+              : {}),
+          },
+        });
+        if (normalizedDeps.length > 0 && tx.taskDependency?.upsert) {
+          for (const predecessorId of normalizedDeps) {
+            await tx.taskDependency.upsert({
+              where: {
+                predecessorId_successorId: { predecessorId, successorId: taskId },
+              },
+              create: {
+                workspaceId,
+                predecessorId,
+                successorId: taskId,
+                type: "FINISH_TO_START",
+              },
+              update: {},
+            });
+          }
+        }
+      }
 
       const synced = await syncWorkspaceProgress(tx, workspaceId);
       const state = serializeWorkspaceState(synced);

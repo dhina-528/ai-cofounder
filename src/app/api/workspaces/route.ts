@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth-helpers";
 import { analyzeStartupAndTailorPlan } from "@/lib/ai/startup-analyzer";
 import { withDatabaseGuard } from "@/lib/db-errors";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { onboardingSchema } from "@/lib/validation";
 import {
   parseTailoredAnalysis,
@@ -53,6 +54,14 @@ export async function GET() {
 export async function POST(request: Request) {
   const auth = await requireAuth();
   if (!auth.ok) return auth.response;
+
+  const rate = await checkRateLimit(`workspace-create:${auth.user.id}`, 10, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many workspace creation requests. Please wait a minute." },
+      { status: 429 }
+    );
+  }
 
   let body: unknown;
   try {

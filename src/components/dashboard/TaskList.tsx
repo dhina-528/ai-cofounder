@@ -350,7 +350,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
 
                       {/* AI Co-Founder Tip */}
                       {task.aiCoFounderTip && !isDone && (
-                        <div className="mt-2 text-[11px] text-cyan-300 bg-[#c9a84c]/10 border border-[rgba(201,168,76,0.2)] p-2 rounded-[2px] flex items-start gap-1.5">
+                        <div className="mt-2 text-[11px] text-[#f5f0e8] bg-[#c9a84c]/10 border border-[rgba(201,168,76,0.2)] p-2 rounded-[2px] flex items-start gap-1.5">
                           <Sparkles className="w-3.5 h-3.5 text-[#e8c97a] shrink-0 mt-0.5" />
                           <div>
                             <span className="font-semibold text-[#e8c97a]">Co-Founder Tip: </span>

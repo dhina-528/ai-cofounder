@@ -35,6 +35,7 @@ import {
   BarChart3,
   Database,
   RefreshCw,
+  Settings,
 } from "lucide-react";
 import { useStartup } from "@/context/StartupContext";
 import { CommandPalette } from "./CommandPalette";
@@ -202,6 +203,7 @@ export const DashboardSidebar: React.FC = () => {
     { label: "Automations", href: "/automations", icon: Clock },
     { label: "Integrations", href: "/integrations", icon: Plug },
     { label: "Reports & Cost", href: "/reports", icon: BarChart3 },
+    { label: "Settings & Team", href: "/settings", icon: Settings },
   ];
 
   const renderSidebarBody = (onNavigate?: () => void) => (

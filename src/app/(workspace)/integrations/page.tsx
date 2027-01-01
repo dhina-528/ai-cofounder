@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plug, CheckCircle2, Trash2, AlertCircle } from "lucide-react";
+import { Plug, CheckCircle2, Trash2, AlertCircle, ShieldAlert } from "lucide-react";
 import { WorkspacePlatformShell } from "@/components/layout/WorkspacePlatformShell";
 import { AiKeyAndImportPanel } from "@/components/ai/AiKeyAndImportPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -14,7 +14,52 @@ interface IntegrationItem {
   provider: string;
   status: string;
   lastVerifiedAt?: string | null;
+  lastError?: string | null;
 }
+
+const PROVIDER_CATALOG: Array<{
+  provider: string;
+  label: string;
+  dispatchSupport: "Automated Dispatch" | "Monitoring Only" | "Credentials Stored (OAuth/Dispatch Not Enabled)";
+  hint: string;
+}> = [
+  {
+    provider: "DISCORD",
+    label: "Discord Webhook",
+    dispatchSupport: "Automated Dispatch",
+    hint: "HTTPS discord.com/api/webhooks/... URL. Supports founder-approved alerts.",
+  },
+  {
+    provider: "TELEGRAM",
+    label: "Telegram Bot",
+    dispatchSupport: "Automated Dispatch",
+    hint: "Bot token + Chat ID. Supports founder-approved alerts.",
+  },
+  {
+    provider: "EMAIL",
+    label: "Email (Resend API)",
+    dispatchSupport: "Automated Dispatch",
+    hint: "Resend API key. Supports founder-approved outbound email dispatches.",
+  },
+  {
+    provider: "GITHUB",
+    label: "GitHub Token",
+    dispatchSupport: "Monitoring Only",
+    hint: "Optional PAT for private repo checks in the Live Project Monitor.",
+  },
+  {
+    provider: "SLACK",
+    label: "Slack Webhook",
+    dispatchSupport: "Credentials Stored (OAuth/Dispatch Not Enabled)",
+    hint: "Webhook URL validated and encrypted; automated dispatch requires future enablement.",
+  },
+  {
+    provider: "NOTION",
+    label: "Notion Token",
+    dispatchSupport: "Credentials Stored (OAuth/Dispatch Not Enabled)",
+    hint: "Token stored encrypted; automated Notion sync is not yet enabled.",
+  },
+];
 
 export default function IntegrationsPage() {
   const { activeWorkspaceId, isAuthenticated, applyImportedAiProject } = useStartup();
@@ -76,7 +121,10 @@ export default function IntegrationsPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setMessage(`${provider} connected with AES-256-GCM encrypted credentials.`);
+        setMessage(
+          data.note ||
+            `${provider} credentials encrypted and saved (unverified until you run a test check).`
+        );
         setSecret("");
         setChatId("");
         await load();
@@ -107,10 +155,12 @@ export default function IntegrationsPage() {
     }
   };
 
+  const connectedMap = new Map(integrations.map((i) => [i.provider, i]));
+
   return (
     <WorkspacePlatformShell
       title="External Integrations"
-      subtitle="Encrypted credential storage (AES-256-GCM). Secrets stay server-side; outbound dispatches require founder approval."
+      subtitle="Encrypted credential storage (AES-256-GCM via server ENCRYPTION_KEY). Secrets stay server-side; outbound dispatches require founder approval."
       demoAccessibleSlot={
         <AiKeyAndImportPanel
           workspaceId={activeWorkspaceId}
@@ -121,6 +171,13 @@ export default function IntegrationsPage() {
         />
       }
     >
+      <div className="p-3 rounded-[2px] bg-[#c9a84c]/10 border border-[rgba(201,168,76,0.24)] text-xs text-[#e8c97a] flex items-start gap-2">
+        <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+        <span>
+          Requires <code className="font-mono text-[#fbf7ef]">ENCRYPTION_KEY</code> (64-char hex or 32-byte base64 in production) on the server to encrypt credentials. Automated dispatch is enabled for Discord, Telegram, and Resend Email; Slack, Notion, and Google Calendar store config only until OAuth/dispatch connectors are enabled.
+        </span>
+      </div>
+
       {message && (
         <div className="p-3 rounded-[2px] bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -152,25 +209,28 @@ export default function IntegrationsPage() {
       <GlassCard className="p-5">
         <form onSubmit={handleConnect} className="flex flex-wrap gap-3 items-end">
           <div>
-            <label className="block text-[11px] font-mono text-[#928a79] mb-1">Provider</label>
+            <label htmlFor="integration-provider" className="block text-[11px] font-mono text-[#928a79] mb-1">
+              Provider
+            </label>
             <select
+              id="integration-provider"
               value={provider}
               onChange={(e) => setProvider(e.target.value)}
               className="px-3 py-2 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.22)] text-xs text-[#fbf7ef]"
             >
-              <option value="DISCORD">Discord Webhook</option>
-              <option value="TELEGRAM">Telegram Bot</option>
-              <option value="EMAIL">Email (Resend API)</option>
-              <option value="GITHUB">GitHub Token</option>
-              <option value="SLACK">Slack Webhook</option>
-              <option value="NOTION">Notion Token</option>
+              {PROVIDER_CATALOG.map((p) => (
+                <option key={p.provider} value={p.provider}>
+                  {p.label}
+                </option>
+              ))}
             </select>
           </div>
           <div className="flex-1 min-w-[220px]">
-            <label className="block text-[11px] font-mono text-[#928a79] mb-1">
+            <label htmlFor="integration-secret" className="block text-[11px] font-mono text-[#928a79] mb-1">
               Webhook URL / Bot Token / API Key
             </label>
             <input
+              id="integration-secret"
               type="password"
               required
               value={secret}
@@ -181,8 +241,11 @@ export default function IntegrationsPage() {
           </div>
           {provider === "TELEGRAM" && (
             <div>
-              <label className="block text-[11px] font-mono text-[#928a79] mb-1">Chat ID</label>
+              <label htmlFor="integration-chat-id" className="block text-[11px] font-mono text-[#928a79] mb-1">
+                Chat ID
+              </label>
               <input
+                id="integration-chat-id"
                 type="text"
                 value={chatId}
                 onChange={(e) => setChatId(e.target.value)}
@@ -193,42 +256,63 @@ export default function IntegrationsPage() {
           )}
           <Button type="submit" size="sm">
             <Plug className="w-3.5 h-3.5 mr-1" />
-            Save & Connect
+            Save Credentials
           </Button>
         </form>
       </GlassCard>
 
       {loading && integrations.length === 0 ? (
-        <SkeletonGrid count={2} label="Loading external integrations..." />
+        <SkeletonGrid count={3} label="Loading external integrations..." />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {integrations.length === 0 ? (
-            <GlassCard className="p-8 text-center text-sm text-[#928a79] md:col-span-2 animate-card-enter motion-reduce:animate-none">
-              No external integrations connected yet.
-            </GlassCard>
-          ) : (
-            integrations.map((intg) => (
+          {PROVIDER_CATALOG.map((item) => {
+            const intg = connectedMap.get(item.provider);
+            const isConnected = intg?.status === "CONNECTED";
+            const statusText = !intg
+              ? "Configuration required"
+              : intg.status === "CONNECTED"
+              ? intg.lastVerifiedAt
+                ? `Connected (verified ${new Date(intg.lastVerifiedAt).toLocaleDateString()})`
+                : "Saved (unverified)"
+              : intg.status;
+
+            return (
               <GlassCard
-                key={intg.id}
-                className="p-4 flex items-center justify-between animate-card-enter motion-reduce:animate-none"
+                key={item.provider}
+                className="p-4 flex items-start justify-between gap-3 animate-card-enter motion-reduce:animate-none"
               >
-                <div>
-                  <div className="text-sm font-bold text-[#fbf7ef]">{intg.provider}</div>
-                  <div className="text-xs font-mono text-[#928a79]">Status: {intg.status}</div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-[#fbf7ef]">{item.label}</span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.2)] text-[#928a79]">
+                      {item.dispatchSupport}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#928a79]">{item.hint}</p>
+                  <div
+                    className={`text-[11px] font-mono ${
+                      isConnected ? "text-emerald-300" : "text-[#c9a84c]"
+                    }`}
+                  >
+                    Status: {statusText}
+                  </div>
+                  {intg?.lastError && (
+                    <div className="text-[11px] text-rose-300">{intg.lastError}</div>
+                  )}
                 </div>
-                {intg.status === "CONNECTED" && (
+                {isConnected && (
                   <button
                     type="button"
-                    onClick={() => disconnect(intg.provider)}
-                    className="px-3 py-1.5 rounded-[2px] bg-rose-500/10 text-rose-300 border border-rose-500/25 text-xs font-semibold flex items-center gap-1"
+                    onClick={() => disconnect(item.provider)}
+                    className="shrink-0 px-3 py-1.5 rounded-[2px] bg-rose-500/10 text-rose-300 border border-rose-500/25 text-xs font-semibold flex items-center gap-1 hover:bg-rose-500/20 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Disconnect
                   </button>
                 )}
               </GlassCard>
-            ))
-          )}
+            );
+          })}
         </div>
       )}
     </WorkspacePlatformShell>

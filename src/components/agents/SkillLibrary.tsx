@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { skillCatalog, Skill } from "@/lib/skills";
@@ -203,7 +204,7 @@ export const SkillLibrary: React.FC = () => {
       </div>
 
       {/* Skill Detail Modal */}
-      {activeSkillModal && (
+      {activeSkillModal && typeof document !== "undefined" && createPortal(
         <div
           ref={dialogRef}
           tabIndex={-1}
@@ -213,7 +214,7 @@ export const SkillLibrary: React.FC = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#0d0d0b]/85 backdrop-blur-md animate-fade-in motion-reduce:animate-none"
         >
           <GlassCard className="animate-modal-pop motion-reduce:animate-none max-w-xl w-full p-6 bg-[#141410] border-[rgba(201,168,76,0.38)] shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-[rgba(201,168,76,0.16)] pb-3">
@@ -329,7 +330,8 @@ export const SkillLibrary: React.FC = () => {
               </Button>
             </div>
           </GlassCard>
-        </div>
+        </div>,
+        document.body
       )}
     </GlassCard>
   );

@@ -166,9 +166,21 @@ export function computeStartupHealth(input: {
   dimensions.push({
     key: "team_readiness",
     label: "Team Readiness",
-    score: Math.min(100, 40 + Math.min(60, input.teamMembersCount * 20)),
-    confidence: input.teamMembersCount > 1 ? "high" : "medium",
+    score:
+      input.teamMembersCount <= 1 && !input.onboardingCompleted
+        ? null
+        : Math.min(100, 40 + Math.min(60, input.teamMembersCount * 20)),
+    confidence:
+      input.teamMembersCount > 1
+        ? "high"
+        : input.onboardingCompleted
+        ? "low"
+        : "missing",
     explanation: `${input.teamMembersCount} workspace member(s) active.`,
+    missingDataHint:
+      input.teamMembersCount <= 1
+        ? "Invite co-founders or collaborators in Settings"
+        : undefined,
   });
 
   const scored = dimensions.filter((d) => d.score !== null);

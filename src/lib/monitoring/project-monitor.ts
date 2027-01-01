@@ -224,7 +224,7 @@ interface PublicUrlResponse {
   body: string;
 }
 
-function requestPublicUrl(
+export async function requestPublicUrl(
   url: string,
   headers: Record<string, string>,
   maxBodyBytes: number
@@ -489,6 +489,13 @@ async function checkHealthEndpoint(
     "User-Agent": "CoFounderAI-Monitor/1.0",
   };
   if (apiKey?.trim()) {
+    if (!safeUrl.startsWith("https://")) {
+      return {
+        url: safeUrl,
+        reachable: false,
+        error: "Health endpoint must use https:// when a monitoring API key is configured.",
+      };
+    }
     headers.Authorization = `Bearer ${apiKey.trim()}`;
   }
 

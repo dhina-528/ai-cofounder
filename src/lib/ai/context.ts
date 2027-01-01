@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { semanticSearchMemories } from "@/lib/ai/vector-memory";
 
 export interface WorkspaceContextSnapshot {
   workspaceId: string;
@@ -101,10 +102,20 @@ export async function retrieveWorkspaceContext(
       take: MEMORY_LIMIT,
     }),
     prisma.knowledgeDocument.findMany({
-      where: { workspaceId },
+      where: {
+        workspaceId,
+        ...(keywords.length > 0
+          ? {
+              OR: keywords.flatMap((kw) => [
+                { title: { contains: kw, mode: "insensitive" as const } },
+                { content: { contains: kw, mode: "insensitive" as const } },
+              ]),
+            }
+          : {}),
+      },
       orderBy: { updatedAt: "desc" },
       take: 6,
-      select: { id: true, title: true, docType: true, summary: true },
+      select: { id: true, title: true, docType: true, summary: true, content: true },
     }),
   ]);
 
@@ -237,12 +248,44 @@ export async function retrieveWorkspaceContext(
   if (knowledgeDocs.length > 0) {
     lines.push("", "## Knowledge Documents");
     for (const doc of knowledgeDocs) {
+      const excerpt = doc.summary || doc.content.slice(0, 260);
       lines.push(
         `- [${doc.docType}] ${sanitizeUntrustedText(doc.title, 120)}: ${sanitizeUntrustedText(
-          doc.summary || "No summary",
-          180
+          excerpt,
+          260
         )}`
       );
+    }
+  }
+
+  // Augment lexical retrieval with semantic vector hits when a query is present
+  if (query?.trim()) {
+    try {
+      const semanticHits = await semanticSearchMemories({
+        workspaceId,
+        query: query.trim(),
+        topK: 5,
+        minScore: 0.2,
+      });
+      if (semanticHits.length > 0) {
+        const seenContent = new Set(memories.map((m) => m.content.trim().toLowerCase()));
+        const uniqueHits = semanticHits.filter(
+          (hit) => hit.text.trim() && !seenContent.has(hit.text.trim().toLowerCase())
+        );
+        if (uniqueHits.length > 0) {
+          lines.push("", "## Semantic Vector Memory Matches");
+          for (const hit of uniqueHits.slice(0, 5)) {
+            lines.push(
+              `- (${hit.backend}, score ${hit.score.toFixed(2)}) ${sanitizeUntrustedText(
+                hit.text,
+                240
+              )}`
+            );
+          }
+        }
+      }
+    } catch {
+      // Semantic vector search is best-effort and must never break prompt construction.
     }
   }
 

@@ -859,16 +859,27 @@ export const KnowledgeCenter: React.FC = () => {
             <div className="p-3.5 rounded-[2px] bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
-                Security notice: Bot tokens and webhook URLs are kept in{" "}
-                <strong>session memory only</strong> and are never persisted to{" "}
-                <code className="font-mono text-amber-100">localStorage</code>.
+                Security notice:{" "}
+                {isAuthenticated ? (
+                  <>
+                    When signed in, bot tokens and webhook URLs are transmitted over HTTPS and stored{" "}
+                    <strong>encrypted with AES-256-GCM in PostgreSQL</strong> on the server — never written to{" "}
+                    <code className="font-mono text-amber-100">localStorage</code> or returned to the browser.
+                  </>
+                ) : (
+                  <>
+                    In Demo Mode, bot tokens and webhook URLs stay in{" "}
+                    <strong>session memory only</strong> and are never persisted to{" "}
+                    <code className="font-mono text-amber-100">localStorage</code>.
+                  </>
+                )}
               </span>
             </div>
 
             <div className="p-4 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-[2px] bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-xl">
+                  <div className="w-10 h-10 rounded-[2px] bg-[#c9a84c]/15 border border-[rgba(201,168,76,0.28)] text-[#e8c97a] flex items-center justify-center text-xl">
                     ✈️
                   </div>
                   <div>
@@ -885,7 +896,7 @@ export const KnowledgeCenter: React.FC = () => {
                     onChange={(e) => setIntForm({ ...intForm, telegramEnabled: e.target.checked })}
                     className="sr-only peer"
                   />
-                  <div className="w-9 h-5 bg-[#1a1a15] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-cyan-500"></div>
+                  <div className="w-9 h-5 bg-[#1a1a15] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#c9a84c]"></div>
                 </label>
               </div>
 
@@ -952,7 +963,7 @@ export const KnowledgeCenter: React.FC = () => {
             <div className="p-4 rounded-[2px] bg-[#0d0d0b] border border-[rgba(201,168,76,0.16)] space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-[2px] bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
+                  <div className="w-10 h-10 rounded-[2px] bg-[#c9a84c]/15 border border-[rgba(201,168,76,0.28)] text-[#e8c97a] flex items-center justify-center text-xl">
                     💬
                   </div>
                   <div>
@@ -969,7 +980,7 @@ export const KnowledgeCenter: React.FC = () => {
                     onChange={(e) => setIntForm({ ...intForm, discordEnabled: e.target.checked })}
                     className="sr-only peer"
                   />
-                  <div className="w-9 h-5 bg-[#1a1a15] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500"></div>
+                  <div className="w-9 h-5 bg-[#1a1a15] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#c9a84c]"></div>
                 </label>
               </div>
 
