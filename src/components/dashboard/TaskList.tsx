@@ -312,6 +312,7 @@ export const TaskList: React.FC<TaskListProps> = ({ initialTasks }) => {
                   <div className="flex items-start gap-3 flex-1">
                     {/* Interactive Checkbox */}
                     <button
+                      type="button"
                       onClick={() => void toggleTask(task.id)}
                       className="mt-0.5 text-[#928a79] hover:text-[#e8c97a] transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8c97a]/60"
                       aria-label={isDone ? "Mark task as incomplete" : "Mark task as complete"}

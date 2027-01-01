@@ -457,7 +457,7 @@ export const LaunchExperienceView: React.FC = () => {
                 aria-selected={isSelected}
                 aria-controls={`launch-page-panel-${id}`}
                 onClick={() => handleSelectTab(id)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-[2px] border text-xs font-mono uppercase tracking-[0.1em] transition-colors ${
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-[2px] border text-xs font-mono uppercase tracking-[0.1em] transition-colors duration-100 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#e8c97a] focus-visible:ring-offset-1 focus-visible:ring-offset-[#0d0d0b] ${
                   isSelected
                     ? "border-[#c9a84c] bg-[#c9a84c]/18 text-[#e8c97a]"
                     : "border-[rgba(201,168,76,0.2)] bg-[#141410] text-[#928a79] hover:text-[#fbf7ef] hover:border-[rgba(201,168,76,0.4)]"

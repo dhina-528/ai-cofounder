@@ -212,7 +212,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </p>
 
             {/* Primary CTAs */}
-            <div className="mt-8 flex flex-wrap items-center gap-3.5">
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link href="/onboarding">
                 <Button variant="primary" size="lg">
                   Sign Up Online
@@ -241,7 +241,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               )}
               <Link
                 href="/launch"
-                className="inline-flex items-center gap-1.5 px-2 py-2 text-xs font-mono uppercase tracking-[0.14em] text-[#e8c97a] hover:text-[#fbf7ef] transition-colors"
+                className="inline-flex items-center gap-1.5 px-1 py-1.5 text-xs font-mono uppercase tracking-[0.14em] text-[#e8c97a] hover:text-[#fbf7ef] transition-colors"
               >
                 <span>Open /launch cinema</span>
                 <ArrowRight className="w-3.5 h-3.5" />

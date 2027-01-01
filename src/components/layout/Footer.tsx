@@ -109,7 +109,7 @@ export const Footer: React.FC = () => {
           </nav>
 
           <p className="text-[11px] text-[#928a79]/70 font-light">
-            © {new Date().getFullYear()} CoFounder.AI · Editorial Obsidian Edition
+            © <span suppressHydrationWarning>{new Date().getFullYear()}</span> CoFounder.AI · Editorial Obsidian Edition
           </p>
         </div>
       </footer>

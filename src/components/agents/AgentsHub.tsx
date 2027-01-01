@@ -326,6 +326,7 @@ export const AgentsHub: React.FC = () => {
                 Standing Routine Execution Center
               </h2>
               <button
+                type="button"
                 onClick={() => setActiveTab("roster")}
                 className="text-xs text-[#c9a84c] hover:text-[#e8c97a] font-mono transition-colors duration-200 smooth-spring"
               >

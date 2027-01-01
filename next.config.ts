@@ -41,6 +41,10 @@ const securityHeaders = [
     value: "camera=(), microphone=(self), geolocation=()",
   },
   {
+    key: "X-DNS-Prefetch-Control",
+    value: "on",
+  },
+  {
     key: "Content-Security-Policy",
     value: contentSecurityPolicy,
   },
@@ -48,6 +52,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   images: {
     unoptimized: true,
   },

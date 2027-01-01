@@ -283,6 +283,7 @@ export const AgentRoster: React.FC = () => {
 
                   {/* Toggle Agent Enabled */}
                   <button
+                    type="button"
                     onClick={() => toggleAgentEnabled(agent.id)}
                     className={`text-[11px] font-semibold px-2.5 py-1 rounded-[2px] border transition-colors duration-200 smooth-spring ${
                       agent.enabled
